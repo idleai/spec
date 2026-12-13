@@ -1,0 +1,39 @@
+platform: ios
+flows:
+  booking-details:
+    title: Check or release a booking
+    visits:
+      - screen: detail
+      - screen: canceled
+        via: {kind: control, control: cancel}
+    implements:
+      read-booking: {open: 1}
+      cancel-booking: {find: 1, cancel: 1, verify: 2}
+
+screens:
+  detail:
+    title: My booking
+    regions:
+      - {id: card, name: Reservation, parent: viewport}
+    controls:
+      - {id: cancel, label: Release desk, role: button, region: card}
+    checks: []
+    bindings:
+      - action: readBooking
+        inputs: {id: bookingId}
+      - action: cancelBooking
+        control: cancel
+        inputs: {id: bookingId}
+  canceled:
+    title: Booking canceled
+    regions:
+      - {id: card, name: Canceled reservation, parent: viewport}
+    controls: []
+    checks:
+      - ref: card
+        given: I have just released my desk.
+        probe: Compare the reservation with the previous screen.
+        expect: The desk and day remain visible with a canceled status.
+    bindings:
+      - action: readBooking
+        inputs: {id: bookingId}

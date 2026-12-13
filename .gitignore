@@ -1,0 +1,10 @@
+# Research inputs, local inference settings and generated products
+/data/
+/build/
+/dist/
+
+# Local development
+/target/
+.env
+.env.*
+.DS_Store

@@ -1,0 +1,39 @@
+platform: web
+flows:
+  confirm-desk:
+    title: Confirm a desk on the office map
+    visits:
+      - screen: map
+      - screen: receipt
+        via: {kind: control, control: confirm}
+    implements:
+      book-desk: {choose: 1, confirm: 1, verify: 2}
+      read-booking: {open: 2}
+
+screens:
+  map:
+    title: Choose a desk
+    regions:
+      - {id: selection, name: Desk and day, parent: viewport}
+    controls:
+      - {id: day, role: date, label: Office day, region: selection}
+      - {id: desk, role: select, label: Desk, region: selection}
+      - {id: confirm, role: button, label: Reserve desk, region: selection}
+    checks:
+      - ref: confirm
+        given: A desk is selected and the day is empty.
+        probe: Inspect the reservation button.
+        expect: Reserve desk is disabled until a day is selected.
+    bindings:
+      - control: confirm
+        action: reserveDesk
+        inputs: {desk: selectedDesk, day: selectedDay}
+  receipt:
+    title: Booking confirmation
+    regions:
+      - {id: summary, name: Reserved desk and date, parent: viewport}
+    controls: []
+    checks: []
+    bindings:
+      - action: readBooking
+        inputs: {id: bookingId}

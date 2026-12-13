@@ -1,0 +1,49 @@
+types:
+  Id: {type: string, minLength: 1}
+  Day: {type: string, format: date}
+  Booking:
+    type: object
+    additionalProperties: false
+    required: [id, owner, desk, day, status]
+    properties:
+      id: {$ref: '#/$defs/Id'}
+      owner: {$ref: '#/$defs/Id'}
+      desk: {$ref: '#/$defs/Id'}
+      day: {$ref: '#/$defs/Day'}
+      status: {enum: [confirmed, canceled]}
+
+actions:
+  reserveDesk:
+    flow: book-desk
+    kind: command
+    inputs: {desk: Id, day: Day}
+    result: Booking
+    checks: [confirmed, conflict, released]
+    errors: {occupied: conflict}
+    changes:
+      - {entity: Booking, field: status, from: null, to: confirmed}
+  readBooking:
+    flow: read-booking
+    kind: query
+    inputs: {id: Id}
+    result: Booking
+    checks: [confirmed, private, released]
+    errors: {unavailable: private}
+  cancelBooking:
+    flow: cancel-booking
+    kind: command
+    inputs: {id: Id}
+    result: Booking
+    checks: [released, owner-only]
+    errors: {unavailable: owner-only}
+    changes:
+      - {entity: Booking, field: status, from: confirmed, to: canceled}
+
+storage:
+  resources: [Booking]
+  keys: {Booking: [id]}
+
+context:
+  selectedDesk: {type: Id, supplied_by: Desk picker}
+  selectedDay: {type: Day, supplied_by: Office calendar}
+  bookingId: {type: Id, supplied_by: Booking reference}

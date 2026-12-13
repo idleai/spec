@@ -1,0 +1,58 @@
+format: spec/product
+
+product:
+  name: Daydesk
+  purpose: Let coworkers share a small office without promising the same desk to two people.
+  scope: A desk is reserved for one office day. A member can hold several bookings.
+  people:
+    member: A coworker who can book a desk and manage their own reservations.
+
+features:
+  reserve:
+    goal: Know that a desk will be available when I arrive.
+    flows:
+      book-desk:
+        actor: member
+        story: Choose a desk for a day and check the reservation on my phone.
+        steps:
+          - choose: Select a desk and an office date.
+          - confirm:
+              perform: reserveDesk
+              intent: Confirm the desk and receive a booking reference.
+          - verify:
+              use: read-booking
+              when: The booking succeeded.
+        checks:
+          confirmed: The saved booking identifies the desk, date and member.
+          conflict: A second booking for the same desk and day fails while the first is active.
+      read-booking:
+        actor: member
+        story: Look up one of my bookings by its reference.
+        steps:
+          - open: {perform: readBooking}
+        checks:
+          private: Only the owner can read a booking. Other members receive the same error as for an unknown reference.
+
+  release:
+    goal: Make my desk available to a coworker when my plans change.
+    uses: [read-booking]
+    flows:
+      cancel-booking:
+        actor: member
+        story: Release the desk and keep a record of my cancellation.
+        when: I have a confirmed booking.
+        steps:
+          - find: {use: read-booking}
+          - cancel: {perform: cancelBooking}
+          - verify: {use: read-booking}
+        checks:
+          released: The original booking remains canceled when a coworker books the same desk and date.
+          owner-only: Another member cannot cancel the booking or learn whether it exists.
+
+platforms:
+  web: {file: web.yaml, view_format: html}
+  ios: {file: ios.yaml, view_format: swiftui}
+
+includes:
+  model: {file: model.yaml}
+  examples: {file: examples.yaml}
