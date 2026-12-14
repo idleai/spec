@@ -1,0 +1,262 @@
+fixtures:
+  example:
+    principals: [sender, recipient, payer, business]
+    records:
+      - type: Transfer
+        owner: sender
+        value:
+          id: sched
+          state: scheduled
+          amount: 9900
+          recipient: r1
+          currency: USD
+          cutoffMinute: 1439
+      - type: Transfer
+        owner: sender
+        value:
+          id: unpaid
+          state: unpaid
+          amount: 100
+          recipient: r1
+          currency: SGD
+          cutoffMinute: 0
+      - type: Transfer
+        owner: sender
+        value:
+          id: paid
+          state: completed
+          amount: 400
+          recipient: r1
+          currency: USD
+          cutoffMinute: 0
+      - type: AccountDetails
+        owner: sender
+        value:
+          id: usd-account
+          rail: ACH
+          routing: example-routing
+          account: example-account
+cases:
+  - id: review-before-pay
+    title: Review a named recipient and SGD to VND amount before paying
+    given: example
+    covers: [send]
+    steps:
+      - as: sender
+        perform: previewTransfer
+        with:
+          recipient: r1
+          amount: 8000
+          source: SGD
+          target: VND
+        expect:
+          value:
+            recipient: r1
+            amount: 8000
+            source: SGD
+            target: VND
+  - id: rate-expiry
+    title: Compare receipt at the deadline, after expiry, and outside the allowed rate band
+    given: example
+    covers: [quote]
+    steps:
+      - as: sender
+        perform: chooseRate
+        with:
+          deadlineMinute: 100
+          receivedMinute: 100
+          guaranteed: 1250000
+          live: 1230000
+          withinLimit: true
+        expect:
+          value:
+            rateMillionths: 1250000
+            outcome: guaranteed
+      - as: sender
+        perform: chooseRate
+        with:
+          deadlineMinute: 100
+          receivedMinute: 101
+          guaranteed: 1250000
+          live: 1230000
+          withinLimit: true
+        expect:
+          value:
+            rateMillionths: 1230000
+            outcome: live
+      - as: sender
+        perform: chooseRate
+        with:
+          deadlineMinute: 100
+          receivedMinute: 101
+          guaranteed: 1250000
+          live: 1230000
+          withinLimit: false
+        expect:
+          value:
+            rateMillionths: 0
+            outcome: review
+  - id: cancel-before-dispatch
+    title: Cancel the schedule before its cutoff and read the same instruction on iOS
+    given: example
+    covers: [schedule]
+    steps:
+      - as: sender
+        perform: cancelSchedule
+        with:
+          transfer: sched
+          minute: 1438
+        expect:
+          value:
+            id: sched
+            state: canceled
+            amount: 9900
+            recipient: r1
+            currency: USD
+            cutoffMinute: 1439
+        platform: web
+      - as: sender
+        perform: readTransfer
+        with:
+          transfer: sched
+        expect:
+          value:
+            id: sched
+            state: canceled
+            amount: 9900
+            recipient: r1
+            currency: USD
+            cutoffMinute: 1439
+        platform: ios
+  - id: cutoff-retains-schedule
+    title: A late attempt leaves the schedule in place
+    given: example
+    covers: [cancelSchedule-cutoff-passed]
+    steps:
+      - as: sender
+        perform: cancelSchedule
+        with:
+          transfer: sched
+          minute: 1440
+        expect:
+          error: cutoff_passed
+      - as: sender
+        perform: readTransfer
+        with:
+          transfer: sched
+        expect:
+          value:
+            id: sched
+            state: scheduled
+            amount: 9900
+            recipient: r1
+            currency: USD
+            cutoffMinute: 1439
+  - id: unpaid-versus-delivered
+    title: Cancel the unpaid transfer and direct an already delivered one to its recipient’s bank
+    given: example
+    covers: [recall, inflight, cancelUnpaid-already-completed]
+    steps:
+      - as: sender
+        perform: cancelUnpaid
+        with:
+          transfer: unpaid
+        expect:
+          value:
+            id: unpaid
+            state: canceled
+            amount: 100
+            recipient: r1
+            currency: SGD
+            cutoffMinute: 0
+      - as: sender
+        perform: cancelUnpaid
+        with:
+          transfer: paid
+        expect:
+          error: already_completed
+      - as: recipient
+        perform: returnRoute
+        with:
+          transfer: paid
+        expect:
+          value:
+            transfer: paid
+            action: ask-receiving-bank-to-reject
+  - id: matching-proof
+    title: Clear address evidence must match both the name and the address on the profile
+    given: example
+    covers: [address]
+    steps:
+      - as: sender
+        perform: checkAddressProof
+        with:
+          profileName: Sam Sample
+          profileAddress: 8 Example St
+          documentName: Sam Sample
+          documentAddress: 8 Example St
+          clear: true
+        expect:
+          value:
+            nameMatches: true
+            addressMatches: true
+            eligible: true
+      - as: sender
+        perform: checkAddressProof
+        with:
+          profileName: Sam Sample
+          profileAddress: 8 Example St
+          documentName: Sam Sample
+          documentAddress: 9 Example St
+          clear: true
+        expect:
+          value:
+            nameMatches: true
+            addressMatches: false
+            eligible: false
+      - as: sender
+        perform: checkAddressProof
+        with:
+          profileName: Sam Sample
+          profileAddress: 8 Example St
+          documentName: Alex Sample
+          documentAddress: 8 Example St
+          clear: true
+        expect:
+          value:
+            nameMatches: false
+            addressMatches: true
+            eligible: false
+  - id: domestic-ach
+    title: Retrieve the domestic routing and account fields for the USD receiving details
+    given: example
+    covers: [receive]
+    steps:
+      - as: sender
+        perform: domesticUsdDetails
+        with:
+          account: usd-account
+        expect:
+          value:
+            id: usd-account
+            rail: ACH
+            routing: example-routing
+            account: example-account
+  - id: underfunded-dispatch
+    title: The scheduled instruction fails when its funding balance is one unit short
+    given: example
+    covers: [funding]
+    steps:
+      - as: sender
+        perform: dispatchScheduled
+        with:
+          transfer: sched
+          available: 9899
+        expect:
+          value:
+            id: sched
+            state: failed
+            amount: 9900
+            recipient: r1
+            currency: USD
+            cutoffMinute: 1439

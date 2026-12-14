@@ -5,17 +5,17 @@ The authored hierarchy is **product → feature → flow**. The compiler derives
 ## What changes if a shared flow changes?
 
 ```sh
-cargo run --locked -- impact examples/desk-booking/main.yaml read-booking
+cargo run --locked -- impact examples/eventbrite/main.yaml retrieve-ticket
 ```
 
-Daydesk defines `read-booking` under `reserve`. The `release` feature reuses that flow. Both booking and cancellation call it in their steps.
+In [Eventbrite](../examples/eventbrite/main.md), `buy-ticket` calls `retrieve-ticket`. The organizer’s `run-admission` flow calls `buy-ticket`, so a change to ticket retrieval reaches both callers. The `admit-and-settle` feature also lists `retrieve-ticket` in `uses`.
 
 ```json
 {
-  "flow": "read-booking",
-  "features": ["reserve", "release"],
-  "flows": ["book-desk", "read-booking", "cancel-booking"],
-  "cases": ["release-and-rebook", "other-member"],
+  "flow": "retrieve-ticket",
+  "features": ["get-and-manage-tickets", "admit-and-settle"],
+  "flows": ["buy-ticket", "retrieve-ticket", "run-admission"],
+  "cases": ["from-publishing-to-admission", "separate-date-inventory"],
   "platforms": ["web", "ios"]
 }
 ```
@@ -33,10 +33,10 @@ use spec::Spec;
 use std::path::Path;
 
 fn main() -> anyhow::Result<()> {
-    let product = Spec::load(Path::new("examples/desk-booking/main.yaml"))?;
-    let operations = product.reachable_actions("book-desk")?;
-    assert_eq!(operations.into_iter().collect::<Vec<_>>(), ["readBooking", "reserveDesk"]);
-    assert_eq!(product.impact("read-booking")?.features, ["reserve", "release"]);
+    let product = Spec::load(Path::new("examples/eventbrite/main.yaml"))?;
+    let operations = product.reachable_actions("buy-ticket")?;
+    assert_eq!(operations.into_iter().collect::<Vec<_>>(), ["issueOrder", "retrieveTicket"]);
+    assert_eq!(product.impact("retrieve-ticket")?.features, ["get-and-manage-tickets", "admit-and-settle"]);
     Ok(())
 }
 ```
@@ -44,10 +44,10 @@ fn main() -> anyhow::Result<()> {
 ## Which flows lack implementation evidence?
 
 ```sh
-cargo run --locked --no-default-features --features rules -- review examples/reading-list/main.yaml examples/desk-booking/main.yaml
+cargo run --locked --no-default-features --features rules -- review examples/ifttt/main.yaml examples/eventbrite/main.yaml
 ```
 
-The [optional rules](../src/rules.rs) use Ascent to compute action reachability independently and compare it with the graph for every flow. A disagreement fails the command. A missing trace or case is a review finding. The minimal Later example deliberately starts with just a story and an observable check.
+The [optional rules](../src/rules.rs) use Ascent to compute action reachability independently and compare it with the graph for every flow. A disagreement fails the command. A missing trace or case is a review finding. For example, the [Eventbrite cases](../examples/eventbrite/examples.yaml) exercise `scanTicket` twice with the same ticket. The review reports that neither platform binds that command to a screen.
 
 | JSON field | Interpretation |
 |---|---|

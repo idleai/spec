@@ -1,0 +1,304 @@
+types:
+  Id:
+    type: string
+    minLength: 1
+  Text:
+    type: string
+    minLength: 1
+  Count:
+    type: integer
+    minimum: 0
+  Flag:
+    type: boolean
+  Timing:
+    type: string
+    enum: [now, later]
+  NoticeState:
+    type: string
+    enum: [queued]
+  Trip:
+    type: object
+    properties:
+      id:
+        $ref: '#/$defs/Id'
+      saved:
+        type: array
+        items:
+          $ref: '#/$defs/Id'
+    required: [id, saved]
+    additionalProperties: false
+  Reservation:
+    type: object
+    properties:
+      id:
+        $ref: '#/$defs/Id'
+      service:
+        $ref: '#/$defs/Text'
+      price:
+        $ref: '#/$defs/Count'
+      currency:
+        $ref: '#/$defs/Text'
+      contact:
+        $ref: '#/$defs/Text'
+    required: [id, service, price, currency, contact]
+    additionalProperties: false
+  Notice:
+    type: object
+    properties:
+      reservation:
+        $ref: '#/$defs/Id'
+      service:
+        $ref: '#/$defs/Text'
+      price:
+        $ref: '#/$defs/Count'
+      currency:
+        $ref: '#/$defs/Text'
+      destination:
+        $ref: '#/$defs/Text'
+      state:
+        $ref: '#/$defs/NoticeState'
+    required: [reservation, service, price, currency, destination, state]
+    additionalProperties: false
+  Collection:
+    type: object
+    properties:
+      timing:
+        $ref: '#/$defs/Timing'
+      collector:
+        $ref: '#/$defs/Text'
+      currency:
+        $ref: '#/$defs/Text'
+    required: [timing, collector, currency]
+    additionalProperties: false
+  CancellationPrice:
+    type: object
+    properties:
+      supplier:
+        $ref: '#/$defs/Count'
+      administration:
+        $ref: '#/$defs/Count'
+      total:
+        $ref: '#/$defs/Count'
+    required: [supplier, administration, total]
+    additionalProperties: false
+  Fare:
+    type: object
+    properties:
+      id:
+        $ref: '#/$defs/Id'
+      permitsChange:
+        $ref: '#/$defs/Flag'
+      permitsCancellation:
+        $ref: '#/$defs/Flag'
+      fee:
+        $ref: '#/$defs/Count'
+    required: [id, permitsChange, permitsCancellation, fee]
+    additionalProperties: false
+  Reward:
+    type: object
+    properties:
+      id:
+        $ref: '#/$defs/Id'
+      earned:
+        $ref: '#/$defs/Count'
+      available:
+        $ref: '#/$defs/Count'
+      pending:
+        $ref: '#/$defs/Count'
+    required: [id, earned, available, pending]
+    additionalProperties: false
+  RoomRate:
+    type: object
+    properties:
+      id:
+        $ref: '#/$defs/Id'
+      currency:
+        $ref: '#/$defs/Text'
+      price:
+        $ref: '#/$defs/Count'
+      available:
+        $ref: '#/$defs/Count'
+    required: [id, currency, price, available]
+    additionalProperties: false
+  PriceCheck:
+    type: object
+    properties:
+      rate:
+        $ref: '#/$defs/Id'
+      quoted:
+        $ref: '#/$defs/Count'
+      current:
+        $ref: '#/$defs/Count'
+      currency:
+        $ref: '#/$defs/Text'
+      changed:
+        $ref: '#/$defs/Flag'
+    required: [rate, quoted, current, currency, changed]
+    additionalProperties: false
+actions:
+  saveStay:
+    kind: command
+    inputs:
+      trip: Id
+      property: Id
+    result: Trip
+    checks: [trips]
+    changes:
+      - entity: Trip
+        from: planning
+        to: planning
+    flow: save-stay
+  readTrip:
+    kind: query
+    inputs:
+      trip: Id
+    result: Trip
+    checks: [trips]
+    flow: save-stay
+  queueConfirmation:
+    kind: command
+    inputs:
+      reservation: Id
+    result: Notice
+    checks: [confirm]
+    changes:
+      - entity: Notice
+        field: state
+        from: null
+        to: queued
+    service: mail
+    flow: read-confirmation
+  collectionTerms:
+    kind: query
+    inputs:
+      timing: Timing
+      currency: Text
+    result: Collection
+    checks: [timing]
+    flow: choose-payment-timing
+  priceCancellation:
+    kind: query
+    inputs:
+      supplierFee: Count
+      administration: Count
+    result: CancellationPrice
+    checks: [cancel]
+    flow: review-hotel-cancellation
+  readFare:
+    kind: query
+    inputs:
+      fare: Id
+    result: Fare
+    checks: [flight]
+    flow: check-booked-fare
+  postEarnings:
+    kind: command
+    inputs:
+      reservation: Id
+      traveled: Flag
+      postingWindowElapsed: Flag
+    result: Reward
+    checks: [rewards]
+    changes:
+      - entity: Reward
+        from: pending
+        to: available
+    flow: settle-trip-rewards
+  checkRate:
+    kind: query
+    inputs:
+      rate: Id
+      quoted: Count
+    result: PriceCheck
+    checks: [reprice]
+    service: rapid
+    flow: verify-room-price
+  updateRate:
+    kind: command
+    inputs:
+      rate: Id
+      price: Count
+      inventory: Count
+    result: RoomRate
+    checks: [supply]
+    changes:
+      - entity: RoomRate
+        from: available
+        to: updated
+    service: rapid
+    flow: update-room-supply
+storage:
+  resources: [Trip, Reservation, Fare, Reward, RoomRate, Notice]
+services:
+  mail:
+    responsibility: Queue a confirmation for the booking contact. External mailbox delivery requires a
+      provider.
+  rapid:
+    responsibility: Read the current supplier price and availability before a traveler commits.
+context:
+  collectionTermsTiming:
+    type: Timing
+    supplied_by: The selected payment timing on this room rate.
+  collectionTermsCurrency:
+    type: Text
+    supplied_by: The collection currency for that rate.
+  priceCancellationSupplierFee:
+    type: Count
+    supplied_by: The property penalty quoted for the booked rate and cancellation time.
+  priceCancellationAdministration:
+    type: Count
+    supplied_by: The disclosed administration fee for this cancellation.
+  readTripTrip:
+    type: Id
+    supplied_by: The selected saved trip in the planner.
+  saveStayTrip:
+    type: Id
+    supplied_by: The trip selected as the destination for the save.
+  saveStayProperty:
+    type: Id
+    supplied_by: The property on the current listing.
+sources:
+  expedia.trips:
+    kind: product-doc
+    publisher: Expedia
+    title: Trip Planner
+    url: https://www.expedia.com/why/trip-planning
+    locator: Saving accommodation and revisiting trip plans
+    checked: '2026-12-12'
+    supports: [trips]
+  expedia.terms:
+    kind: product-doc
+    publisher: Expedia
+    title: US terms of service
+    url: https://www.expedia.com/legal/terms
+    locator: Booking confirmation, changes, lodging payment and airline policies
+    checked: '2026-12-12'
+    supports: [confirm, timing, cancel, flight]
+  expedia.loyalty:
+    kind: product-doc
+    publisher: Expedia
+    title: One Key terms
+    url: https://www.expedia.com/one-key-terms
+    locator: Pending rewards and completed eligible travel
+    checked: '2026-12-12'
+    supports: [rewards]
+  expedia.shopping:
+    kind: product-doc
+    publisher: Expedia
+    title: Rapid lodging shopping
+    url: https://developers.expediagroup.com/rapid/lodging/shopping/about-shopping-api
+    locator: Price Check and handling a changed rate
+    checked: '2026-12-12'
+    supports: [reprice]
+  expedia.property:
+    kind: product-doc
+    publisher: Expedia
+    title: Partner Central app
+    url: https://partner.expediagroup.com/en-us/landing-pages/manage-your-property-from-the-palm-of-your-hand
+    locator: Managing availability, rates and inventory
+    checked: '2026-12-12'
+    supports: [supply]
+
+notes:
+  units_and_limits: Prices and rewards use integer minor units in the named currency. Delivery stops at
+    a queued confirmation and reward posting uses an explicit provider reconciliation signal.

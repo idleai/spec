@@ -93,12 +93,12 @@ pub fn review(spec: &Spec) -> Result<Value> {
 #[test]
 fn partial_evidence_is_reported_per_flow() -> Result<()> {
     use std::path::Path;
-    let small = Spec::load(Path::new("examples/reading-list/main.yaml"))?;
+    let small = Spec::load(Path::new("tests/fixtures/reading-list/main.yaml"))?;
     assert_eq!(
         review(&small)?["without_trace_or_case"],
         json!(["save-article"])
     );
-    let desk = Spec::load(Path::new("examples/desk-booking/main.yaml"))?;
+    let desk = Spec::load(Path::new("tests/fixtures/desk-booking/main.yaml"))?;
     let mut doc = desk.state().clone();
     doc["platforms"]["web"]["document"]["screens"]["map"]["bindings"] = json!([]);
     let spec = Spec::resolve(doc, Path::new("."))?;

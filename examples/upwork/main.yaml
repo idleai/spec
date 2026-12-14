@@ -1,0 +1,207 @@
+format: spec/product
+
+product:
+  name: Upwork
+  purpose: Help clients and freelancers turn a job into agreed work and payment under the contract terms.
+  scope: Follow a job from publication through proposals and accepted terms, then distinguish funded milestones
+    from protected hourly work.
+  people:
+    client: A hiring business that publishes work, compares applicants and agrees to contract terms.
+    freelancer: The professional who applies for work, accepts an offer and submits work or time for payment.
+    system: Upwork releasing eligible funds when the review period ends.
+
+features:
+  find-work:
+    goal: Match a client need with suitable proposals.
+    flows:
+      publish-job:
+        actor: client
+        story: Publish a freelance job.
+        when: A client has a project to recruit for and has entered a job title and description.
+        steps:
+          - open: Open the job-posting workflow.
+          - publish:
+              intent: Review and post the job.
+              perform: publishJob
+        checks:
+          post:
+            expect: The job becomes a posted opportunity for freelancers to submit proposals.
+            basis: documented
+      submit-proposal:
+        actor: freelancer
+        story: Apply with price and cover letter.
+        when: An open job uses a written proposal and the freelancer has the required Connects.
+        steps:
+          - terms: Set the rate or bid.
+          - apply:
+              intent: Write a cover letter and send the proposal.
+              perform: submitProposal
+        checks:
+          submit:
+            expect: The proposal with its bid and letter is submitted for client review.
+            basis: documented
+          submitProposal-job-closed:
+            expect: A proposal can be submitted only to a published opening.
+            basis: proposed
+      choose-boost:
+        actor: freelancer
+        story: Choose whether to boost a proposal.
+        when: A freelancer is eligible to boost an application on an open job.
+        steps:
+          - cost:
+              intent: Inspect the boost bid and total.
+              perform: priceBoost
+          - send:
+              intent: Submit with the boost amount set to zero.
+              perform: submitProposal
+        checks:
+          boost:
+            expect: The regular proposal reaches the client without an optional boost charge. A positive
+              bid would add to the required Connects.
+            basis: documented
+      withdraw-and-reapply:
+        actor: freelancer
+        story: Withdraw and reapply to an eligible job.
+        when: The job remains open and the original proposal was unboosted and had no Uma video interview.
+        steps:
+          - withdraw:
+              intent: Withdraw the proposal.
+              perform: withdrawProposal
+          - replace:
+              intent: Submit a replacement on the same job.
+              perform: reapply
+        checks:
+          withdraw:
+            expect: The old Connects stay spent and a replacement application requires new Connects.
+            basis: documented
+          reapply-ineligible:
+            expect: The replacement example requires a withdrawn, unboosted proposal on the still-open
+              job.
+            basis: proposed
+      shortlist-applicant:
+        actor: client
+        story: Shortlist a submitted applicant.
+        when: A client has a live job with a freelancer's bid and cover letter.
+        steps:
+          - inbox: Open the job's proposals.
+          - shortlist:
+              intent: Shortlist the applicant and open the Shortlisted tab.
+              perform: shortlistProposal
+        checks:
+          review:
+            expect: The client can find that proposal in the shortlisted group.
+            basis: documented
+      set-up-account:
+        actor: freelancer
+        story: Create an account and reach the profile builder.
+        steps:
+          - start: Open sign-up.
+          - finish: Reach the invitation to create a freelancer profile.
+      build-profile:
+        actor: freelancer
+        story: Describe my skills and experience so clients can assess my work.
+        steps:
+          - start: Start my profile.
+          - finish: Open the jobs feed and see outstanding verification requirements.
+      search-jobs:
+        actor: freelancer
+        story: Find openings relevant to my skills before spending Connects on an application.
+        steps:
+          - start: Open the job feed.
+          - finish: Inspect results for my search.
+      manage-job-posts:
+        actor: client
+        story: Find a draft or open hiring project from the client dashboard.
+        steps:
+          - start: Open the hiring dashboard.
+          - finish: Filter the job-post list by status.
+      inspect-submission:
+        actor: freelancer
+        story: Find my submitted proposal and the actions available for it.
+        steps:
+          - start: Open the submitted proposal.
+          - finish: Inspect the submitted proposals list.
+
+  agree-terms:
+    goal: Commit both parties to terms.
+    flows:
+      fill-an-opening:
+        actor: client
+        story: Publish an opening, compare applicants and agree to terms with the selected freelancer.
+        steps:
+          - publish-job:
+              use: publish-job
+          - submit-proposal:
+              use: submit-proposal
+              actor: freelancer
+          - shortlist-applicant:
+              use: shortlist-applicant
+          - hire-freelancer:
+              use: hire-freelancer
+      hire-freelancer:
+        actor: client
+        story: Convert an accepted offer to a contract.
+        when: A client has chosen a candidate and set the terms of a direct offer from the job.
+        steps:
+          - offer: Send the offer.
+          - accept:
+              intent: Accept the offered terms.
+              actor: freelancer
+              perform: acceptOffer
+          - contract:
+              perform: readContract
+              intent: Find the contract created from the accepted offer.
+        checks:
+          hire:
+            expect: The accepted offer becomes a contract between the parties.
+            basis: documented
+          acceptOffer-wrong-freelancer:
+            expect: Only the freelancer addressed by the example offer can accept its terms.
+            basis: proposed
+    uses: [publish-job, submit-proposal, shortlist-applicant]
+
+  get-paid:
+    goal: Pay for eligible work.
+    flows:
+      settle-milestone:
+        actor: freelancer
+        story: Release an unreviewed fixed-price milestone.
+        when: A freelancer submits the work for a funded fixed-price milestone through the workroom.
+        steps:
+          - submit: Submit the funded milestone in the workroom to start the review period.
+          - release:
+              intent: Release the submitted milestone to the freelancer.
+              actor: system
+              perform: settleMilestone
+              when: The client has taken no action for 14 days.
+        checks:
+          milestone:
+            expect: The funds release automatically to the freelancer after the review period.
+            basis: documented
+      record-work-time:
+        actor: freelancer
+        story: Distinguish manual time from tracked time.
+        when: An hourly contract allows manual time and a freelancer has worked offline.
+        steps:
+          - manual:
+              intent: Enter manual hours in the work diary.
+              perform: recordTime
+          - compare: Compare them with eligible tracked hours.
+        checks:
+          hourly:
+            expect: Manual hours appear in the work diary and lack Upwork Hourly Protection.
+            basis: documented
+
+platforms:
+  web:
+    file: web.yaml
+    view_format: html
+  ios:
+    file: ios.yaml
+    view_format: swiftui
+
+includes:
+  model:
+    file: model.yaml
+  examples:
+    file: examples.yaml

@@ -1,0 +1,287 @@
+types:
+  Id:
+    type: string
+    minLength: 1
+  Text:
+    type: string
+    minLength: 1
+  Count:
+    type: integer
+    minimum: 0
+  Flag:
+    type: boolean
+  OrderState:
+    type: string
+    enum: [confirmed, canceled]
+  Change:
+    type: string
+    enum: [modified, canceled]
+  Room:
+    type: object
+    properties:
+      id:
+        $ref: '#/$defs/Id'
+      destination:
+        $ref: '#/$defs/Text'
+      availableNights:
+        type: array
+        items:
+          $ref: '#/$defs/Text'
+      display:
+        $ref: '#/$defs/Count'
+      additional:
+        $ref: '#/$defs/Count'
+      penalty:
+        $ref: '#/$defs/Count'
+      cutoff:
+        $ref: '#/$defs/Count'
+    required: [id, destination, availableNights, display, additional, penalty, cutoff]
+    additionalProperties: false
+  Preview:
+    type: object
+    properties:
+      token:
+        $ref: '#/$defs/Id'
+      room:
+        $ref: '#/$defs/Id'
+      total:
+        $ref: '#/$defs/Count'
+      cutoff:
+        $ref: '#/$defs/Count'
+    required: [token, room, total, cutoff]
+    additionalProperties: false
+  Order:
+    type: object
+    properties:
+      id:
+        $ref: '#/$defs/Id'
+      room:
+        $ref: '#/$defs/Id'
+      guest:
+        $ref: '#/$defs/Id'
+      state:
+        $ref: '#/$defs/OrderState'
+    required: [id, room, guest, state]
+    additionalProperties: false
+  FlightFare:
+    type: object
+    properties:
+      id:
+        $ref: '#/$defs/Id'
+      policy:
+        $ref: '#/$defs/Text'
+    required: [id, policy]
+    additionalProperties: false
+  Membership:
+    type: object
+    properties:
+      id:
+        $ref: '#/$defs/Id'
+      completedWithinWindow:
+        $ref: '#/$defs/Count'
+      level:
+        $ref: '#/$defs/Count'
+    required: [id, completedWithinWindow, level]
+    additionalProperties: false
+  Amounts:
+    type: object
+    properties:
+      display:
+        $ref: '#/$defs/Count'
+      additional:
+        $ref: '#/$defs/Count'
+      payable:
+        $ref: '#/$defs/Count'
+    required: [display, additional, payable]
+    additionalProperties: false
+  Message:
+    type: object
+    properties:
+      id:
+        $ref: '#/$defs/Id'
+      order:
+        $ref: '#/$defs/Id'
+      change:
+        $ref: '#/$defs/Change'
+      acknowledged:
+        $ref: '#/$defs/Flag'
+    required: [id, order, change, acknowledged]
+    additionalProperties: false
+actions:
+  findRooms:
+    kind: query
+    inputs:
+      destination: Text
+      nights: Text[]
+    result: Room[]
+    checks: [discover]
+    flow: find-accommodation
+  roomAmounts:
+    kind: query
+    inputs:
+      room: Id
+    result: Amounts
+    checks: [price]
+    flow: disclose-room-total
+  previewOrder:
+    kind: command
+    inputs:
+      room: Id
+    result: Preview
+    checks: [quote]
+    changes:
+      - entity: Preview
+        from: new
+        to: issued
+    service: demand
+    flow: preview-and-order
+  confirmRoom:
+    kind: command
+    inputs:
+      token: Id
+      guest: Id
+    result: Order
+    checks: [book, confirmRoom-unknown-token]
+    errors:
+      unknown_token: confirmRoom-unknown-token
+    changes:
+      - entity: Order
+        field: state
+        from: null
+        to: confirmed
+    service: demand
+    flow: reserve-room
+  guestOrders:
+    kind: query
+    inputs:
+      guest: Id
+    result: Order[]
+    checks: [quote]
+    flow: preview-and-order
+  roomPenalty:
+    kind: query
+    inputs:
+      room: Id
+      at: Count
+    result: Count
+    checks: [cancel]
+    flow: price-stay-cancellation
+  flightConditions:
+    kind: query
+    inputs:
+      fare: Id
+    result: FlightFare
+    checks: [flight]
+    flow: check-flight-cancellation
+  completeQualifyingStay:
+    kind: command
+    inputs:
+      member: Id
+      booking: Id
+    result: Membership
+    checks: [genius]
+    changes:
+      - entity: Membership
+        field: level
+        from: 1
+        to: 2
+        when: A fifth distinct qualifying stay completes within the window.
+    flow: earn-genius-level
+  acknowledgeChange:
+    kind: command
+    inputs:
+      message: Id
+    result: Message
+    checks: [delivery]
+    changes:
+      - entity: Message
+        field: acknowledged
+        from: false
+        to: true
+    service: connectivity
+    flow: acknowledge-reservation-change
+storage:
+  resources: [Room, FlightFare, Membership, Message, Preview, Order]
+services:
+  demand:
+    responsibility: Return a preview token and its terms for subsequent order creation.
+  connectivity:
+    responsibility: Acknowledge a specific supplier modification or cancellation message after processing.
+context:
+  roomAmountsRoom:
+    type: Id
+    supplied_by: The selected room rate and dates in the price breakdown.
+  roomPenaltyRoom:
+    type: Id
+    supplied_by: The booked rate whose policy is being displayed.
+  roomPenaltyAt:
+    type: Count
+    supplied_by: The cancellation time evaluated against the rate’s cutoff.
+  confirmRoomToken:
+    type: Id
+    supplied_by: The latest preview token behind the reviewed room offer.
+  confirmRoomGuest:
+    type: Id
+    supplied_by: The traveler associated with this order.
+sources:
+  booking.how:
+    kind: product-doc
+    publisher: Booking.com
+    title: How Booking.com works
+    url: https://www.booking.com/content/how_we_work.html
+    locator: Accommodation search and results
+    checked: '2026-12-12'
+    supports: [discover]
+  booking.terms:
+    kind: product-doc
+    publisher: Booking.com
+    title: Customer terms of service
+    url: https://www.booking.com/content/terms.html
+    locator: Accommodation policies, confirmation and flights
+    checked: '2026-12-12'
+    supports: [book, cancel, flight]
+  booking.order:
+    kind: product-doc
+    publisher: Booking.com
+    title: Demand API order creation
+    url: https://developers.booking.com/demand/docs/orders-api/order-preview-create
+    locator: Current availability, preview, token and creation
+    checked: '2026-12-12'
+    supports: [book, quote]
+  booking.cancel:
+    kind: product-doc
+    publisher: Booking.com
+    title: Demand API cancellation policies
+    url: https://developers.booking.com/demand/docs/orders-api/cancellation-policies
+    locator: Free deadline and fee schedule
+    checked: '2026-12-12'
+    supports: [cancel]
+  booking.genius:
+    kind: product-doc
+    publisher: Booking.com
+    title: Genius program
+    url: https://www.booking.com/genius.html
+    locator: Qualifying completions and Level 2 threshold
+    checked: '2026-12-12'
+    supports: [genius]
+  booking.price:
+    kind: product-doc
+    publisher: Booking.com
+    title: Demand accommodation prices
+    url: https://developers.booking.com/demand/docs/accommodations/prices-accommodations
+    locator: Advertised book price and payable total
+    checked: '2026-12-12'
+    supports: [price]
+  booking.partner:
+    kind: product-doc
+    publisher: Booking.com
+    title: Connectivity reservation delivery
+    url: https://developers.booking.com/connectivity/docs/reservations-api/reservations-process-ota
+    locator: Retrieve and acknowledge changed or canceled reservations
+    checked: '2026-12-12'
+    supports: [delivery]
+
+notes:
+  units_and_limits: Amounts use integer minor units for a single room currency. Example cutoff comparisons
+    use minutes on one clock. The seeded loyalty counter includes only qualifying completed stays within
+    two years.

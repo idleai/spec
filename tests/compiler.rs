@@ -3,7 +3,7 @@ use serde_json::{Value, json};
 use spec::{Spec, convert, parse_yaml, read_yaml};
 use std::{collections::BTreeSet, fs, path::Path, process::Command, sync::LazyLock};
 
-const ENTRY: &str = "examples/desk-booking/main.yaml";
+const ENTRY: &str = "tests/fixtures/desk-booking/main.yaml";
 fn desk() -> &'static Spec {
     static DESK: LazyLock<Spec> = LazyLock::new(|| Spec::load(Path::new(ENTRY)).unwrap());
     &DESK
@@ -75,16 +75,16 @@ fn grammar_outputs_match_the_source() -> Result<()> {
 #[test]
 fn examples_work_without_private_data() {
     let output = cli(&["check", "--pairs"], true);
-    assert!(output.contains("Daydesk") && output.contains("Later"));
+    assert_eq!(output.lines().count(), 10, "{output}");
     assert_eq!(
-        cli(&["convert", ENTRY], true),
-        include_str!("../examples/desk-booking/main.md")
+        cli(&["convert", "examples/eventbrite/main.yaml"], true),
+        include_str!("../examples/eventbrite/main.md")
     );
 }
 
 #[test]
 fn smallest_product_and_reuse() -> Result<()> {
-    let mut root = read_yaml(Path::new("examples/reading-list/main.yaml"))?;
+    let mut root = read_yaml(Path::new("tests/fixtures/reading-list/main.yaml"))?;
     root["features"]["history"] = json!({"goal":"Read it later.","uses":["save-article"]});
     let spec = resolve(root)?;
     assert_eq!(spec.actions(), &json!({}));
@@ -400,7 +400,7 @@ fn authoritative_peer_update_is_atomic() -> Result<()> {
     let tmp = tempfile::tempdir()?;
     let yaml = tmp.path().join("main.yaml");
     let md = yaml.with_extension("md");
-    fs::copy("examples/reading-list/main.yaml", &yaml)?;
+    fs::copy("tests/fixtures/reading-list/main.yaml", &yaml)?;
     let dir = tmp.path().to_str().unwrap();
     cli(&["check", dir], true);
     assert!(cli(&["check", dir, "--pairs"], false).contains("Missing partner"));
@@ -464,7 +464,7 @@ fn projection_is_portable_and_runs_acceptance_cases() -> Result<()> {
         return Ok(());
     }
     let file = temp.path().join("adapter.mjs");
-    let source = include_str!("../examples/desk-booking/adapter.mjs");
+    let source = include_str!("fixtures/desk-booking/adapter.mjs");
     fs::write(&file, source)?;
     let run = || Command::new("node").arg(&file).arg(&out).output();
     let good = run()?;

@@ -1,0 +1,512 @@
+fixtures:
+  seeded:
+    principals: [owner, other, anonymous]
+    unauthenticated: [anonymous]
+    records:
+      - owner: owner
+        type: Applet
+        value:
+          id: a1
+          title: Morning alert
+          trigger:
+            service: clock
+            key: daily
+          action:
+            service: notifications
+            key: send
+          state: active
+      - owner: owner
+        type: Connection
+        value:
+          id: c1
+          service: clock
+          label: My clock
+      - owner: owner
+        type: Recommendation
+        value:
+          id: p1
+          title: Daily alert
+      - owner: owner
+        type: ActivityItem
+        value:
+          id: e1
+          appletId: a1
+          kind: configuration_changed
+  connected:
+    principals: [owner, other, anonymous]
+    unauthenticated: [anonymous]
+    records:
+      - owner: owner
+        type: Applet
+        value: &id003
+          id: a1
+          title: Morning alert
+          trigger: &id006
+            service: clock
+            key: daily
+          action: &id007
+            service: notifications
+            key: send
+          state: active
+      - &id001
+        owner: owner
+        type: Connection
+        value:
+          id: c1
+          service: clock
+          label: My clock
+      - owner: owner
+        type: Recommendation
+        value:
+          id: p1
+          title: Daily alert
+      - owner: owner
+        type: ActivityItem
+        value: &id011
+          id: e1
+          appletId: a1
+          kind: configuration_changed
+      - &id002
+        type: Connection
+        owner: owner
+        value:
+          id: notifications
+          service: notifications
+          label: My notifications
+      - type: Run
+        owner: owner
+        value:
+          id: run-failed
+          appletId: a1
+          status: failed
+      - owner: owner
+        type: ActivityItem
+        value: &id012
+          id: e2
+          appletId: a1
+          kind: run_recorded
+          runId: run-failed
+          status: failed
+  empty-workspace:
+    principals: [owner]
+    unauthenticated: []
+    records:
+      - *id001
+      - *id002
+    settings:
+      firstAppletId: new-2
+cases:
+  - id: archive-readback
+    title: Archive twice, then recover the same Applet and its configuration
+    given: connected
+    covers: [archive-state, saved-readable, documented-archive]
+    steps:
+      - as: owner
+        perform: archiveApplet
+        with:
+          appletId: a1
+        expect:
+          fields:
+            id: a1
+            state: archived
+      - as: owner
+        perform: archiveApplet
+        with:
+          appletId: a1
+        expect:
+          fields:
+            id: a1
+            state: archived
+      - as: owner
+        perform: getApplet
+        with:
+          appletId: a1
+        expect:
+          fields:
+            id: a1
+            state: archived
+      - &id008
+        as: owner
+        perform: listActiveApplets
+        with: {}
+        expect:
+          value: []
+      - &id009
+        as: owner
+        perform: restoreApplet
+        with:
+          appletId: a1
+        expect:
+          value: *id003
+      - &id010
+        as: owner
+        perform: listActiveApplets
+        with: {}
+        expect:
+          value:
+            - *id003
+  - id: private-read
+    title: A second account cannot read or archive the first account's Applet
+    given: seeded
+    covers: [private-applet, authenticated, saved-readable]
+    steps:
+      - as: other
+        perform: getApplet
+        with:
+          appletId: a1
+        expect:
+          error: unavailable
+      - as: other
+        perform: archiveApplet
+        with:
+          appletId: a1
+        expect:
+          error: unavailable
+      - as: other
+        perform: setAppletEnabled
+        with:
+          appletId: a1
+          enabled: true
+        expect:
+          error: unavailable
+      - as: other
+        perform: restoreApplet
+        with:
+          appletId: a1
+        expect:
+          error: unavailable
+      - as: other
+        perform: listRuns
+        with:
+          appletId: a1
+        expect:
+          error: unavailable
+      - as: owner
+        perform: getApplet
+        with:
+          appletId: a1
+        expect:
+          fields:
+            state: active
+  - id: create-without-run
+    title: A saved Applet has an identity before it has any runs
+    given: empty-workspace
+    covers: [valid-applet, recorded-runs, documented-create]
+    steps:
+      - as: owner
+        perform: createApplet
+        with:
+          draft:
+            title: Daily alert
+            trigger: &id004
+              service: clock
+              key: daily
+            action: &id005
+              service: notifications
+              key: send
+        expect:
+          fields:
+            title: Daily alert
+            state: active
+        save:
+          created: id
+      - as: owner
+        perform: getApplet
+        with:
+          appletId:
+            saved: created
+        expect:
+          fields:
+            title: Daily alert
+            trigger:
+              service: clock
+              key: daily
+            action:
+              service: notifications
+              key: send
+      - as: owner
+        perform: listRuns
+        with:
+          appletId:
+            saved: created
+        expect:
+          value: []
+      - as: owner
+        perform: listApplets
+        with: {}
+        expect:
+          value:
+            - title: Daily alert
+              trigger: *id004
+              action: *id005
+              id: new-2
+              state: active
+  - id: incomplete-draft
+    title: Reject saving when the action is missing
+    given: seeded
+    covers: [valid-applet]
+    steps:
+      - as: owner
+        perform: createApplet
+        with:
+          draft:
+            title: Daily alert
+            trigger:
+              service: clock
+              key: daily
+        expect:
+          error: incomplete_draft
+  - id: signed-out
+    title: Reject every workspace action before inspecting private records for a signed-out caller
+    given: seeded
+    covers: [authenticated]
+    steps:
+      - as: anonymous
+        perform: getRecommendations
+        with: {}
+        expect:
+          error: sign_in_required
+      - as: anonymous
+        perform: listConnections
+        with: {}
+        expect:
+          error: sign_in_required
+      - as: anonymous
+        perform: createApplet
+        with:
+          draft:
+            title: Daily alert
+            trigger:
+              service: clock
+              key: daily
+            action:
+              service: notifications
+              key: send
+        expect:
+          error: sign_in_required
+      - as: anonymous
+        perform: listApplets
+        with: {}
+        expect:
+          error: sign_in_required
+      - as: anonymous
+        perform: getApplet
+        with:
+          appletId: a1
+        expect:
+          error: sign_in_required
+      - as: anonymous
+        perform: archiveApplet
+        with:
+          appletId: a1
+        expect:
+          error: sign_in_required
+      - as: anonymous
+        perform: listActivity
+        with: {}
+        expect:
+          error: sign_in_required
+      - as: anonymous
+        perform: listRuns
+        with:
+          appletId: a1
+        expect:
+          error: sign_in_required
+      - as: anonymous
+        perform: authorizeService
+        with:
+          service: clock
+          label: My reconnected clock
+        expect:
+          error: sign_in_required
+      - as: anonymous
+        perform: setAppletEnabled
+        with:
+          appletId: a1
+          enabled: true
+        expect:
+          error: sign_in_required
+      - as: anonymous
+        perform: restoreApplet
+        with:
+          appletId: a1
+        expect:
+          error: sign_in_required
+      - as: anonymous
+        perform: removeConnection
+        with:
+          service: clock
+        expect:
+          error: sign_in_required
+      - as: anonymous
+        perform: pollingInterval
+        with:
+          plan: Pro
+        expect:
+          error: sign_in_required
+      - as: anonymous
+        perform: evaluateFilter
+        with:
+          conditionMatches: false
+          skipOnMatch: true
+        expect:
+          error: sign_in_required
+      - as: anonymous
+        perform: listActiveApplets
+        with: {}
+        expect:
+          error: sign_in_required
+  - id: own-workspace
+    title: Workspace lists are scoped to the account
+    given: seeded
+    covers: [authenticated]
+    steps:
+      - as: owner
+        perform: listConnections
+        expect:
+          value:
+            - id: c1
+              service: clock
+              label: My clock
+      - as: owner
+        perform: getRecommendations
+        expect:
+          value:
+            - id: p1
+              title: Daily alert
+      - as: other
+        perform: listConnections
+        expect:
+          value: []
+      - as: other
+        perform: getRecommendations
+        expect:
+          value: []
+      - as: other
+        perform: listApplets
+        expect:
+          value: []
+      - as: other
+        perform: listActivity
+        expect:
+          value: []
+  - id: pause-and-resume
+    title: Pause on web and resume the same Applet on iOS
+    given: connected
+    covers: [documented-off]
+    steps:
+      - as: owner
+        perform: setAppletEnabled
+        with:
+          appletId: a1
+          enabled: false
+        expect:
+          value:
+            id: a1
+            title: Morning alert
+            trigger: *id006
+            action: *id007
+            state: disabled
+        platform: web
+      - as: owner
+        perform: setAppletEnabled
+        with:
+          appletId: a1
+          enabled: true
+        expect:
+          value: *id003
+        platform: ios
+  - id: disconnect-and-restore
+    title: Remove the clock service, reconnect it and recover the exact archived configuration
+    given: connected
+    covers: [documented-connect, documented-disconnect, documented-archive, service-required]
+    steps:
+      - as: owner
+        perform: removeConnection
+        with:
+          service: clock
+        expect:
+          value:
+            - id: a1
+              title: Morning alert
+              trigger: *id006
+              action: *id007
+              state: archived
+      - *id008
+      - as: owner
+        perform: setAppletEnabled
+        with:
+          appletId: a1
+          enabled: true
+        expect:
+          error: service_required
+      - as: owner
+        perform: restoreApplet
+        with:
+          appletId: a1
+        expect:
+          error: service_required
+      - as: owner
+        perform: authorizeService
+        with:
+          service: clock
+          label: My reconnected clock
+        expect:
+          value:
+            id: connection-clock
+            service: clock
+            label: My reconnected clock
+      - *id009
+      - *id010
+  - id: polling-and-filter
+    title: Compare polling intervals and evaluate the skip branch after trigger and query data are ready
+    given: connected
+    covers: [documented-poll, documented-filter]
+    steps:
+      - as: owner
+        perform: pollingInterval
+        with:
+          plan: Free
+        expect:
+          value: 60
+      - as: owner
+        perform: pollingInterval
+        with:
+          plan: Pro
+        expect:
+          value: 5
+      - as: owner
+        perform: evaluateFilter
+        with:
+          conditionMatches: true
+          skipOnMatch: true
+        expect:
+          value: skip-action
+      - as: owner
+        perform: evaluateFilter
+        with:
+          conditionMatches: false
+          skipOnMatch: true
+        expect:
+          value: run-action
+  - id: failed-run
+    title: Retrieve an individual failed run for its Applet
+    given: connected
+    covers: [documented-history]
+    steps:
+      - as: owner
+        perform: listActivity
+        with: {}
+        expect:
+          value:
+            - *id011
+            - *id012
+      - as: owner
+        perform: listRuns
+        with:
+          appletId: a1
+        expect:
+          value:
+            - id: run-failed
+              appletId: a1
+              status: failed

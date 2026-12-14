@@ -1,0 +1,140 @@
+platform: web
+coverage: {status: partial}
+
+flows:
+  finish-lesson:
+    title: Completing a lesson
+    visits:
+      - screen: learning-path
+      - screen: image-exercise
+        via: {kind: sequence-only}
+      - screen: lesson-summary
+        via: {kind: sequence-only}
+    implements:
+      finish-lesson: {practice: 2, finish: 3}
+
+  add-course:
+    title: Adding a course
+    visits:
+      - screen: learning-path
+      - screen: add-a-course
+        via: {kind: control, control: course-indicator}
+      - screen: switch-course
+        via: {kind: sequence-only}
+    implements:
+      add-course: {picker: 2, choose: 3}
+
+  manage-freezes:
+    title: Refilling streak freezes
+    visits:
+      - screen: first-lesson
+      - screen: streak-panel
+        via: {kind: sequence-only}
+    implements:
+      manage-freezes: {start: 1, finish: 2}
+
+  manage-freezes-2:
+    title: Streak (frozen)
+    visits:
+      - screen: gem-balance
+      - screen: streak-calendar
+        via: {kind: sequence-only}
+    implements:
+      manage-freezes: {start: 1, finish: 2}
+
+  review-mistakes:
+    title: Reviewing mistakes
+    visits:
+      - screen: practice-hub
+      - screen: review-queue
+        via: {kind: sequence-only}
+    implements:
+      review-mistakes: {start: 1, finish: 2}
+
+screens:
+  learning-path:
+    title: Learning path
+    regions:
+      - {id: path-list, name: Path list, parent: viewport}
+      - {id: top-stats, name: Top stats row, parent: viewport}
+    controls:
+      - {id: start-node, role: button, region: path-list, label: START}
+      - {id: course-indicator, role: button, region: top-stats, label: Course indicator}
+    checks: []
+    bindings:
+      - action: openSection
+        inputs: {course: openSectionCourse, unit: openSectionUnit}
+
+  image-exercise:
+    title: Image exercise
+    regions:
+      - {id: answer-options, name: Answer option cards, parent: viewport}
+    controls:
+      - {id: option-money, role: button, region: answer-options, label: 돈}
+    checks: []
+
+  lesson-summary:
+    title: Lesson summary
+    regions:
+      - {id: action-bar, name: Bottom action bar, parent: viewport}
+    controls:
+      - {id: continue-button, role: button, region: action-bar, label: CONTINUE}
+    checks:
+      - ref: viewport
+        given: The learner finished a lesson.
+        probe: Inspect the results panel.
+        expect: The summary shows the XP award and accuracy for this lesson.
+
+  add-a-course:
+    title: Add a course
+    regions:
+      - {id: courses-menu, name: Courses dropdown, parent: viewport}
+    controls:
+      - {id: add-course, role: menu item, region: courses-menu, label: Add a new course}
+    checks: []
+
+  switch-course:
+    title: Switch course
+    regions: []
+    controls: []
+    checks: []
+
+  first-lesson:
+    title: First lesson
+    regions: []
+    controls: []
+    checks: []
+
+  streak-panel:
+    title: Streak panel
+    regions: []
+    controls: []
+    checks: []
+
+  gem-balance:
+    title: Gem balance
+    regions:
+      - {id: top-status, name: Top status bar, parent: viewport}
+    controls:
+      - {id: gem-balance, role: status display, region: top-status, label: Gem balance}
+    checks: []
+
+  streak-calendar:
+    title: Streak calendar
+    regions: []
+    controls: []
+    checks: []
+
+  practice-hub:
+    title: Practice hub
+    regions:
+      - {id: collections-section, name: Your collections, parent: viewport}
+    controls:
+      - {id: mistakes-collection, role: button, region: collections-section, label: Mistakes}
+    checks: []
+
+  review-queue:
+    title: Review queue
+    regions: []
+    controls: []
+    checks: []

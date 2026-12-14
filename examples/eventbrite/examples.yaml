@@ -1,0 +1,237 @@
+fixtures:
+  example:
+    principals: [organizer, attendee, staff]
+    records:
+      - type: Event
+        owner: organizer
+        value:
+          id: show
+          visibility: private
+          published: false
+      - type: Admission
+        owner: organizer
+        value:
+          id: fri
+          event: show
+          date: '2030-05-10'
+          available: 2
+      - type: Admission
+        owner: organizer
+        value:
+          id: sat
+          event: show
+          date: '2030-05-11'
+          available: 1
+      - type: Order
+        owner: attendee
+        value:
+          id: free
+          event: show
+          ticket: t-free
+          price: 0
+          quantity: 2
+          status: issued
+          started: false
+      - type: Order
+        owner: attendee
+        value:
+          id: paid
+          event: show
+          ticket: t-paid
+          price: 3500
+          quantity: 1
+          status: issued
+          started: false
+      - type: Ticket
+        owner: attendee
+        value:
+          id: t-paid
+          order: paid
+          used: false
+cases:
+  - id: from-publishing-to-admission
+    title: Publish on web, buy on iOS, retrieve the ticket and admit its holder once
+    given: example
+    covers: [publish, buy, admit, scanTicket-already-used]
+    steps:
+      - &id001
+        as: organizer
+        perform: publishEvent
+        with:
+          event: show
+          visibility: public
+        expect:
+          value:
+            id: show
+            visibility: public
+            published: true
+        platform: web
+      - &id002
+        as: attendee
+        perform: issueOrder
+        with:
+          admission: sat
+          order: new-order
+          price: 2200
+        expect:
+          value:
+            id: new-order
+            event: show
+            ticket: ticket-new-order
+            price: 2200
+            quantity: 1
+            status: issued
+            started: false
+        platform: ios
+        save:
+          order-id: id
+      - as: attendee
+        perform: retrieveTicket
+        with:
+          order:
+            saved: order-id
+        expect:
+          value:
+            id: ticket-new-order
+            order: new-order
+            used: false
+        platform: ios
+        save:
+          ticket-id: id
+      - as: staff
+        perform: scanTicket
+        with:
+          ticket:
+            saved: ticket-id
+        expect:
+          value:
+            id: ticket-new-order
+            order: new-order
+            used: true
+      - as: staff
+        perform: scanTicket
+        with:
+          ticket:
+            saved: ticket-id
+        expect:
+          error: already_used
+  - id: separate-date-inventory
+    title: The Saturday sale leaves Friday capacity intact
+    given: example
+    covers: [capacity, issueOrder-sold-out]
+    steps:
+      - *id001
+      - *id002
+      - as: attendee
+        perform: issueOrder
+        with:
+          admission: sat
+          order: too-late
+          price: 2200
+        expect:
+          error: sold_out
+      - as: organizer
+        perform: remainingForDate
+        with:
+          admission: fri
+        expect:
+          value:
+            id: fri
+            event: show
+            date: '2030-05-10'
+            available: 2
+  - id: whole-free-order
+    title: Cancel both free admissions together before the event
+    given: example
+    covers: [cancel]
+    steps:
+      - as: attendee
+        perform: cancelFreeOrder
+        with:
+          order: free
+        expect:
+          value:
+            id: free
+            event: show
+            ticket: t-free
+            price: 0
+            quantity: 2
+            status: canceled
+            started: false
+        platform: ios
+  - id: single-from-multi-ticket
+    title: An attendee keeping one ticket contacts the organizer about a partial release
+    given: example
+    covers: [single]
+    steps:
+      - as: attendee
+        perform: singleTicketOptions
+        with:
+          order: free
+        expect:
+          value:
+            order: free
+            contact: organizer
+            quantity: 2
+  - id: paid-refund-decision
+    title: A paid request stays open until the organizer decides
+    given: example
+    covers: [refund, cancelFreeOrder-paid-order]
+    steps:
+      - as: attendee
+        perform: cancelFreeOrder
+        with:
+          order: paid
+        expect:
+          error: paid_order
+      - as: attendee
+        perform: requestRefund
+        with:
+          order: paid
+        expect:
+          value:
+            order: paid
+            state: requested
+      - as: organizer
+        perform: decideRefund
+        with:
+          order: paid
+        expect:
+          value:
+            order: paid
+            state: approved
+  - id: payout-versus-bank
+    title: Distinguish the first scheduled payout from later bank confirmation
+    given: example
+    covers: [payout]
+    steps:
+      - as: organizer
+        perform: payoutStatus
+        with:
+          businessDaysSinceEnd: 2
+          bankConfirmed: false
+        expect:
+          value:
+            daysAfterEnd: 2
+            sent: false
+            deposited: false
+      - as: organizer
+        perform: payoutStatus
+        with:
+          businessDaysSinceEnd: 3
+          bankConfirmed: false
+        expect:
+          value:
+            daysAfterEnd: 3
+            sent: true
+            deposited: false
+      - as: organizer
+        perform: payoutStatus
+        with:
+          businessDaysSinceEnd: 5
+          bankConfirmed: true
+        expect:
+          value:
+            daysAfterEnd: 5
+            sent: true
+            deposited: true

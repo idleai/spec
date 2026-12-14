@@ -1,0 +1,136 @@
+platform: ios
+coverage: {status: partial}
+
+flows:
+  retrieve-ticket:
+    title: Ticket details
+    visits:
+      - screen: upcoming-tickets
+      - screen: admission-code
+        via: {kind: control, control: ticket-row}
+    implements:
+      retrieve-ticket: {start: 1, finish: 2}
+
+  sign-in:
+    title: Logging in
+    visits:
+      - screen: sign-in
+      - screen: account
+        via: {kind: sequence-only}
+    implements:
+      sign-in: {start: 1, finish: 2}
+
+  cancel-free-order:
+    title: Canceling an order
+    visits:
+      - screen: order-actions
+      - screen: confirm-cancellation
+        via: {kind: control, control: cancel-order-row}
+      - screen: canceled-ticket
+        via: {kind: control, control: confirm-cancellation}
+    implements:
+      cancel-free-order: {open: 1, cancel: 3}
+
+  inspect-event:
+    title: Event details
+    visits:
+      - screen: discover-events
+      - screen: event-details
+        via: {kind: sequence-only}
+    implements:
+      inspect-event: {start: 1, finish: 2}
+
+  buy-ticket:
+    title: Purchasing a ticket
+    visits:
+      - screen: select-tickets
+      - screen: order-confirmation
+        via: {kind: sequence-only}
+    implements:
+      buy-ticket: {choose: 1, order: 2}
+
+screens:
+  upcoming-tickets:
+    title: Upcoming tickets
+    regions:
+      - {id: coming-up-list, name: Coming up section, parent: viewport}
+    controls:
+      - {id: ticket-row, role: link, region: coming-up-list, label: Upcoming ticket}
+    checks: []
+
+  admission-code:
+    title: Admission code
+    regions: []
+    controls: []
+    checks:
+      - ref: viewport
+        given: An attendee opened an upcoming ticket.
+        probe: Compare the event and ticket type with the selected order.
+        expect: The matching ticket shows its admission code.
+    bindings:
+      - action: retrieveTicket
+        inputs: {order: retrieveTicketOrder}
+
+  sign-in:
+    title: Sign in
+    regions:
+      - {id: signin-hero, name: Sign-in hero, parent: viewport}
+    controls:
+      - {id: sign-in-button, role: button, region: signin-hero, label: Sign in}
+    checks: []
+
+  account:
+    title: Account
+    regions: []
+    controls: []
+    checks: []
+
+  order-actions:
+    title: Order actions
+    regions:
+      - {id: actions-list, name: Ticket action list, parent: viewport}
+    controls:
+      - {id: cancel-order-row, role: list item button, region: actions-list, label: Cancel order}
+    checks: []
+
+  confirm-cancellation:
+    title: Confirm cancellation
+    regions:
+      - {id: cancel-sheet, name: Cancel free order sheet, parent: viewport}
+    controls:
+      - {id: confirm-cancellation, role: button, region: cancel-sheet, label: Confirm cancellation}
+    checks: []
+    bindings:
+      - action: cancelFreeOrder
+        control: confirm-cancellation
+        inputs: {order: cancelFreeOrderOrder}
+
+  canceled-ticket:
+    title: Canceled ticket
+    regions: []
+    controls: []
+    checks: []
+
+  discover-events:
+    title: Discover events
+    regions: []
+    controls: []
+    checks: []
+
+  event-details:
+    title: Event details
+    regions: []
+    controls: []
+    checks: []
+
+  select-tickets:
+    title: Select tickets
+    regions: []
+    controls: []
+    checks: []
+
+  order-confirmation:
+    title: Order confirmation
+    regions: []
+    controls: []
+    checks: []

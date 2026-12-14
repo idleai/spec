@@ -1,0 +1,1985 @@
+fixtures:
+  open-calendar:
+    principals: &id001 [Mira, Ana, Sol, Jules, system]
+    unauthenticated: []
+    settings: &id002
+      firstCardAttempt: approved
+      replacementCardAttempt: approved
+      policyRefundCents: 30000
+      identifiers:
+        firstRequest: BR7
+        nextRequest: BR8
+        firstReservation: R7
+        firstChange: C1
+      acceptedInvitations:
+        R7: [Sol]
+    records:
+      - &id003
+        owner: Ana
+        type: Home
+        value:
+          id: H17
+          host: Ana
+          title: Alder Loft
+          city: Portland
+          capacity: 2
+          amenities: [kitchen]
+          bookingMode: host-approval
+          timeZone: America/Los_Angeles
+          currency: USD
+          nightCents: 18000
+          cleaningCents: 6000
+          taxByNights:
+            '2': 4200
+            '3': 6000
+            '4': 7800
+          arrivalTime: '15:00'
+          entry: Retrieve the key from the host’s lockbox.
+          checkoutTime: '11:00'
+          departure: Return the key to the marked box.
+      - &id004
+        owner: Ana
+        type: Home
+        value:
+          id: H23
+          host: Ana
+          title: Birch Studio
+          city: Portland
+          capacity: 2
+          amenities: []
+          bookingMode: instant
+          timeZone: America/Los_Angeles
+          currency: USD
+          nightCents: 18000
+          cleaningCents: 6000
+          taxByNights:
+            '2': 4200
+            '3': 6000
+            '4': 7800
+          arrivalTime: '15:00'
+          entry: Retrieve the key from the host’s lockbox.
+          checkoutTime: '11:00'
+          departure: Return the key to the marked box.
+  pending-request:
+    principals: *id001
+    unauthenticated: []
+    settings: *id002
+    records:
+      - *id003
+      - *id004
+      - &id005
+        owner: Mira
+        type: Request
+        value:
+          id: BR7
+          guest: Mira
+          state: pending
+          selection:
+            homeId: H17
+            checkIn: '2027-09-10'
+            checkOut: '2027-09-13'
+            guests: 2
+          submittedAt: '2027-08-01T09:00:00-07:00'
+          hostDeadline: '2027-08-02T09:00:00-07:00'
+  card-declined:
+    principals: *id001
+    unauthenticated: []
+    settings:
+      firstCardAttempt: declined
+      replacementCardAttempt: approved
+      policyRefundCents: 30000
+      identifiers:
+        firstRequest: BR7
+        nextRequest: BR8
+        firstReservation: R7
+        firstChange: C1
+      acceptedInvitations:
+        R7: [Sol]
+    records:
+      - *id003
+      - *id004
+      - *id005
+  confirmed-stay:
+    principals: *id001
+    unauthenticated: []
+    settings: *id002
+    records:
+      - *id003
+      - *id004
+      - &id006
+        owner: Mira
+        type: Reservation
+        value:
+          id: R7
+          guest: Mira
+          invited: [Sol]
+          state: confirmed
+          homeId: H17
+          checkIn: '2027-09-10'
+          checkOut: '2027-09-13'
+          guests: 2
+          currency: USD
+          totalCents: 66000
+          paidCents: 66000
+  full-refund:
+    principals: *id001
+    unauthenticated: []
+    settings:
+      firstCardAttempt: approved
+      replacementCardAttempt: approved
+      policyRefundCents: 66000
+      identifiers:
+        firstRequest: BR7
+        nextRequest: BR8
+        firstReservation: R7
+        firstChange: C1
+      acceptedInvitations:
+        R7: [Sol]
+    records:
+      - *id003
+      - *id004
+      - *id006
+  shorter-proposal:
+    principals: *id001
+    unauthenticated: []
+    settings: *id002
+    records:
+      - *id003
+      - *id004
+      - *id006
+      - owner: Mira
+        type: Change
+        value:
+          id: C1
+          state: pending
+          quote:
+            reservationId: R7
+            selection:
+              homeId: H17
+              checkIn: '2027-09-10'
+              checkOut: '2027-09-12'
+              guests: 2
+            currency: USD
+            oldTotalCents: 66000
+            newTotalCents: 46200
+            deltaCents: -19800
+  longer-proposal:
+    principals: *id001
+    unauthenticated: []
+    settings: *id002
+    records:
+      - *id003
+      - *id004
+      - *id006
+      - owner: Mira
+        type: Change
+        value:
+          id: C2
+          state: pending
+          quote:
+            reservationId: R7
+            selection:
+              homeId: H17
+              checkIn: '2027-09-10'
+              checkOut: '2027-09-14'
+              guests: 2
+            currency: USD
+            oldTotalCents: 66000
+            newTotalCents: 85800
+            deltaCents: 19800
+  refund-recorded:
+    principals: *id001
+    unauthenticated: []
+    settings: *id002
+    records:
+      - *id003
+      - *id004
+      - owner: Mira
+        type: Reservation
+        value:
+          id: R7
+          guest: Mira
+          invited: [Sol]
+          state: confirmed
+          homeId: H17
+          checkIn: '2027-09-10'
+          checkOut: '2027-09-12'
+          guests: 2
+          currency: USD
+          totalCents: 46200
+          paidCents: 66000
+      - owner: Mira
+        type: Change
+        value:
+          id: C1
+          state: accepted
+          quote:
+            reservationId: R7
+            selection:
+              homeId: H17
+              checkIn: '2027-09-10'
+              checkOut: '2027-09-12'
+              guests: 2
+            currency: USD
+            oldTotalCents: 66000
+            newTotalCents: 46200
+            deltaCents: -19800
+      - owner: Mira
+        type: Adjustment
+        value:
+          id: AD-C1
+          reservationId: R7
+          causeId: C1
+          currency: USD
+          deltaCents: -19800
+          destination: original-payment-method
+  completed-stay:
+    principals: *id001
+    unauthenticated: []
+    settings: *id002
+    records:
+      - *id003
+      - *id004
+      - owner: Mira
+        type: Reservation
+        value:
+          id: R7
+          guest: Mira
+          invited: [Sol]
+          state: completed
+          homeId: H17
+          checkIn: '2027-09-10'
+          checkOut: '2027-09-13'
+          guests: 2
+          currency: USD
+          totalCents: 66000
+          paidCents: 66000
+  open-money-request:
+    principals: [Mira, Ana]
+    records:
+      - type: MoneyRequest
+        owner: Mira
+        value:
+          id: mr1
+          recipient: Mira
+          currency: USD
+          requestedCents: 7500
+          response: open
+          offeredCents: 0
+  prepaid-pending-request:
+    principals: [Mira, Ana, Sol, Jules, system]
+    unauthenticated: []
+    settings:
+      firstCardAttempt: approved
+      replacementCardAttempt: approved
+      policyRefundCents: 30000
+      identifiers:
+        firstRequest: BR7
+        nextRequest: BR8
+        firstReservation: R7
+        firstChange: C1
+      acceptedInvitations:
+        R7: [Sol]
+    records:
+      - owner: Ana
+        type: Home
+        value:
+          id: H17
+          host: Ana
+          title: Alder Loft
+          city: Portland
+          capacity: 2
+          amenities: [kitchen]
+          bookingMode: host-approval
+          timeZone: America/Los_Angeles
+          currency: USD
+          nightCents: 18000
+          cleaningCents: 6000
+          taxByNights:
+            '2': 4200
+            '3': 6000
+            '4': 7800
+          arrivalTime: '15:00'
+          entry: Retrieve the key from the host’s lockbox.
+          checkoutTime: '11:00'
+          departure: Return the key to the marked box.
+      - owner: Ana
+        type: Home
+        value:
+          id: H23
+          host: Ana
+          title: Birch Studio
+          city: Portland
+          capacity: 2
+          amenities: []
+          bookingMode: instant
+          timeZone: America/Los_Angeles
+          currency: USD
+          nightCents: 18000
+          cleaningCents: 6000
+          taxByNights:
+            '2': 4200
+            '3': 6000
+            '4': 7800
+          arrivalTime: '15:00'
+          entry: Retrieve the key from the host’s lockbox.
+          checkoutTime: '11:00'
+          departure: Return the key to the marked box.
+      - owner: Mira
+        type: Request
+        value:
+          id: BR7
+          guest: Mira
+          state: pending
+          selection:
+            homeId: H17
+            checkIn: '2027-09-10'
+            checkOut: '2027-09-13'
+            guests: 2
+          submittedAt: '2027-08-01T09:00:00-07:00'
+          hostDeadline: '2027-08-02T09:00:00-07:00'
+      - type: RequestCharge
+        owner: Mira
+        value:
+          id: prepay-BR7
+          request: BR7
+          cents: 12500
+          currency: USD
+          method: original-card
+          state: collected
+cases:
+  - id: shortlist
+    title: Distinguish matching homes from near matches
+    given: open-calendar
+    covers: [filter, documented-discover]
+    steps:
+      - as: Mira
+        perform: searchHomes
+        with:
+          criteria:
+            city: Portland
+            checkIn: '2027-09-10'
+            checkOut: '2027-09-13'
+            guests: 2
+            amenities: [kitchen]
+          at: '2027-08-01T09:00:00-07:00'
+        expect:
+          value: [H17]
+    outcome: Alder Loft qualifies. Birch Studio is absent from the exact-match set.
+  - id: maintenance
+    title: A blocked middle night breaks the stay
+    given: open-calendar
+    covers: [block, filter]
+    steps:
+      - as: Ana
+        perform: blockNight
+        with:
+          homeId: H17
+          date: '2027-09-11'
+        expect:
+          value:
+            homeId: H17
+            date: '2027-09-11'
+            state: manually-blocked
+      - as: Mira
+        perform: searchHomes
+        with:
+          criteria:
+            city: Portland
+            checkIn: '2027-09-10'
+            checkOut: '2027-09-13'
+            guests: 2
+            amenities: []
+          at: '2027-08-01T09:00:00-07:00'
+        expect:
+          value: [H23]
+    outcome: H17 cannot be reserved across the blocked night. The same night on H23 is unaffected.
+  - id: checkout-total
+    title: Reconcile the guest’s total before booking
+    given: open-calendar
+    covers: [price]
+    steps:
+      - as: Mira
+        perform: quoteStay
+        with:
+          stay:
+            homeId: H17
+            checkIn: '2027-09-10'
+            checkOut: '2027-09-13'
+            guests: 2
+        expect:
+          value:
+            homeId: H17
+            checkIn: '2027-09-10'
+            checkOut: '2027-09-13'
+            guests: 2
+            currency: USD
+            nights: 3
+            nightsCents: 54000
+            cleaningCents: 6000
+            taxCents: 6000
+            totalCents: 66000
+    outcome: Three nights cost USD 540.00. The total due is USD 660.00, with cleaning and taxes visible
+      in the breakdown.
+  - id: inquire
+    title: A host answer can change a decision before any booking
+    given: open-calendar
+    covers: [inquiry, booking-lookup, thread-context, documented-contact]
+    steps:
+      - as: Mira
+        perform: sendMessage
+        with:
+          context:
+            kind: listing
+            id: H17
+            stay:
+              homeId: H17
+              checkIn: '2027-09-10'
+              checkOut: '2027-09-13'
+              guests: 2
+          body: Can we store two bicycles indoors?
+        expect:
+          fields:
+            homeId: H17
+            context:
+              kind: listing
+              id: H17
+              stay:
+                homeId: H17
+                checkIn: '2027-09-10'
+                checkOut: '2027-09-13'
+                guests: 2
+            messages:
+              - author: Mira
+                body: Can we store two bicycles indoors?
+      - as: Ana
+        perform: sendMessage
+        with:
+          context:
+            kind: listing
+            id: H17
+            stay:
+              homeId: H17
+              checkIn: '2027-09-10'
+              checkOut: '2027-09-13'
+              guests: 2
+          body: Two bicycles fit in the locked shed.
+        expect:
+          fields:
+            homeId: H17
+            context:
+              kind: listing
+              id: H17
+              stay:
+                homeId: H17
+                checkIn: '2027-09-10'
+                checkOut: '2027-09-13'
+                guests: 2
+            messages:
+              - author: Mira
+                body: Can we store two bicycles indoors?
+              - author: Ana
+                body: Two bicycles fit in the locked shed.
+      - as: Mira
+        perform: openThread
+        with:
+          context:
+            kind: listing
+            id: H17
+            stay:
+              homeId: H17
+              checkIn: '2027-09-10'
+              checkOut: '2027-09-13'
+              guests: 2
+        expect:
+          fields:
+            homeId: H17
+            context:
+              kind: listing
+              id: H17
+              stay:
+                homeId: H17
+                checkIn: '2027-09-10'
+                checkOut: '2027-09-13'
+                guests: 2
+            guest: Mira
+            host: Ana
+            messages:
+              - author: Mira
+                body: Can we store two bicycles indoors?
+              - author: Ana
+                body: Two bicycles fit in the locked shed.
+      - as: Mira
+        perform: readBooking
+        with:
+          id: BR7
+          at: '2027-08-01T15:00:00-07:00'
+        expect:
+          error: booking_unavailable
+      - as: Mira
+        perform: readBooking
+        with:
+          id: R7
+          at: '2027-08-01T15:00:00-07:00'
+        expect:
+          error: booking_unavailable
+    outcome: The answer belongs to the conversation about H17. Mira can evaluate it with no booking request
+      or confirmed stay.
+  - id: book-instant
+    title: Book an eligible alternative without a host response
+    given: open-calendar
+    covers: [instant, price, documented-instant]
+    steps:
+      - as: Mira
+        perform: quoteStay
+        with:
+          stay:
+            homeId: H23
+            checkIn: '2027-09-10'
+            checkOut: '2027-09-13'
+            guests: 2
+        expect:
+          value:
+            homeId: H23
+            checkIn: '2027-09-10'
+            checkOut: '2027-09-13'
+            guests: 2
+            currency: USD
+            nights: 3
+            nightsCents: 54000
+            cleaningCents: 6000
+            taxCents: 6000
+            totalCents: 66000
+      - as: Mira
+        perform: bookInstantly
+        with:
+          stay:
+            homeId: H23
+            checkIn: '2027-09-10'
+            checkOut: '2027-09-13'
+            guests: 2
+          at: '2027-08-01T09:00:00-07:00'
+        expect:
+          fields:
+            id: R7
+            state: confirmed
+            homeId: H23
+            checkIn: '2027-09-10'
+            checkOut: '2027-09-13'
+            totalCents: 66000
+      - as: Mira
+        perform: readBooking
+        with:
+          id: R7
+          at: '2027-08-04T12:00:00-07:00'
+        expect:
+          fields:
+            id: R7
+            state: confirmed
+            homeId: H23
+    outcome: A confirmed stay identifies H23 and the selected dates at the quoted total. No pending host
+      decision is required.
+  - id: accepted
+    title: Confirm BR7 after the host accepts and the card succeeds
+    given: open-calendar
+    covers: [pending, accept, decision]
+    steps:
+      - as: Mira
+        perform: requestStay
+        with:
+          stay:
+            homeId: H17
+            checkIn: '2027-09-10'
+            checkOut: '2027-09-13'
+            guests: 2
+          at: '2027-08-01T09:00:00-07:00'
+        expect:
+          fields:
+            id: BR7
+            state: pending
+            homeId: H17
+      - as: Mira
+        perform: readBooking
+        with:
+          id: BR7
+          at: '2027-08-01T09:00:00-07:00'
+        expect:
+          fields:
+            id: BR7
+            state: pending
+      - as: Ana
+        perform: decideBooking
+        with:
+          requestId: BR7
+          decision: accept
+          at: '2027-08-01T15:00:00-07:00'
+        expect:
+          fields:
+            id: BR7
+            state: accepted
+            reservationId: R7
+      - as: Mira
+        perform: readBooking
+        with:
+          id: R7
+          at: '2027-08-04T12:00:00-07:00'
+        expect:
+          fields:
+            id: R7
+            state: confirmed
+            homeId: H17
+            checkIn: '2027-09-10'
+            checkOut: '2027-09-13'
+            guests: 2
+            totalCents: 66000
+            currency: USD
+      - as: Ana
+        perform: readBooking
+        with:
+          id: R7
+          at: '2027-08-04T12:00:00-07:00'
+        expect:
+          fields:
+            id: R7
+            state: confirmed
+            homeId: H17
+            checkIn: '2027-09-10'
+            checkOut: '2027-09-13'
+            guests: 2
+            totalCents: 66000
+            currency: USD
+    outcome: BR7 is pending before the reply. Afterwards Mira and Ana see confirmed reservation R7 for
+      H17, two guests, September 10–13, USD 660.00.
+  - id: declined
+    title: A host declines the pending request
+    given: pending-request
+    covers: [pending, decline, booking-lookup, decision]
+    steps:
+      - as: Ana
+        perform: decideBooking
+        with:
+          requestId: BR7
+          decision: decline
+          at: '2027-08-01T15:00:00-07:00'
+        expect:
+          fields:
+            id: BR7
+            state: declined
+      - as: Mira
+        perform: readBooking
+        with:
+          id: BR7
+          at: '2027-08-04T12:00:00-07:00'
+        expect:
+          fields:
+            id: BR7
+            state: declined
+      - as: Mira
+        perform: readBooking
+        with:
+          id: R7
+          at: '2027-08-01T15:00:00-07:00'
+        expect:
+          error: booking_unavailable
+    outcome: BR7 shows declined and there is no confirmed stay from it.
+  - id: withdrawn
+    title: Guest changes plans before acceptance
+    given: pending-request
+    covers: [withdraw, booking-lookup, decision]
+    steps:
+      - as: Mira
+        perform: withdrawRequest
+        with:
+          requestId: BR7
+          at: '2027-08-01T15:00:00-07:00'
+        expect:
+          fields:
+            state: withdrawn
+      - as: Mira
+        perform: readBooking
+        with:
+          id: BR7
+          at: '2027-08-04T12:00:00-07:00'
+        expect:
+          fields:
+            id: BR7
+            state: withdrawn
+      - as: Mira
+        perform: readBooking
+        with:
+          id: R7
+          at: '2027-08-01T15:00:00-07:00'
+        expect:
+          error: booking_unavailable
+    outcome: The initial request is withdrawn. The transaction never became a confirmed-stay cancellation.
+  - id: host-clock
+    title: Unanswered request reaches its own deadline
+    given: pending-request
+    covers: [expire-request, booking-lookup, decision]
+    steps:
+      - as: Mira
+        perform: readBooking
+        with:
+          id: BR7
+          at: '2027-08-02T08:59:00-07:00'
+        expect:
+          fields:
+            id: BR7
+            state: pending
+            hostDeadline: '2027-08-02T09:00:00-07:00'
+      - as: system
+        perform: expireRequest
+        with:
+          requestId: BR7
+          at: '2027-08-02T09:00:00-07:00'
+        expect:
+          fields:
+            id: BR7
+            state: expired
+      - as: Mira
+        perform: readBooking
+        with:
+          id: BR7
+          at: '2027-08-02T09:00:00-07:00'
+        expect:
+          fields:
+            id: BR7
+            state: expired
+      - as: Mira
+        perform: readBooking
+        with:
+          id: R7
+          at: '2027-08-01T15:00:00-07:00'
+        expect:
+          error: booking_unavailable
+    outcome: BR7 is pending on the first read and expired on the second. There is no confirmed stay.
+  - id: payment-recovered
+    title: Host acceptance followed by a successful payment correction
+    given: card-declined
+    covers: [hold, recover, decision, payment]
+    steps:
+      - as: Ana
+        perform: decideBooking
+        with:
+          requestId: BR7
+          decision: accept
+          at: '2027-08-01T15:00:00-07:00'
+        expect:
+          fields:
+            id: BR7
+            state: awaiting-payment
+            held: true
+            paymentDeadline: '2027-08-02T15:00:00-07:00'
+      - as: Mira
+        perform: retryPayment
+        with:
+          requestId: BR7
+          at: '2027-08-02T12:00:00-07:00'
+        expect:
+          fields:
+            id: BR7
+            state: accepted
+            reservationId: R7
+      - as: Mira
+        perform: readBooking
+        with:
+          id: R7
+          at: '2027-08-02T12:00:00-07:00'
+        expect:
+          fields:
+            id: R7
+            state: confirmed
+            homeId: H17
+            checkIn: '2027-09-10'
+            checkOut: '2027-09-13'
+            guests: 2
+            totalCents: 66000
+            currency: USD
+    outcome: The dates were held during recovery. BR7 resolves to a confirmed stay even though noon on
+      August 2 is after the earlier host-response deadline.
+  - id: payment-expired
+    title: Release held inventory to a different guest
+    given: card-declined
+    covers: [hold, release, payment, documented-payment]
+    steps:
+      - as: Ana
+        perform: decideBooking
+        with:
+          requestId: BR7
+          decision: accept
+          at: '2027-08-01T15:00:00-07:00'
+        expect:
+          fields:
+            id: BR7
+            state: awaiting-payment
+            held: true
+            paymentDeadline: '2027-08-02T15:00:00-07:00'
+      - as: Jules
+        perform: searchHomes
+        with:
+          criteria:
+            city: Portland
+            checkIn: '2027-09-10'
+            checkOut: '2027-09-13'
+            guests: 2
+            amenities: [kitchen]
+          at: '2027-08-02T14:59:00-07:00'
+        expect:
+          value: []
+      - as: system
+        perform: expirePayment
+        with:
+          requestId: BR7
+          at: '2027-08-02T15:00:00-07:00'
+        expect:
+          fields:
+            id: BR7
+            state: withdrawn
+            held: false
+      - as: Jules
+        perform: requestStay
+        with:
+          stay:
+            homeId: H17
+            checkIn: '2027-09-10'
+            checkOut: '2027-09-13'
+            guests: 2
+          at: '2027-08-02T15:01:00-07:00'
+        expect:
+          fields:
+            id: BR8
+            state: pending
+            homeId: H17
+    outcome: The second guest cannot reserve those held nights at 14:59. BR7 is withdrawn after its payment
+      deadline and the other guest can submit a new request.
+  - id: change-proposed
+    title: A date proposal stays separate from the binding itinerary
+    given: confirmed-stay
+    covers: [change-quote, booker-only, change-pending, terms]
+    steps:
+      - as: Mira
+        perform: quoteChange
+        with:
+          reservationId: R7
+          proposed:
+            homeId: H17
+            checkIn: '2027-09-10'
+            checkOut: '2027-09-12'
+            guests: 2
+        expect:
+          value:
+            reservationId: R7
+            selection:
+              homeId: H17
+              checkIn: '2027-09-10'
+              checkOut: '2027-09-12'
+              guests: 2
+            currency: USD
+            oldTotalCents: 66000
+            newTotalCents: 46200
+            deltaCents: -19800
+      - as: Mira
+        perform: proposeChange
+        with:
+          reservationId: R7
+          proposed:
+            homeId: H17
+            checkIn: '2027-09-10'
+            checkOut: '2027-09-12'
+            guests: 2
+          at: '2027-08-03T09:00:00-07:00'
+        expect:
+          fields:
+            id: C1
+            state: pending
+            quote:
+              reservationId: R7
+              selection:
+                homeId: H17
+                checkIn: '2027-09-10'
+                checkOut: '2027-09-12'
+                guests: 2
+              currency: USD
+              oldTotalCents: 66000
+              newTotalCents: 46200
+              deltaCents: -19800
+      - as: Mira
+        perform: readBooking
+        with:
+          id: R7
+          at: '2027-08-04T10:00:00-07:00'
+        expect:
+          fields:
+            id: R7
+            state: confirmed
+            changeState: pending
+            homeId: H17
+            checkIn: '2027-09-10'
+            checkOut: '2027-09-13'
+            guests: 2
+            totalCents: 66000
+            currency: USD
+    outcome: C1 can still await a decision. R7 remains confirmed through September 13 at USD 660.00. The
+      quoted reduction is USD 198.00.
+  - id: companion
+    title: An invited traveler can read arrival details but cannot change the booking
+    given: confirmed-stay
+    covers: [arrival, booker-only, terms]
+    steps:
+      - as: Sol
+        perform: getArrival
+        with:
+          reservationId: R7
+          at: '2027-09-08T15:00:00-07:00'
+        expect:
+          value:
+            homeId: H17
+            reservationId: R7
+            checkIn: '2027-09-10'
+            localTime: '15:00'
+            timeZone: America/Los_Angeles
+            instructions: Retrieve the key from the host’s lockbox.
+      - as: Sol
+        perform: proposeChange
+        with:
+          reservationId: R7
+          proposed:
+            homeId: H17
+            checkIn: '2027-09-10'
+            checkOut: '2027-09-12'
+            guests: 2
+          at: '2027-09-08T15:05:00-07:00'
+        expect:
+          error: booking_guest_required
+      - as: Mira
+        perform: readBooking
+        with:
+          id: R7
+          at: '2027-09-08T15:06:00-07:00'
+        expect:
+          fields:
+            id: R7
+            state: confirmed
+            changeCount: 0
+            homeId: H17
+            checkIn: '2027-09-10'
+            checkOut: '2027-09-13'
+            guests: 2
+            totalCents: 66000
+            currency: USD
+    outcome: Sol can read the instructions but cannot submit a guest-side change. R7 keeps its original
+      dates and there is no new change request.
+  - id: cheaper
+    title: Host approves a cheaper stay on the same reservation
+    given: shorter-proposal
+    covers: [amend, settle, terms, net-error, documented-change]
+    steps:
+      - as: Ana
+        perform: decideChange
+        with:
+          changeId: C1
+          decision: accept
+        expect:
+          value:
+            id: C1
+            state: accepted
+            quote:
+              reservationId: R7
+              selection:
+                homeId: H17
+                checkIn: '2027-09-10'
+                checkOut: '2027-09-12'
+                guests: 2
+              currency: USD
+              oldTotalCents: 66000
+              newTotalCents: 46200
+              deltaCents: -19800
+      - as: system
+        perform: reconcileChange
+        with:
+          changeId: C1
+        expect:
+          value:
+            id: AD-C1
+            reservationId: R7
+            causeId: C1
+            currency: USD
+            deltaCents: -19800
+            destination: original-payment-method
+      - as: Mira
+        perform: readBalance
+        with:
+          reservationId: R7
+        expect:
+          value:
+            reservationId: R7
+            currency: USD
+            paidCents: 66000
+            adjustments:
+              - id: AD-C1
+                reservationId: R7
+                causeId: C1
+                currency: USD
+                deltaCents: -19800
+                destination: original-payment-method
+            netCents: 46200
+      - as: Mira
+        perform: readBooking
+        with:
+          id: R7
+          at: '2027-08-04T12:00:00-07:00'
+        expect:
+          fields:
+            id: R7
+            state: confirmed
+            homeId: H17
+            checkIn: '2027-09-10'
+            checkOut: '2027-09-12'
+            guests: 2
+            totalCents: 46200
+            currency: USD
+    outcome: R7 now ends September 12, totals USD 462.00 and has a USD 198.00 refund due to the original
+      payment method. Confirmation identity is still R7.
+  - id: higher
+    title: An approved extension increases the card charge
+    given: longer-proposal
+    covers: [amend, settle, terms, net-error]
+    steps:
+      - as: Ana
+        perform: decideChange
+        with:
+          changeId: C2
+          decision: accept
+        expect:
+          value:
+            id: C2
+            state: accepted
+            quote:
+              reservationId: R7
+              selection:
+                homeId: H17
+                checkIn: '2027-09-10'
+                checkOut: '2027-09-14'
+                guests: 2
+              currency: USD
+              oldTotalCents: 66000
+              newTotalCents: 85800
+              deltaCents: 19800
+      - as: system
+        perform: reconcileChange
+        with:
+          changeId: C2
+        expect:
+          value:
+            id: AD-C2
+            reservationId: R7
+            causeId: C2
+            currency: USD
+            deltaCents: 19800
+            destination: original-card
+      - as: Mira
+        perform: readBalance
+        with:
+          reservationId: R7
+        expect:
+          value:
+            reservationId: R7
+            currency: USD
+            paidCents: 66000
+            adjustments:
+              - id: AD-C2
+                reservationId: R7
+                causeId: C2
+                currency: USD
+                deltaCents: 19800
+                destination: original-card
+            netCents: 85800
+      - as: Mira
+        perform: readBooking
+        with:
+          id: R7
+          at: '2027-08-04T12:00:00-07:00'
+        expect:
+          fields:
+            id: R7
+            state: confirmed
+            checkOut: '2027-09-14'
+            totalCents: 85800
+    outcome: The same stay now ends September 14. The card charge for the difference is USD 198.00 and
+      the new total is USD 858.00.
+  - id: change-declined
+    title: The host cannot accommodate the requested dates
+    given: shorter-proposal
+    covers: [change-pending, decline-change, terms]
+    steps:
+      - as: Ana
+        perform: decideChange
+        with:
+          changeId: C1
+          decision: decline
+        expect:
+          value:
+            id: C1
+            state: declined
+            quote:
+              reservationId: R7
+              selection:
+                homeId: H17
+                checkIn: '2027-09-10'
+                checkOut: '2027-09-12'
+                guests: 2
+              currency: USD
+              oldTotalCents: 66000
+              newTotalCents: 46200
+              deltaCents: -19800
+      - as: Mira
+        perform: readBooking
+        with:
+          id: R7
+          at: '2027-08-04T12:00:00-07:00'
+        expect:
+          fields:
+            id: R7
+            state: confirmed
+            changeState: declined
+            homeId: H17
+            checkIn: '2027-09-10'
+            checkOut: '2027-09-13'
+            guests: 2
+            totalCents: 66000
+            currency: USD
+      - as: Mira
+        perform: readBalance
+        with:
+          reservationId: R7
+        expect:
+          value:
+            reservationId: R7
+            currency: USD
+            paidCents: 66000
+            adjustments: []
+            netCents: 66000
+    outcome: C1 is declined. The confirmed stay is still September 10–13 at USD 660.00. The proposal produces
+      no refund.
+  - id: repeat-adjustment
+    title: A retry preserves the net amount for one change
+    given: refund-recorded
+    covers: [settle, reconcile-once, net-error]
+    steps:
+      - as: system
+        perform: reconcileChange
+        with:
+          changeId: C1
+        expect:
+          value:
+            id: AD-C1
+            reservationId: R7
+            causeId: C1
+            currency: USD
+            deltaCents: -19800
+            destination: original-payment-method
+      - as: Mira
+        perform: readBalance
+        with:
+          reservationId: R7
+        expect:
+          value:
+            reservationId: R7
+            currency: USD
+            paidCents: 66000
+            adjustments:
+              - id: AD-C1
+                reservationId: R7
+                causeId: C1
+                currency: USD
+                deltaCents: -19800
+                destination: original-payment-method
+            netCents: 46200
+    outcome: There is one net USD 198.00 refund for C1. Paid amount less that refund equals USD 462.00.
+      This is a proposed implementation test.
+  - id: keep-trip
+    title: Read a partial-refund quote and keep the stay
+    given: confirmed-stay
+    covers: [preview]
+    steps:
+      - as: Mira
+        perform: previewCancellation
+        with:
+          reservationId: R7
+          at: '2027-09-01T12:00:00-07:00'
+        expect:
+          value:
+            reservationId: R7
+            currency: USD
+            paidCents: 66000
+            refundCents: 30000
+      - as: Mira
+        perform: readBooking
+        with:
+          id: R7
+          at: '2027-09-01T12:05:00-07:00'
+        expect:
+          fields:
+            id: R7
+            state: confirmed
+            homeId: H17
+            checkIn: '2027-09-10'
+            checkOut: '2027-09-13'
+            guests: 2
+            totalCents: 66000
+            currency: USD
+      - as: Mira
+        perform: readBalance
+        with:
+          reservationId: R7
+        expect:
+          value:
+            reservationId: R7
+            currency: USD
+            paidCents: 66000
+            adjustments: []
+            netCents: 66000
+    outcome: R7 is still confirmed for three nights. The USD 300.00 preview did not issue a refund.
+  - id: cancel-trip
+    title: Explicitly cancel under the reservation’s own terms
+    given: full-refund
+    covers: [preview, cancel, ineligible, reviews, documented-cancel]
+    steps:
+      - as: Mira
+        perform: previewCancellation
+        with:
+          reservationId: R7
+          at: '2027-09-01T12:00:00-07:00'
+        expect:
+          value:
+            reservationId: R7
+            currency: USD
+            paidCents: 66000
+            refundCents: 66000
+      - as: Mira
+        perform: cancelStay
+        with:
+          reservationId: R7
+          at: '2027-09-01T12:00:00-07:00'
+        expect:
+          fields:
+            id: R7
+            state: canceled
+      - as: Mira
+        perform: readBalance
+        with:
+          reservationId: R7
+        expect:
+          value:
+            reservationId: R7
+            currency: USD
+            paidCents: 66000
+            adjustments:
+              - id: AD-R7
+                reservationId: R7
+                causeId: R7
+                currency: USD
+                deltaCents: -66000
+                destination: original-payment-method
+            netCents: 0
+      - as: Ana
+        perform: submitReview
+        with:
+          reservationId: R7
+          body: The guests followed the checkout instructions.
+          at: '2027-09-15T12:00:00-07:00'
+        expect:
+          error: ineligible_review
+      - as: Mira
+        perform: submitReview
+        with:
+          reservationId: R7
+          body: The loft and kitchen suited our stay.
+          at: '2027-09-15T12:00:00-07:00'
+        expect:
+          error: ineligible_review
+    outcome: R7 is canceled with USD 660.00 due back under this fixture’s terms. Neither party can review
+      this pre-arrival cancellation. Bank posting is outside this case.
+  - id: arrival-window
+    title: Both travelers can get the host’s arrival instructions
+    given: confirmed-stay
+    covers: [arrival, arrival-window]
+    steps:
+      - as: Mira
+        perform: getArrival
+        with:
+          reservationId: R7
+          at: '2027-09-08T14:59:00-07:00'
+        expect:
+          error: arrival_not_released
+      - as: Mira
+        perform: getArrival
+        with:
+          reservationId: R7
+          at: '2027-09-08T15:00:00-07:00'
+        expect:
+          value:
+            homeId: H17
+            reservationId: R7
+            checkIn: '2027-09-10'
+            localTime: '15:00'
+            timeZone: America/Los_Angeles
+            instructions: Retrieve the key from the host’s lockbox.
+      - as: Sol
+        perform: getArrival
+        with:
+          reservationId: R7
+          at: '2027-09-08T15:00:00-07:00'
+        expect:
+          value:
+            homeId: H17
+            reservationId: R7
+            checkIn: '2027-09-10'
+            localTime: '15:00'
+            timeZone: America/Los_Angeles
+            instructions: Retrieve the key from the host’s lockbox.
+    outcome: At the 48-hour local-time boundary both authorized travelers can read the supplied instructions
+      for H17.
+  - id: departure
+    title: Use the revised checkout date with the home’s departure instructions
+    given: shorter-proposal
+    covers: [amend, checkout, terms]
+    steps:
+      - as: Ana
+        perform: decideChange
+        with:
+          changeId: C1
+          decision: accept
+        expect:
+          value:
+            id: C1
+            state: accepted
+            quote:
+              reservationId: R7
+              selection:
+                homeId: H17
+                checkIn: '2027-09-10'
+                checkOut: '2027-09-12'
+                guests: 2
+              currency: USD
+              oldTotalCents: 66000
+              newTotalCents: 46200
+              deltaCents: -19800
+      - as: Mira
+        perform: getCheckout
+        with:
+          reservationId: R7
+        expect:
+          value:
+            homeId: H17
+            reservationId: R7
+            checkOut: '2027-09-12'
+            localTime: '11:00'
+            timeZone: America/Los_Angeles
+            instructions: Return the key to the marked box.
+    outcome: R7 shows September 12 at 11:00 Portland time and the key-return instruction for H17.
+  - id: two-reviews
+    title: Each party writes before the other’s account becomes public
+    given: completed-stay
+    covers: [blind, publish, reviews]
+    steps:
+      - as: Mira
+        perform: submitReview
+        with:
+          reservationId: R7
+          body: The loft and kitchen suited our stay.
+          at: '2027-09-15T12:00:00-07:00'
+        expect:
+          value:
+            reservationId: R7
+            author: Mira
+            body: The loft and kitchen suited our stay.
+            state: unpublished
+      - as: system
+        perform: publishReviews
+        with:
+          reservationId: R7
+          at: '2027-09-15T12:00:00-07:00'
+        expect:
+          value: []
+      - as: Ana
+        perform: submitReview
+        with:
+          reservationId: R7
+          body: The guests followed the checkout instructions.
+          at: '2027-09-18T12:00:00-07:00'
+        expect:
+          value:
+            reservationId: R7
+            author: Ana
+            body: The guests followed the checkout instructions.
+            state: unpublished
+      - as: system
+        perform: publishReviews
+        with:
+          reservationId: R7
+          at: '2027-09-18T12:00:00-07:00'
+        expect:
+          value:
+            - reservationId: R7
+              author: Mira
+              body: The loft and kitchen suited our stay.
+              state: published
+            - reservationId: R7
+              author: Ana
+              body: The guests followed the checkout instructions.
+              state: published
+    outcome: Mira’s review stays unpublished before Ana submits. Both become publishable on day five.
+  - id: one-review
+    title: Publish a lone submitted review when the window closes
+    given: completed-stay
+    covers: [blind, publish, reviews]
+    steps:
+      - as: Ana
+        perform: submitReview
+        with:
+          reservationId: R7
+          body: The guests followed the checkout instructions.
+          at: '2027-09-16T12:00:00-07:00'
+        expect:
+          value:
+            reservationId: R7
+            author: Ana
+            body: The guests followed the checkout instructions.
+            state: unpublished
+      - as: system
+        perform: publishReviews
+        with:
+          reservationId: R7
+          at: '2027-09-26T12:00:00-07:00'
+        expect:
+          value: []
+      - as: system
+        perform: publishReviews
+        with:
+          reservationId: R7
+          at: '2027-09-27T12:00:00-07:00'
+        expect:
+          value:
+            - reservationId: R7
+              author: Ana
+              body: The guests followed the checkout instructions.
+              state: published
+    outcome: Ana’s submitted review becomes public at expiry. No guest review is created.
+  - id: stay-lifecycle
+    title: Follow one home, request and reservation through a completed stay
+    given: open-calendar
+    covers: [filter, price, pending, accept, change-quote, change-pending, amend, settle, arrival, checkout,
+      blind, publish, decision, terms, net-error, reviews]
+    steps:
+      - as: Mira
+        perform: searchHomes
+        with:
+          criteria:
+            city: Portland
+            checkIn: '2027-09-10'
+            checkOut: '2027-09-13'
+            guests: 2
+            amenities: [kitchen]
+          at: '2027-08-01T09:00:00-07:00'
+        expect:
+          value: [H17]
+      - as: Mira
+        perform: quoteStay
+        with:
+          stay:
+            homeId: H17
+            checkIn: '2027-09-10'
+            checkOut: '2027-09-13'
+            guests: 2
+        expect:
+          value:
+            homeId: H17
+            checkIn: '2027-09-10'
+            checkOut: '2027-09-13'
+            guests: 2
+            currency: USD
+            nights: 3
+            nightsCents: 54000
+            cleaningCents: 6000
+            taxCents: 6000
+            totalCents: 66000
+      - as: Mira
+        perform: requestStay
+        with:
+          stay:
+            homeId: H17
+            checkIn: '2027-09-10'
+            checkOut: '2027-09-13'
+            guests: 2
+          at: '2027-08-01T09:00:00-07:00'
+        expect:
+          fields:
+            id: BR7
+            state: pending
+            homeId: H17
+      - as: Ana
+        perform: decideBooking
+        with:
+          requestId: BR7
+          decision: accept
+          at: '2027-08-01T15:00:00-07:00'
+        expect:
+          fields:
+            id: BR7
+            state: accepted
+            reservationId: R7
+      - as: Mira
+        perform: quoteChange
+        with:
+          reservationId: R7
+          proposed:
+            homeId: H17
+            checkIn: '2027-09-10'
+            checkOut: '2027-09-12'
+            guests: 2
+        expect:
+          value:
+            reservationId: R7
+            selection:
+              homeId: H17
+              checkIn: '2027-09-10'
+              checkOut: '2027-09-12'
+              guests: 2
+            currency: USD
+            oldTotalCents: 66000
+            newTotalCents: 46200
+            deltaCents: -19800
+      - as: Mira
+        perform: proposeChange
+        with:
+          reservationId: R7
+          proposed:
+            homeId: H17
+            checkIn: '2027-09-10'
+            checkOut: '2027-09-12'
+            guests: 2
+          at: '2027-08-03T09:00:00-07:00'
+        expect:
+          fields:
+            id: C1
+            state: pending
+            quote:
+              reservationId: R7
+              selection:
+                homeId: H17
+                checkIn: '2027-09-10'
+                checkOut: '2027-09-12'
+                guests: 2
+              currency: USD
+              oldTotalCents: 66000
+              newTotalCents: 46200
+              deltaCents: -19800
+      - as: Mira
+        perform: readBooking
+        with:
+          id: R7
+          at: '2027-08-04T12:00:00-07:00'
+        expect:
+          fields:
+            id: R7
+            state: confirmed
+            changeState: pending
+            homeId: H17
+            checkIn: '2027-09-10'
+            checkOut: '2027-09-13'
+            guests: 2
+            totalCents: 66000
+            currency: USD
+      - as: Ana
+        perform: decideChange
+        with:
+          changeId: C1
+          decision: accept
+        expect:
+          value:
+            id: C1
+            state: accepted
+            quote:
+              reservationId: R7
+              selection:
+                homeId: H17
+                checkIn: '2027-09-10'
+                checkOut: '2027-09-12'
+                guests: 2
+              currency: USD
+              oldTotalCents: 66000
+              newTotalCents: 46200
+              deltaCents: -19800
+      - as: system
+        perform: reconcileChange
+        with:
+          changeId: C1
+        expect:
+          value:
+            id: AD-C1
+            reservationId: R7
+            causeId: C1
+            currency: USD
+            deltaCents: -19800
+            destination: original-payment-method
+      - as: Mira
+        perform: readBalance
+        with:
+          reservationId: R7
+        expect:
+          value:
+            reservationId: R7
+            currency: USD
+            paidCents: 66000
+            adjustments:
+              - id: AD-C1
+                reservationId: R7
+                causeId: C1
+                currency: USD
+                deltaCents: -19800
+                destination: original-payment-method
+            netCents: 46200
+      - as: Sol
+        perform: getArrival
+        with:
+          reservationId: R7
+          at: '2027-09-08T15:00:00-07:00'
+        expect:
+          value:
+            homeId: H17
+            reservationId: R7
+            checkIn: '2027-09-10'
+            localTime: '15:00'
+            timeZone: America/Los_Angeles
+            instructions: Retrieve the key from the host’s lockbox.
+      - as: Mira
+        perform: getCheckout
+        with:
+          reservationId: R7
+        expect:
+          value:
+            homeId: H17
+            reservationId: R7
+            checkOut: '2027-09-12'
+            localTime: '11:00'
+            timeZone: America/Los_Angeles
+            instructions: Return the key to the marked box.
+      - as: Mira
+        perform: submitReview
+        with:
+          reservationId: R7
+          body: The loft and kitchen suited our stay.
+          at: '2027-09-14T12:00:00-07:00'
+        expect:
+          value:
+            reservationId: R7
+            author: Mira
+            body: The loft and kitchen suited our stay.
+            state: unpublished
+      - as: Ana
+        perform: submitReview
+        with:
+          reservationId: R7
+          body: The guests followed the checkout instructions.
+          at: '2027-09-17T12:00:00-07:00'
+        expect:
+          value:
+            reservationId: R7
+            author: Ana
+            body: The guests followed the checkout instructions.
+            state: unpublished
+      - as: system
+        perform: publishReviews
+        with:
+          reservationId: R7
+          at: '2027-09-17T12:00:00-07:00'
+        expect:
+          value:
+            - reservationId: R7
+              author: Mira
+              body: The loft and kitchen suited our stay.
+              state: published
+            - reservationId: R7
+              author: Ana
+              body: The guests followed the checkout instructions.
+              state: published
+    outcome: The pre-approval read shows September 13. The same R7 later shows September 12 at 11:00 and
+      H17 throughout. USD 660.00 less one USD 198.00 refund instruction equals USD 462.00. Both eligible
+      reviews become publishable on day five after the revised checkout.
+  - id: cross-channel
+    title: One change stays consistent for a guest on web and a host on iOS
+    given: confirmed-stay
+    covers: [change-pending, amend, settle, reconcile-once, terms, net-error]
+    steps:
+      - as: Mira
+        perform: proposeChange
+        with:
+          reservationId: R7
+          proposed:
+            homeId: H17
+            checkIn: '2027-09-10'
+            checkOut: '2027-09-12'
+            guests: 2
+          at: '2027-08-03T09:00:00-07:00'
+        expect:
+          fields:
+            id: C1
+            state: pending
+            quote:
+              reservationId: R7
+              selection:
+                homeId: H17
+                checkIn: '2027-09-10'
+                checkOut: '2027-09-12'
+                guests: 2
+              currency: USD
+              oldTotalCents: 66000
+              newTotalCents: 46200
+              deltaCents: -19800
+        platform: web
+      - as: Mira
+        perform: readBooking
+        with:
+          id: R7
+          at: '2027-08-04T12:00:00-07:00'
+        expect:
+          fields:
+            id: R7
+            state: confirmed
+            changeState: pending
+            homeId: H17
+            checkIn: '2027-09-10'
+            checkOut: '2027-09-13'
+            guests: 2
+            totalCents: 66000
+            currency: USD
+        platform: web
+      - as: Ana
+        perform: decideChange
+        with:
+          changeId: C1
+          decision: accept
+        expect:
+          value:
+            id: C1
+            state: accepted
+            quote:
+              reservationId: R7
+              selection:
+                homeId: H17
+                checkIn: '2027-09-10'
+                checkOut: '2027-09-12'
+                guests: 2
+              currency: USD
+              oldTotalCents: 66000
+              newTotalCents: 46200
+              deltaCents: -19800
+        platform: ios
+      - as: system
+        perform: reconcileChange
+        with:
+          changeId: C1
+        expect:
+          value:
+            id: AD-C1
+            reservationId: R7
+            causeId: C1
+            currency: USD
+            deltaCents: -19800
+            destination: original-payment-method
+      - as: Mira
+        perform: readBalance
+        with:
+          reservationId: R7
+        expect:
+          value:
+            reservationId: R7
+            currency: USD
+            paidCents: 66000
+            adjustments:
+              - id: AD-C1
+                reservationId: R7
+                causeId: C1
+                currency: USD
+                deltaCents: -19800
+                destination: original-payment-method
+            netCents: 46200
+      - as: Mira
+        perform: readBooking
+        with:
+          id: R7
+          at: '2027-08-04T12:00:00-07:00'
+        expect:
+          fields:
+            id: R7
+            state: confirmed
+            homeId: H17
+            checkIn: '2027-09-10'
+            checkOut: '2027-09-12'
+            guests: 2
+            totalCents: 46200
+            currency: USD
+        platform: web
+    outcome: The two guest reads show September 13 before approval and September 12 afterwards. R7 is
+      still the reservation identifier. One USD 198.00 net refund offsets the original payment.
+  - id: trip-conversation
+    title: Read the same trip conversation from two platforms
+    given: confirmed-stay
+    covers: [thread-context]
+    steps:
+      - as: Mira
+        perform: openThread
+        with:
+          context:
+            kind: reservation
+            id: R7
+        expect:
+          fields:
+            homeId: H17
+            context:
+              kind: reservation
+              id: R7
+            guest: Mira
+            host: Ana
+            messages: []
+        platform: ios
+      - as: Mira
+        perform: sendMessage
+        with:
+          context:
+            kind: reservation
+            id: R7
+          body: Can we store two bicycles indoors?
+        expect:
+          fields:
+            homeId: H17
+            context:
+              kind: reservation
+              id: R7
+            messages:
+              - author: Mira
+                body: Can we store two bicycles indoors?
+      - as: Ana
+        perform: openThread
+        with:
+          context:
+            kind: reservation
+            id: R7
+        expect:
+          fields:
+            homeId: H17
+            context:
+              kind: reservation
+              id: R7
+            guest: Mira
+            host: Ana
+            messages:
+              - author: Mira
+                body: Can we store two bicycles indoors?
+        platform: web
+  - id: money-request-pay
+    title: Agree to the requested sum
+    given: open-money-request
+    covers: [documented-resolution]
+    steps:
+      - as: Mira
+        perform: respondToMoneyRequest
+        with:
+          requestId: mr1
+          response: pay
+          counterCents: 0
+        expect:
+          value:
+            id: mr1
+            recipient: Mira
+            currency: USD
+            requestedCents: 7500
+            response: pay
+            offeredCents: 7500
+  - id: money-request-counter
+    title: Counter with a smaller sum
+    given: open-money-request
+    covers: [documented-resolution]
+    steps:
+      - as: Mira
+        perform: respondToMoneyRequest
+        with:
+          requestId: mr1
+          response: counter
+          counterCents: 4000
+        expect:
+          value:
+            id: mr1
+            recipient: Mira
+            currency: USD
+            requestedCents: 7500
+            response: counter
+            offeredCents: 4000
+  - id: money-request-decline
+    title: Decline the host’s request for money
+    given: open-money-request
+    covers: [documented-resolution]
+    steps:
+      - as: Mira
+        perform: respondToMoneyRequest
+        with:
+          requestId: mr1
+          response: decline
+          counterCents: 0
+        expect:
+          value:
+            id: mr1
+            recipient: Mira
+            currency: USD
+            requestedCents: 7500
+            response: decline
+            offeredCents: 0
+  - id: expired-prepayment
+    title: Return an unanswered prepaid request to its original card exactly once
+    covers: [documented-expiry]
+    given: prepaid-pending-request
+    steps:
+      - as: Mira
+        perform: readBooking
+        with:
+          id: BR7
+          at: '2027-08-02T08:59:00-07:00'
+        expect:
+          fields:
+            id: BR7
+            state: pending
+            hostDeadline: '2027-08-02T09:00:00-07:00'
+      - as: system
+        perform: expireRequest
+        with:
+          requestId: BR7
+          at: '2027-08-02T09:00:00-07:00'
+        expect:
+          fields:
+            id: BR7
+            state: expired
+      - as: system
+        perform: refundExpiredRequest
+        with:
+          requestId: BR7
+        expect:
+          value:
+            id: prepay-BR7
+            request: BR7
+            cents: 12500
+            currency: USD
+            method: original-card
+            state: refunded
+      - as: system
+        perform: refundExpiredRequest
+        with:
+          requestId: BR7
+        expect:
+          value:
+            id: prepay-BR7
+            request: BR7
+            cents: 12500
+            currency: USD
+            method: original-card
+            state: refunded

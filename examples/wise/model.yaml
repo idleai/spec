@@ -1,0 +1,290 @@
+types:
+  Id:
+    type: string
+    minLength: 1
+  Text:
+    type: string
+    minLength: 1
+  Count:
+    type: integer
+    minimum: 0
+  Flag:
+    type: boolean
+  TransferState:
+    type: string
+    enum: [scheduled, unpaid, canceled, completed, failed, dispatched]
+  RateOutcome:
+    type: string
+    enum: [guaranteed, live, review]
+  Rail:
+    type: string
+    enum: [ACH]
+  Transfer:
+    type: object
+    properties:
+      id:
+        $ref: '#/$defs/Id'
+      state:
+        $ref: '#/$defs/TransferState'
+      amount:
+        $ref: '#/$defs/Count'
+      recipient:
+        $ref: '#/$defs/Id'
+      currency:
+        $ref: '#/$defs/Text'
+      cutoffMinute:
+        $ref: '#/$defs/Count'
+    required: [id, state, amount, recipient, currency, cutoffMinute]
+    additionalProperties: false
+  TransferPreview:
+    type: object
+    properties:
+      recipient:
+        $ref: '#/$defs/Id'
+      amount:
+        $ref: '#/$defs/Count'
+      source:
+        $ref: '#/$defs/Text'
+      target:
+        $ref: '#/$defs/Text'
+    required: [recipient, amount, source, target]
+    additionalProperties: false
+  FxDecision:
+    type: object
+    properties:
+      rateMillionths:
+        $ref: '#/$defs/Count'
+      outcome:
+        $ref: '#/$defs/RateOutcome'
+    required: [rateMillionths, outcome]
+    additionalProperties: false
+    description: A live or guaranteed rate in millionths. When protections require review the example
+      returns zero and forbids conversion.
+  ReturnRoute:
+    type: object
+    properties:
+      transfer:
+        $ref: '#/$defs/Id'
+      action:
+        $ref: '#/$defs/Text'
+    required: [transfer, action]
+    additionalProperties: false
+  AddressMatch:
+    type: object
+    properties:
+      nameMatches:
+        $ref: '#/$defs/Flag'
+      addressMatches:
+        $ref: '#/$defs/Flag'
+      eligible:
+        $ref: '#/$defs/Flag'
+    required: [nameMatches, addressMatches, eligible]
+    additionalProperties: false
+  AccountDetails:
+    type: object
+    properties:
+      id:
+        $ref: '#/$defs/Id'
+      rail:
+        $ref: '#/$defs/Rail'
+      routing:
+        $ref: '#/$defs/Text'
+      account:
+        $ref: '#/$defs/Text'
+    required: [id, rail, routing, account]
+    additionalProperties: false
+actions:
+  previewTransfer:
+    kind: query
+    inputs:
+      recipient: Id
+      amount: Count
+      source: Text
+      target: Text
+    result: TransferPreview
+    checks: [send]
+    flow: prepare-transfer
+  chooseRate:
+    kind: query
+    inputs:
+      deadlineMinute: Count
+      receivedMinute: Count
+      guaranteed: Count
+      live: Count
+      withinLimit: Flag
+    result: FxDecision
+    checks: [quote]
+    flow: handle-expired-rate
+  cancelSchedule:
+    kind: command
+    inputs:
+      transfer: Id
+      minute: Count
+    result: Transfer
+    checks: [schedule, cancelSchedule-cutoff-passed]
+    errors:
+      cutoff_passed: cancelSchedule-cutoff-passed
+    changes:
+      - entity: Transfer
+        field: state
+        from: scheduled
+        to: canceled
+    flow: cancel-scheduled-transfer
+  returnRoute:
+    kind: query
+    inputs:
+      transfer: Id
+    result: ReturnRoute
+    checks: [recall]
+    service: bank
+    flow: request-return
+  cancelUnpaid:
+    kind: command
+    inputs:
+      transfer: Id
+    result: Transfer
+    checks: [inflight, cancelUnpaid-already-completed]
+    errors:
+      already_completed: cancelUnpaid-already-completed
+    changes:
+      - entity: Transfer
+        field: state
+        from: unpaid
+        to: canceled
+    flow: cancel-unpaid-transfer
+  readTransfer:
+    kind: query
+    inputs:
+      transfer: Id
+    result: Transfer
+    checks: [inflight]
+    flow: cancel-unpaid-transfer
+  checkAddressProof:
+    kind: query
+    inputs:
+      profileName: Text
+      profileAddress: Text
+      documentName: Text
+      documentAddress: Text
+      clear: Flag
+    result: AddressMatch
+    checks: [address]
+    flow: verify-address
+  domesticUsdDetails:
+    kind: query
+    inputs:
+      account: Id
+    result: AccountDetails
+    checks: [receive]
+    flow: receive-domestic-usd
+  dispatchScheduled:
+    kind: command
+    inputs:
+      transfer: Id
+      available: Count
+    result: Transfer
+    checks: [funding]
+    changes:
+      - entity: Transfer
+        field: state
+        from: scheduled
+        to: failed
+        when: The balance falls below the sending amount.
+      - entity: Transfer
+        field: state
+        from: scheduled
+        to: dispatched
+        when: The balance covers the transfer at dispatch.
+    flow: fund-scheduled-transfer
+storage:
+  resources: [Transfer, AccountDetails]
+services:
+  bank:
+    responsibility: A completed transfer return depends on the receiving bank and recipient.
+context:
+  readTransferTransfer:
+    type: Id
+    supplied_by: The transfer opened from activity or the cancellation receipt.
+  cancelScheduleTransfer:
+    type: Id
+    supplied_by: The scheduled instruction selected for cancellation.
+  cancelScheduleMinute:
+    type: Count
+    supplied_by: The current minute against the instruction’s local cutoff.
+  previewTransferRecipient:
+    type: Id
+    supplied_by: The chosen recipient.
+  previewTransferAmount:
+    type: Count
+    supplied_by: The transfer amount in minor units.
+  previewTransferSource:
+    type: Text
+    supplied_by: The currency the sender pays.
+  previewTransferTarget:
+    type: Text
+    supplied_by: The currency the beneficiary receives.
+  cancelUnpaidTransfer:
+    type: Id
+    supplied_by: The unpaid transfer shown in the cancellation confirmation.
+sources:
+  wise.send:
+    kind: product-doc
+    publisher: Wise
+    title: How to send money
+    url: https://wise.com/help/articles/2977959/how-do-i-send-money
+    locator: Existing recipients, amount, currencies and review
+    checked: '2026-12-12'
+    supports: [send]
+  wise.quote:
+    kind: product-doc
+    publisher: Wise
+    title: Guaranteed exchange rates
+    url: https://wise.com/help/articles/2448203/whats-a-guaranteed-rate
+    locator: Funding deadline and rate at receipt
+    checked: '2026-12-12'
+    supports: [quote]
+  wise.schedule:
+    kind: product-doc
+    publisher: Wise
+    title: Scheduled transfers
+    url: https://wise.com/help/articles/2978063/what-are-scheduled-transfers
+    locator: Cancellation cutoff, changes and insufficient balance
+    checked: '2026-12-12'
+    supports: [schedule, funding]
+  wise.complete:
+    kind: product-doc
+    publisher: Wise
+    title: Returns after transfer completion
+    url: https://wise.com/help/articles/2565014/how-do-i-get-my-money-back-if-the-transfer-is-complete
+    locator: Recovery when the wrong amount was paid
+    checked: '2026-12-12'
+    supports: [recall]
+  wise.cancel:
+    kind: product-doc
+    publisher: Wise
+    title: Canceling a transfer
+    url: https://wise.com/help/articles/2971625/how-do-i-cancel-my-transfer
+    locator: Unpaid and completed transfer states
+    checked: '2026-12-12'
+    supports: [inflight]
+  wise.address:
+    kind: product-doc
+    publisher: Wise
+    title: Verifying a home address
+    url: https://wise.com/help/articles/2949804/how-do-i-verify-my-address
+    locator: Name and address requirements
+    checked: '2026-12-12'
+    supports: [address]
+  wise.details:
+    kind: product-doc
+    publisher: Wise
+    title: Receiving USD
+    url: https://wise.com/help/articles/2827506/how-do-i-receive-money-with-my-usd-account-details
+    locator: Domestic ACH account and routing details
+    checked: '2026-12-12'
+    supports: [receive]
+
+notes:
+  units_and_limits: Amounts use integer minor units in the indicated currency, rates use millionths and
+    all fixture deadlines use a single minute clock. A quote sent for review has no actionable conversion
+    rate.
