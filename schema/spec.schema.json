@@ -1,296 +1,993 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$comment": "Generated from spec.cddl. Run cargo run --locked -- grammar --write.",
   "title": "Product → feature → flow",
-  "description": "A product owns goal-oriented features. Each flow has one definition and may be used in other features.",
   "type": "object",
-  "required": ["format", "product", "features"],
+  "required": [
+    "format",
+    "product",
+    "features"
+  ],
   "properties": {
-    "format": {"const": "spec/product"},
-    "product": {"$ref": "#/$defs/product"},
+    "format": {
+      "const": "spec/product"
+    },
+    "product": {
+      "$ref": "#/$defs/product"
+    },
     "features": {
       "type": "object",
-      "minProperties": 1,
-      "propertyNames": {"$ref": "#/$defs/id"},
-      "additionalProperties": {"$ref": "#/$defs/feature"}
+      "propertyNames": {
+        "$ref": "#/$defs/id"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/feature"
+      },
+      "minProperties": 1
     },
     "platforms": {
       "type": "object",
-      "propertyNames": {"pattern": "^[a-z][a-z0-9-]*$"},
+      "propertyNames": {
+        "$ref": "#/$defs/platform-id"
+      },
       "additionalProperties": {
-        "type": "object",
-        "properties": {
-          "file": {"$ref": "#/$defs/text"},
-          "document": {"$ref": "#/$defs/platform"},
-          "view_format": {"enum": ["html", "swiftui", "json"]}
-        },
-        "additionalProperties": false,
-        "oneOf": [{"required": ["file"]}, {"required": ["document"]}]
+        "$ref": "#/$defs/platform-part"
       }
     },
     "includes": {
-      "type": "object",
-      "properties": {
-        "model": {
-          "type": "object",
-          "properties": {"file": {"$ref": "#/$defs/text"}, "document": {"$ref": "#/$defs/model"}},
-          "additionalProperties": false,
-          "oneOf": [{"required": ["file"]}, {"required": ["document"]}]
-        },
-        "examples": {
-          "type": "object",
-          "properties": {"file": {"$ref": "#/$defs/text"}, "document": {"$ref": "#/$defs/examples"}},
-          "additionalProperties": false,
-          "oneOf": [{"required": ["file"]}, {"required": ["document"]}]
-        }
-      },
-      "additionalProperties": false
+      "$ref": "#/$defs/includes"
     }
   },
   "additionalProperties": false,
   "$defs": {
     "product": {
       "type": "object",
-      "required": ["name", "purpose", "people"],
+      "required": [
+        "name",
+        "purpose",
+        "people"
+      ],
       "properties": {
-        "id": {"$ref": "#/$defs/id"},
-        "name": {"type": "string", "pattern": "^[^\\r\\n]*\\S[^\\r\\n]*$"},
-        "revision": {"type": "integer", "minimum": 1},
-        "purpose": {"$ref": "#/$defs/text"},
-        "scope": {"$ref": "#/$defs/text"},
+        "name": {
+          "$ref": "#/$defs/single-line"
+        },
+        "purpose": {
+          "$ref": "#/$defs/prose"
+        },
         "people": {
           "type": "object",
-          "minProperties": 1,
-          "propertyNames": {"$ref": "#/$defs/id"},
-          "additionalProperties": {"$ref": "#/$defs/text"}
+          "propertyNames": {
+            "$ref": "#/$defs/id"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/prose"
+          },
+          "minProperties": 1
+        },
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "revision": {
+          "$ref": "#/$defs/positive"
+        },
+        "scope": {
+          "$ref": "#/$defs/prose"
         },
         "checks": {
-          "type": "object",
-          "propertyNames": {"$ref": "#/$defs/id"},
-          "additionalProperties": {"$ref": "#/$defs/check"},
-          "minProperties": 1
+          "$ref": "#/$defs/checks"
         }
       },
       "additionalProperties": false
     },
     "feature": {
       "type": "object",
-      "required": ["goal"],
+      "required": [
+        "goal"
+      ],
       "properties": {
-        "goal": {"$ref": "#/$defs/text"},
+        "goal": {
+          "$ref": "#/$defs/prose"
+        },
         "flows": {
           "type": "object",
-          "minProperties": 1,
-          "propertyNames": {"$ref": "#/$defs/id"},
-          "additionalProperties": {"$ref": "#/$defs/flow"}
+          "propertyNames": {
+            "$ref": "#/$defs/id"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/flow"
+          },
+          "minProperties": 1
         },
         "uses": {
-          "type": "array",
-          "items": {"$ref": "#/$defs/id"},
-          "uniqueItems": true,
-          "minItems": 1
+          "$ref": "#/$defs/ids"
         },
         "platforms": {
           "type": "array",
-          "items": {"$ref": "#/$defs/id"},
-          "uniqueItems": true,
-          "minItems": 1
+          "items": {
+            "$ref": "#/$defs/platform-id"
+          },
+          "minItems": 1,
+          "uniqueItems": true
         },
         "checks": {
-          "type": "object",
-          "propertyNames": {"$ref": "#/$defs/id"},
-          "additionalProperties": {"$ref": "#/$defs/check"},
-          "minProperties": 1
+          "$ref": "#/$defs/checks"
         }
       },
       "additionalProperties": false,
-      "anyOf": [{"required": ["flows"]}, {"required": ["uses"]}],
-      "description": "One user goal, with owned flows or references to existing flows."
+      "allOf": [
+        {
+          "anyOf": [
+            {
+              "required": [
+                "flows"
+              ]
+            },
+            {
+              "required": [
+                "uses"
+              ],
+              "properties": {
+                "flows": false
+              }
+            }
+          ]
+        }
+      ]
     },
     "flow": {
       "type": "object",
-      "required": ["actor", "story"],
+      "required": [
+        "actor",
+        "story"
+      ],
       "properties": {
-        "actor": {"$ref": "#/$defs/id"},
-        "story": {"$ref": "#/$defs/text"},
-        "when": {"$ref": "#/$defs/text"},
-        "steps": {"type": "array", "items": {"$ref": "#/$defs/step"}, "minItems": 1},
-        "checks": {
-          "type": "object",
-          "propertyNames": {"$ref": "#/$defs/id"},
-          "additionalProperties": {"$ref": "#/$defs/check"},
-          "minProperties": 1
+        "actor": {
+          "$ref": "#/$defs/id"
         },
-        "service": {"$ref": "#/$defs/id"},
+        "story": {
+          "$ref": "#/$defs/prose"
+        },
+        "when": {
+          "$ref": "#/$defs/prose"
+        },
+        "service": {
+          "$ref": "#/$defs/id"
+        },
         "platforms": {
           "type": "array",
-          "items": {"$ref": "#/$defs/id"},
-          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/platform-id"
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "steps": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/step"
+          },
           "minItems": 1
+        },
+        "checks": {
+          "$ref": "#/$defs/checks"
         }
       },
       "additionalProperties": false,
-      "anyOf": [{"required": ["steps"]}, {"required": ["checks"]}],
-      "description": "A single actor’s story with steps or observable checks."
+      "allOf": [
+        {
+          "anyOf": [
+            {
+              "required": [
+                "steps"
+              ]
+            },
+            {
+              "required": [
+                "checks"
+              ],
+              "properties": {
+                "steps": false
+              }
+            }
+          ]
+        }
+      ]
     },
     "step": {
       "type": "object",
-      "minProperties": 1,
-      "propertyNames": {"$ref": "#/$defs/id"},
-      "additionalProperties": {
-        "oneOf": [
-          {"$ref": "#/$defs/text"},
-          {
-            "type": "object",
-            "properties": {
-              "actor": {"$ref": "#/$defs/id"},
-              "intent": {"$ref": "#/$defs/text"},
-              "when": {"$ref": "#/$defs/text"},
-              "perform": {"$ref": "#/$defs/id"},
-              "use": {"$ref": "#/$defs/id"}
-            },
-            "additionalProperties": false,
-            "anyOf": [{"required": ["intent"]}, {"required": ["perform"]}, {"required": ["use"]}],
-            "not": {"required": ["perform", "use"]}
-          }
-        ]
+      "propertyNames": {
+        "$ref": "#/$defs/id"
       },
+      "additionalProperties": {
+        "$ref": "#/$defs/step-body"
+      },
+      "minProperties": 1,
       "maxProperties": 1
     },
+    "step-body": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/prose"
+        },
+        {
+          "$ref": "#/$defs/structured-step"
+        }
+      ]
+    },
+    "structured-step": {
+      "type": "object",
+      "required": [],
+      "properties": {
+        "actor": {
+          "$ref": "#/$defs/id"
+        },
+        "when": {
+          "$ref": "#/$defs/prose"
+        },
+        "perform": {
+          "$ref": "#/$defs/id"
+        },
+        "intent": {
+          "$ref": "#/$defs/prose"
+        },
+        "use": {
+          "$ref": "#/$defs/id"
+        }
+      },
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "anyOf": [
+            {
+              "required": [
+                "perform"
+              ],
+              "properties": {
+                "use": false
+              }
+            },
+            {
+              "required": [
+                "use"
+              ],
+              "properties": {
+                "perform": false
+              }
+            },
+            {
+              "required": [
+                "intent"
+              ],
+              "properties": {
+                "perform": false,
+                "use": false
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "checks": {
+      "type": "object",
+      "propertyNames": {
+        "$ref": "#/$defs/id"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/check"
+      },
+      "minProperties": 1
+    },
     "check": {
-      "oneOf": [
-        {"$ref": "#/$defs/text"},
+      "anyOf": [
+        {
+          "$ref": "#/$defs/prose"
+        },
+        {
+          "$ref": "#/$defs/structured-check"
+        }
+      ]
+    },
+    "structured-check": {
+      "type": "object",
+      "required": [
+        "expect"
+      ],
+      "properties": {
+        "expect": {
+          "$ref": "#/$defs/prose"
+        },
+        "when": {
+          "$ref": "#/$defs/prose"
+        },
+        "basis": {
+          "$ref": "#/$defs/basis"
+        },
+        "metric": {
+          "$ref": "#/$defs/object"
+        }
+      },
+      "additionalProperties": false
+    },
+    "basis": {
+      "enum": [
+        "observed",
+        "documented",
+        "proposed"
+      ]
+    },
+    "includes": {
+      "type": "object",
+      "required": [],
+      "properties": {
+        "model": {
+          "type": "object",
+          "required": [],
+          "properties": {
+            "file": {
+              "$ref": "#/$defs/prose"
+            },
+            "document": {
+              "$ref": "#/$defs/model"
+            }
+          },
+          "additionalProperties": false,
+          "allOf": [
+            {
+              "anyOf": [
+                {
+                  "required": [
+                    "file"
+                  ],
+                  "properties": {
+                    "document": false
+                  }
+                },
+                {
+                  "required": [
+                    "document"
+                  ],
+                  "properties": {
+                    "file": false
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        "examples": {
+          "type": "object",
+          "required": [],
+          "properties": {
+            "file": {
+              "$ref": "#/$defs/prose"
+            },
+            "document": {
+              "$ref": "#/$defs/examples"
+            }
+          },
+          "additionalProperties": false,
+          "allOf": [
+            {
+              "anyOf": [
+                {
+                  "required": [
+                    "file"
+                  ],
+                  "properties": {
+                    "document": false
+                  }
+                },
+                {
+                  "required": [
+                    "document"
+                  ],
+                  "properties": {
+                    "file": false
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "platform-part": {
+      "type": "object",
+      "required": [],
+      "properties": {
+        "file": {
+          "$ref": "#/$defs/prose"
+        },
+        "document": {
+          "$ref": "#/$defs/platform"
+        },
+        "view_format": {
+          "$ref": "#/$defs/view-format"
+        }
+      },
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "anyOf": [
+            {
+              "required": [
+                "file"
+              ],
+              "properties": {
+                "document": false
+              }
+            },
+            {
+              "required": [
+                "document"
+              ],
+              "properties": {
+                "file": false
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "view-format": {
+      "enum": [
+        "html",
+        "swiftui",
+        "json"
+      ]
+    },
+    "model": {
+      "type": "object",
+      "required": [],
+      "properties": {
+        "types": {
+          "type": "object",
+          "propertyNames": {
+            "$ref": "#/$defs/id"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/domain-schema"
+          }
+        },
+        "actions": {
+          "type": "object",
+          "propertyNames": {
+            "$ref": "#/$defs/id"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/action"
+          }
+        },
+        "storage": {
+          "$ref": "#/$defs/storage"
+        },
+        "services": {
+          "type": "object",
+          "propertyNames": {
+            "$ref": "#/$defs/id"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/service"
+          }
+        },
+        "context": {
+          "type": "object",
+          "propertyNames": {
+            "$ref": "#/$defs/id"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/slot"
+          }
+        },
+        "sources": {
+          "type": "object",
+          "propertyNames": {
+            "$ref": "#/$defs/id"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/source"
+          }
+        },
+        "notes": {
+          "$ref": "#/$defs/object"
+        }
+      },
+      "additionalProperties": false
+    },
+    "domain-schema": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/object"
+        },
+        {
+          "type": "boolean"
+        }
+      ]
+    },
+    "action": {
+      "anyOf": [
         {
           "type": "object",
-          "required": ["expect"],
+          "required": [
+            "flow",
+            "result",
+            "kind"
+          ],
           "properties": {
-            "expect": {"$ref": "#/$defs/text"},
-            "when": {"$ref": "#/$defs/text"},
-            "basis": {"enum": ["proposed", "documented", "observed"]},
-            "metric": {"type": "object"}
+            "flow": {
+              "$ref": "#/$defs/id"
+            },
+            "result": {
+              "$ref": "#/$defs/type-name"
+            },
+            "inputs": {
+              "type": "object",
+              "propertyNames": {
+                "$ref": "#/$defs/id"
+              },
+              "additionalProperties": {
+                "$ref": "#/$defs/type-name"
+              }
+            },
+            "service": {
+              "$ref": "#/$defs/id"
+            },
+            "checks": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/id"
+              },
+              "uniqueItems": true
+            },
+            "errors": {
+              "type": "object",
+              "propertyNames": {
+                "$ref": "#/$defs/id"
+              },
+              "additionalProperties": {
+                "$ref": "#/$defs/id"
+              }
+            },
+            "kind": {
+              "const": "query"
+            },
+            "changes": {
+              "type": "array",
+              "minItems": 0,
+              "maxItems": 0
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": [
+            "flow",
+            "result",
+            "kind"
+          ],
+          "properties": {
+            "flow": {
+              "$ref": "#/$defs/id"
+            },
+            "result": {
+              "$ref": "#/$defs/type-name"
+            },
+            "inputs": {
+              "type": "object",
+              "propertyNames": {
+                "$ref": "#/$defs/id"
+              },
+              "additionalProperties": {
+                "$ref": "#/$defs/type-name"
+              }
+            },
+            "service": {
+              "$ref": "#/$defs/id"
+            },
+            "checks": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/id"
+              },
+              "uniqueItems": true
+            },
+            "errors": {
+              "type": "object",
+              "propertyNames": {
+                "$ref": "#/$defs/id"
+              },
+              "additionalProperties": {
+                "$ref": "#/$defs/id"
+              }
+            },
+            "kind": {
+              "const": "command"
+            },
+            "changes": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/change"
+              }
+            }
           },
           "additionalProperties": false
         }
       ]
     },
+    "change": {
+      "type": "object",
+      "required": [
+        "entity",
+        "from",
+        "to"
+      ],
+      "properties": {
+        "entity": {
+          "$ref": "#/$defs/id"
+        },
+        "field": {
+          "$ref": "#/$defs/id"
+        },
+        "from": {},
+        "to": {},
+        "when": {
+          "$ref": "#/$defs/prose"
+        }
+      },
+      "additionalProperties": false
+    },
+    "storage": {
+      "type": "object",
+      "required": [
+        "resources"
+      ],
+      "properties": {
+        "resources": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/id"
+          },
+          "uniqueItems": true
+        },
+        "partition": {
+          "$ref": "#/$defs/prose"
+        },
+        "key": {
+          "$ref": "#/$defs/id"
+        },
+        "keys": {
+          "type": "object",
+          "propertyNames": {
+            "$ref": "#/$defs/id"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/ids"
+          }
+        },
+        "relationships": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/relationship"
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "relationship": {
+      "type": "object",
+      "required": [
+        "child",
+        "field",
+        "parent",
+        "key"
+      ],
+      "properties": {
+        "child": {
+          "$ref": "#/$defs/id"
+        },
+        "field": {
+          "$ref": "#/$defs/id"
+        },
+        "parent": {
+          "$ref": "#/$defs/id"
+        },
+        "key": {
+          "$ref": "#/$defs/id"
+        }
+      },
+      "additionalProperties": false
+    },
+    "service": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/prose"
+        },
+        {
+          "type": "object",
+          "required": [
+            "responsibility"
+          ],
+          "properties": {
+            "responsibility": {
+              "$ref": "#/$defs/prose"
+            }
+          },
+          "additionalProperties": false
+        }
+      ]
+    },
+    "slot": {
+      "type": "object",
+      "required": [
+        "type"
+      ],
+      "properties": {
+        "type": {
+          "$ref": "#/$defs/type-name"
+        },
+        "supplied_by": {
+          "$ref": "#/$defs/prose"
+        }
+      },
+      "additionalProperties": false
+    },
+    "source": {
+      "type": "object",
+      "required": [
+        "title",
+        "supports"
+      ],
+      "properties": {
+        "title": {
+          "$ref": "#/$defs/prose"
+        },
+        "supports": {
+          "$ref": "#/$defs/ids"
+        },
+        "basis": {
+          "$ref": "#/$defs/basis"
+        },
+        "url": {
+          "$ref": "#/$defs/url"
+        },
+        "publisher": {
+          "$ref": "#/$defs/prose"
+        },
+        "checked": {
+          "$ref": "#/$defs/date"
+        },
+        "locator": {
+          "$ref": "#/$defs/prose"
+        },
+        "kind": {
+          "$ref": "#/$defs/prose"
+        },
+        "scope": {
+          "$ref": "#/$defs/prose"
+        }
+      },
+      "additionalProperties": false
+    },
     "platform": {
       "type": "object",
-      "required": ["platform", "flows", "screens"],
+      "required": [
+        "platform",
+        "flows",
+        "screens"
+      ],
       "properties": {
-        "platform": {"$ref": "#/$defs/id"},
-        "listing": {"type": "string", "format": "uri", "pattern": "^https?://[^/ ]+"},
-        "coverage": {"type": "object"},
-        "releases": {
-          "type": "object",
-          "propertyNames": {"$ref": "#/$defs/id"},
-          "additionalProperties": {"type": "object"}
+        "platform": {
+          "$ref": "#/$defs/platform-id"
         },
         "flows": {
           "type": "object",
-          "propertyNames": {"$ref": "#/$defs/id"},
-          "additionalProperties": {"$ref": "#/$defs/trace"}
+          "propertyNames": {
+            "$ref": "#/$defs/id"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/trace"
+          }
         },
         "screens": {
           "type": "object",
-          "propertyNames": {"$ref": "#/$defs/id"},
-          "additionalProperties": {"$ref": "#/$defs/screen"}
+          "propertyNames": {
+            "$ref": "#/$defs/screen-id"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/screen"
+          }
+        },
+        "listing": {
+          "$ref": "#/$defs/url"
+        },
+        "coverage": {
+          "$ref": "#/$defs/object"
+        },
+        "releases": {
+          "type": "object",
+          "propertyNames": {
+            "$ref": "#/$defs/id"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/object"
+          }
         }
       },
-      "additionalProperties": false,
-      "description": "Screen observations and ordered visits for one registered platform."
+      "additionalProperties": false
     },
     "trace": {
       "type": "object",
-      "required": ["title", "visits"],
+      "required": [
+        "title",
+        "visits"
+      ],
       "properties": {
-        "title": {"$ref": "#/$defs/text"},
-        "release": {"$ref": "#/$defs/id"},
-        "source_id": {"$ref": "#/$defs/id"},
-        "source_url": {"type": "string", "format": "uri", "pattern": "^https?://[^/ ]+"},
-        "visits": {"type": "array", "items": {"$ref": "#/$defs/visit"}, "minItems": 1},
+        "title": {
+          "$ref": "#/$defs/prose"
+        },
+        "visits": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/visit"
+          },
+          "minItems": 1,
+          "prefixItems": [
+            {
+              "$ref": "#/$defs/entry-visit"
+            }
+          ]
+        },
         "implements": {
           "type": "object",
-          "propertyNames": {"$ref": "#/$defs/id"},
+          "propertyNames": {
+            "$ref": "#/$defs/id"
+          },
           "additionalProperties": {
-            "type": "object",
-            "minProperties": 1,
-            "propertyNames": {"$ref": "#/$defs/id"},
-            "additionalProperties": {"type": "integer", "minimum": 1}
+            "$ref": "#/$defs/anchors"
           }
         },
-        "evidence_notes": {"type": "object"}
+        "release": {
+          "$ref": "#/$defs/id"
+        },
+        "source_id": {
+          "$ref": "#/$defs/id"
+        },
+        "source_url": {
+          "$ref": "#/$defs/url"
+        },
+        "evidence_notes": {
+          "$ref": "#/$defs/object"
+        }
+      },
+      "additionalProperties": false
+    },
+    "anchors": {
+      "type": "object",
+      "propertyNames": {
+        "$ref": "#/$defs/id"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/positive"
+      },
+      "minProperties": 1
+    },
+    "entry-visit": {
+      "type": "object",
+      "required": [
+        "screen"
+      ],
+      "properties": {
+        "screen": {
+          "$ref": "#/$defs/screen-id"
+        }
       },
       "additionalProperties": false
     },
     "visit": {
       "type": "object",
-      "required": ["screen"],
+      "required": [
+        "screen",
+        "via"
+      ],
       "properties": {
-        "screen": {"$ref": "#/$defs/id"},
+        "screen": {
+          "$ref": "#/$defs/screen-id"
+        },
         "via": {
-          "type": "object",
-          "required": ["kind"],
-          "properties": {
-            "kind": {"enum": ["control", "unresolved-hotspot", "sequence-only"]},
-            "control": {"$ref": "#/$defs/id"}
-          },
-          "additionalProperties": false,
-          "if": {"properties": {"kind": {"const": "control"}}},
-          "then": {"required": ["control"]},
-          "else": {"not": {"required": ["control"]}}
+          "$ref": "#/$defs/transition"
         }
       },
       "additionalProperties": false
     },
+    "transition": {
+      "anyOf": [
+        {
+          "type": "object",
+          "required": [
+            "kind",
+            "control"
+          ],
+          "properties": {
+            "kind": {
+              "const": "control"
+            },
+            "control": {
+              "$ref": "#/$defs/id"
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": [
+            "kind"
+          ],
+          "properties": {
+            "kind": {
+              "enum": [
+                "unresolved-hotspot",
+                "sequence-only"
+              ]
+            }
+          },
+          "additionalProperties": false
+        }
+      ]
+    },
     "screen": {
       "type": "object",
-      "required": ["title", "regions", "controls", "checks"],
+      "required": [
+        "title",
+        "regions",
+        "controls",
+        "checks"
+      ],
       "properties": {
-        "title": {"$ref": "#/$defs/text"},
-        "actor": {"$ref": "#/$defs/text"},
-        "intent": {"$ref": "#/$defs/text"},
-        "state": {"$ref": "#/$defs/text"},
-        "regions": {"type": "array", "items": {"$ref": "#/$defs/region"}},
-        "controls": {"type": "array", "items": {"$ref": "#/$defs/control"}},
+        "title": {
+          "$ref": "#/$defs/prose"
+        },
+        "regions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/region"
+          }
+        },
+        "controls": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/control"
+          }
+        },
         "checks": {
           "type": "array",
           "items": {
-            "type": "object",
-            "required": ["ref", "given", "probe", "expect"],
-            "properties": {
-              "ref": {"$ref": "#/$defs/id"},
-              "given": {"$ref": "#/$defs/text"},
-              "probe": {"$ref": "#/$defs/text"},
-              "expect": {"$ref": "#/$defs/text"}
-            },
-            "additionalProperties": false
+            "$ref": "#/$defs/inspection"
           }
         },
-        "unknowns": {"type": "array", "items": {"$ref": "#/$defs/text"}},
+        "actor": {
+          "$ref": "#/$defs/prose"
+        },
+        "intent": {
+          "$ref": "#/$defs/prose"
+        },
+        "state": {
+          "$ref": "#/$defs/prose"
+        },
+        "unknowns": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/prose"
+          }
+        },
         "evidence": {
-          "type": "object",
-          "required": ["url", "release", "checked"],
-          "properties": {
-            "url": {"type": "string", "format": "uri", "pattern": "^https?://[^/ ]+"},
-            "release": {"$ref": "#/$defs/id"},
-            "checked": {"type": "string", "format": "date"}
-          },
-          "additionalProperties": false
+          "$ref": "#/$defs/evidence"
         },
         "bindings": {
           "type": "array",
           "items": {
-            "type": "object",
-            "required": ["action"],
-            "properties": {
-              "control": {"$ref": "#/$defs/id"},
-              "action": {"$ref": "#/$defs/id"},
-              "inputs": {
-                "type": "object",
-                "propertyNames": {"$ref": "#/$defs/id"},
-                "additionalProperties": {"$ref": "#/$defs/id"}
-              }
-            },
-            "additionalProperties": false
+            "$ref": "#/$defs/binding"
           }
         }
       },
@@ -298,172 +995,144 @@
     },
     "region": {
       "type": "object",
-      "required": ["id", "name", "parent"],
+      "required": [
+        "id",
+        "name",
+        "parent"
+      ],
       "properties": {
-        "id": {"$ref": "#/$defs/id"},
-        "name": {"$ref": "#/$defs/text"},
-        "parent": {"$ref": "#/$defs/id"},
-        "bounds": {
-          "type": ["null", "array"],
-          "minItems": 4,
-          "maxItems": 4,
-          "items": {"type": "integer", "minimum": 0, "maximum": 100}
+        "id": {
+          "$ref": "#/$defs/id"
         },
-        "placement": {"$ref": "#/$defs/text"},
-        "contents": {"$ref": "#/$defs/text"}
+        "name": {
+          "$ref": "#/$defs/prose"
+        },
+        "parent": {
+          "$ref": "#/$defs/id"
+        },
+        "bounds": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/percent"
+              },
+              "minItems": 4,
+              "maxItems": 4
+            }
+          ]
+        },
+        "placement": {
+          "$ref": "#/$defs/prose"
+        },
+        "contents": {
+          "$ref": "#/$defs/prose"
+        }
       },
       "additionalProperties": false
     },
     "control": {
       "type": "object",
-      "required": ["id", "role", "region", "label"],
+      "required": [
+        "id",
+        "role",
+        "region",
+        "label"
+      ],
       "properties": {
-        "id": {"$ref": "#/$defs/id"},
-        "role": {"$ref": "#/$defs/text"},
-        "region": {"$ref": "#/$defs/id"},
-        "label": {"$ref": "#/$defs/text"},
-        "placement": {"$ref": "#/$defs/text"},
-        "appearance": {"$ref": "#/$defs/text"},
-        "value": {"type": ["null", "string"]},
-        "action": {"$ref": "#/$defs/text"}
-      },
-      "additionalProperties": false
-    },
-    "model": {
-      "type": "object",
-      "properties": {
-        "types": {
-          "type": "object",
-          "propertyNames": {"$ref": "#/$defs/id"},
-          "additionalProperties": {"type": ["object", "boolean"]}
+        "id": {
+          "$ref": "#/$defs/id"
         },
-        "actions": {
-          "type": "object",
-          "propertyNames": {"$ref": "#/$defs/id"},
-          "additionalProperties": {"$ref": "#/$defs/action"}
+        "role": {
+          "$ref": "#/$defs/prose"
         },
-        "storage": {
-          "type": "object",
-          "required": ["resources"],
-          "properties": {
-            "resources": {"type": "array", "items": {"$ref": "#/$defs/id"}, "uniqueItems": true},
-            "partition": {"$ref": "#/$defs/text"},
-            "key": {"$ref": "#/$defs/id"},
-            "keys": {
-              "type": "object",
-              "propertyNames": {"$ref": "#/$defs/id"},
-              "additionalProperties": {
-                "type": "array",
-                "items": {"$ref": "#/$defs/id"},
-                "uniqueItems": true,
-                "minItems": 1
-              }
-            },
-            "relationships": {
-              "type": "array",
-              "items": {
-                "type": "object",
-                "required": ["child", "field", "parent", "key"],
-                "properties": {
-                  "child": {"$ref": "#/$defs/id"},
-                  "field": {"$ref": "#/$defs/id"},
-                  "parent": {"$ref": "#/$defs/id"},
-                  "key": {"$ref": "#/$defs/id"}
-                },
-                "additionalProperties": false
-              }
-            }
-          },
-          "additionalProperties": false
+        "region": {
+          "$ref": "#/$defs/id"
         },
-        "services": {
-          "type": "object",
-          "propertyNames": {"$ref": "#/$defs/id"},
-          "additionalProperties": {
-            "oneOf": [
-              {"$ref": "#/$defs/text"},
-              {
-                "type": "object",
-                "required": ["responsibility"],
-                "properties": {"responsibility": {"$ref": "#/$defs/text"}},
-                "additionalProperties": false
-              }
-            ]
-          }
+        "label": {
+          "$ref": "#/$defs/prose"
         },
-        "context": {
-          "type": "object",
-          "propertyNames": {"$ref": "#/$defs/id"},
-          "additionalProperties": {
-            "type": "object",
-            "required": ["type"],
-            "properties": {"type": {"$ref": "#/$defs/text"}, "supplied_by": {"$ref": "#/$defs/text"}},
-            "additionalProperties": false
-          }
+        "placement": {
+          "$ref": "#/$defs/prose"
         },
-        "sources": {
-          "type": "object",
-          "propertyNames": {"$ref": "#/$defs/id"},
-          "additionalProperties": {"$ref": "#/$defs/source"}
+        "appearance": {
+          "$ref": "#/$defs/prose"
         },
-        "notes": {"type": "object"}
-      },
-      "additionalProperties": false,
-      "description": "Optional shared declarations for implementation and evidence."
-    },
-    "source": {
-      "type": "object",
-      "required": ["title", "supports"],
-      "properties": {
-        "basis": {"enum": ["observed", "proposed", "documented"]},
-        "title": {"$ref": "#/$defs/text"},
-        "url": {"type": "string", "format": "uri", "pattern": "^https?://[^/ ]+"},
-        "publisher": {"$ref": "#/$defs/text"},
-        "checked": {"type": "string", "format": "date"},
-        "locator": {"$ref": "#/$defs/text"},
-        "kind": {"$ref": "#/$defs/text"},
-        "scope": {"$ref": "#/$defs/text"},
-        "supports": {
-          "type": "array",
-          "items": {"$ref": "#/$defs/id"},
-          "uniqueItems": true,
-          "minItems": 1
+        "value": {
+          "$ref": "#/$defs/nullable-string"
+        },
+        "action": {
+          "$ref": "#/$defs/prose"
         }
       },
       "additionalProperties": false
     },
-    "action": {
+    "inspection": {
       "type": "object",
-      "required": ["flow", "kind", "result"],
+      "required": [
+        "ref",
+        "given",
+        "probe",
+        "expect"
+      ],
       "properties": {
-        "flow": {"$ref": "#/$defs/id"},
-        "kind": {"enum": ["query", "command"]},
+        "ref": {
+          "$ref": "#/$defs/id"
+        },
+        "given": {
+          "$ref": "#/$defs/prose"
+        },
+        "probe": {
+          "$ref": "#/$defs/prose"
+        },
+        "expect": {
+          "$ref": "#/$defs/prose"
+        }
+      },
+      "additionalProperties": false
+    },
+    "evidence": {
+      "type": "object",
+      "required": [
+        "url",
+        "release",
+        "checked"
+      ],
+      "properties": {
+        "url": {
+          "$ref": "#/$defs/url"
+        },
+        "release": {
+          "$ref": "#/$defs/id"
+        },
+        "checked": {
+          "$ref": "#/$defs/date"
+        }
+      },
+      "additionalProperties": false
+    },
+    "binding": {
+      "type": "object",
+      "required": [
+        "action"
+      ],
+      "properties": {
+        "action": {
+          "$ref": "#/$defs/id"
+        },
+        "control": {
+          "$ref": "#/$defs/id"
+        },
         "inputs": {
           "type": "object",
-          "propertyNames": {"$ref": "#/$defs/id"},
-          "additionalProperties": {"$ref": "#/$defs/text"}
-        },
-        "result": {"$ref": "#/$defs/text"},
-        "service": {"$ref": "#/$defs/id"},
-        "checks": {"type": "array", "items": {"$ref": "#/$defs/id"}, "uniqueItems": true},
-        "errors": {
-          "type": "object",
-          "propertyNames": {"$ref": "#/$defs/id"},
-          "additionalProperties": {"$ref": "#/$defs/id"}
-        },
-        "changes": {
-          "type": "array",
-          "items": {
-            "type": "object",
-            "required": ["entity", "from", "to"],
-            "properties": {
-              "entity": {"$ref": "#/$defs/id"},
-              "field": {"$ref": "#/$defs/id"},
-              "from": {},
-              "to": {},
-              "when": {"$ref": "#/$defs/text"}
-            },
-            "additionalProperties": false
+          "propertyNames": {
+            "$ref": "#/$defs/id"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/id"
           }
         }
       },
@@ -471,92 +1140,312 @@
     },
     "examples": {
       "type": "object",
-      "required": ["fixtures", "cases"],
+      "required": [
+        "fixtures",
+        "cases"
+      ],
       "properties": {
         "fixtures": {
           "type": "object",
-          "propertyNames": {"$ref": "#/$defs/id"},
-          "additionalProperties": {"$ref": "#/$defs/fixture"}
+          "propertyNames": {
+            "$ref": "#/$defs/id"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/fixture"
+          }
         },
-        "cases": {"type": "array", "items": {"$ref": "#/$defs/case"}}
+        "cases": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/case"
+          }
+        }
       },
-      "additionalProperties": false,
-      "description": "Synthetic fixtures and executable cases that exercise the product model."
+      "additionalProperties": false
     },
     "fixture": {
       "type": "object",
-      "required": ["principals", "records"],
+      "required": [
+        "principals",
+        "records"
+      ],
       "properties": {
         "principals": {
-          "type": "array",
-          "items": {"$ref": "#/$defs/id"},
-          "uniqueItems": true,
-          "minItems": 1
+          "$ref": "#/$defs/ids"
         },
-        "unauthenticated": {"type": "array", "items": {"$ref": "#/$defs/id"}, "uniqueItems": true},
         "records": {
           "type": "array",
           "items": {
-            "type": "object",
-            "required": ["owner", "type", "value"],
-            "properties": {"owner": {"$ref": "#/$defs/id"}, "type": {"$ref": "#/$defs/id"}, "value": {}},
-            "additionalProperties": false
+            "$ref": "#/$defs/record"
           }
         },
-        "settings": {"type": "object"}
+        "unauthenticated": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/id"
+          },
+          "uniqueItems": true
+        },
+        "settings": {
+          "$ref": "#/$defs/object"
+        }
+      },
+      "additionalProperties": false
+    },
+    "record": {
+      "type": "object",
+      "required": [
+        "owner",
+        "type",
+        "value"
+      ],
+      "properties": {
+        "owner": {
+          "$ref": "#/$defs/id"
+        },
+        "type": {
+          "$ref": "#/$defs/id"
+        },
+        "value": {}
       },
       "additionalProperties": false
     },
     "case": {
       "type": "object",
-      "required": ["id", "given", "covers", "steps"],
+      "required": [
+        "id",
+        "given",
+        "covers",
+        "steps"
+      ],
       "properties": {
-        "id": {"$ref": "#/$defs/id"},
-        "title": {"$ref": "#/$defs/text"},
-        "given": {"$ref": "#/$defs/id"},
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "given": {
+          "$ref": "#/$defs/id"
+        },
         "covers": {
+          "$ref": "#/$defs/ids"
+        },
+        "steps": {
           "type": "array",
-          "items": {"$ref": "#/$defs/id"},
-          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/case-step"
+          },
           "minItems": 1
         },
-        "steps": {"type": "array", "items": {"$ref": "#/$defs/caseStep"}, "minItems": 1},
-        "outcome": {"$ref": "#/$defs/text"}
-      },
-      "additionalProperties": false
-    },
-    "text": {"type": "string", "pattern": "\\S"},
-    "id": {"type": "string", "pattern": "^[a-zA-Z0-9_][a-zA-Z0-9_.-]*$"},
-    "caseStep": {
-      "type": "object",
-      "required": ["as", "perform", "expect"],
-      "properties": {
-        "as": {"$ref": "#/$defs/id"},
-        "platform": {"$ref": "#/$defs/id"},
-        "perform": {"$ref": "#/$defs/id"},
-        "with": {
-          "type": "object",
-          "propertyNames": {"$ref": "#/$defs/id"},
-          "additionalProperties": {}
+        "title": {
+          "$ref": "#/$defs/prose"
         },
-        "save": {
-          "type": "object",
-          "minProperties": 1,
-          "propertyNames": {"$ref": "#/$defs/id"},
-          "additionalProperties": {"$ref": "#/$defs/id"}
-        },
-        "expect": {
-          "type": "object",
-          "properties": {
-            "error": {"$ref": "#/$defs/id"},
-            "value": {},
-            "fields": {"type": "object", "minProperties": 1}
-          },
-          "additionalProperties": false,
-          "oneOf": [{"required": ["value"]}, {"required": ["fields"]}, {"required": ["error"]}]
+        "outcome": {
+          "$ref": "#/$defs/prose"
         }
       },
       "additionalProperties": false
+    },
+    "case-step": {
+      "anyOf": [
+        {
+          "type": "object",
+          "required": [
+            "as",
+            "perform",
+            "expect"
+          ],
+          "properties": {
+            "as": {
+              "$ref": "#/$defs/id"
+            },
+            "perform": {
+              "$ref": "#/$defs/id"
+            },
+            "platform": {
+              "$ref": "#/$defs/platform-id"
+            },
+            "with": {
+              "type": "object",
+              "propertyNames": {
+                "$ref": "#/$defs/id"
+              },
+              "additionalProperties": {
+                "$ref": "#/$defs/input"
+              }
+            },
+            "expect": {
+              "$ref": "#/$defs/success"
+            },
+            "save": {
+              "type": "object",
+              "propertyNames": {
+                "$ref": "#/$defs/id"
+              },
+              "additionalProperties": {
+                "$ref": "#/$defs/id"
+              },
+              "minProperties": 1
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": [
+            "as",
+            "perform",
+            "expect"
+          ],
+          "properties": {
+            "as": {
+              "$ref": "#/$defs/id"
+            },
+            "perform": {
+              "$ref": "#/$defs/id"
+            },
+            "platform": {
+              "$ref": "#/$defs/platform-id"
+            },
+            "with": {
+              "type": "object",
+              "propertyNames": {
+                "$ref": "#/$defs/id"
+              },
+              "additionalProperties": {
+                "$ref": "#/$defs/input"
+              }
+            },
+            "expect": {
+              "type": "object",
+              "required": [
+                "error"
+              ],
+              "properties": {
+                "error": {
+                  "$ref": "#/$defs/id"
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          "additionalProperties": false
+        }
+      ]
+    },
+    "success": {
+      "anyOf": [
+        {
+          "type": "object",
+          "required": [
+            "value"
+          ],
+          "properties": {
+            "value": {}
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": [
+            "fields"
+          ],
+          "properties": {
+            "fields": {
+              "type": "object",
+              "propertyNames": {
+                "type": "string"
+              },
+              "additionalProperties": {},
+              "minProperties": 1
+            }
+          },
+          "additionalProperties": false
+        }
+      ]
+    },
+    "input": {
+      "anyOf": [
+        {
+          "type": "object",
+          "required": [
+            "saved"
+          ],
+          "properties": {
+            "saved": {
+              "$ref": "#/$defs/id"
+            }
+          },
+          "additionalProperties": false
+        },
+        {}
+      ]
+    },
+    "ids": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/id"
+      },
+      "minItems": 1,
+      "uniqueItems": true
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^(?:[a-zA-Z0-9_][a-zA-Z0-9_.-]*)$"
+    },
+    "platform-id": {
+      "type": "string",
+      "pattern": "^(?:[a-z][a-z0-9]*(-[a-z0-9]+)*)$"
+    },
+    "screen-id": {
+      "type": "string",
+      "pattern": "^(?:[a-z0-9]+(-[a-z0-9]+)*)$"
+    },
+    "type-name": {
+      "type": "string",
+      "pattern": "^(?:[a-zA-Z0-9_][a-zA-Z0-9_.-]*(\\[\\])?)$"
+    },
+    "positive": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "percent": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 100
+    },
+    "nullable-string": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "prose": {
+      "type": "string",
+      "pattern": "^(?:[\\s\\S]*\\S[\\s\\S]*)$"
+    },
+    "single-line": {
+      "type": "string",
+      "pattern": "^(?:[^\\r\\n]*\\S[^\\r\\n]*)$"
+    },
+    "date": {
+      "type": "string",
+      "pattern": "^(?:[0-9]{4}-[0-9]{2}-[0-9]{2})$",
+      "format": "date"
+    },
+    "url": {
+      "type": "string",
+      "pattern": "^(?:https?://[^/ ]+.*)$",
+      "format": "uri"
+    },
+    "object": {
+      "type": "object",
+      "propertyNames": {
+        "type": "string"
+      },
+      "additionalProperties": {}
     }
   }
 }

@@ -1,41 +1,7 @@
-use crate::{Fields, unique};
-use anyhow::{Result, ensure};
-use regex::Regex;
+use crate::{Fields, indexed, unique};
+use anyhow::{Result, bail, ensure};
 use serde_json::{Value, json};
-use std::{
-    collections::{HashMap, HashSet},
-    sync::LazyLock,
-};
-
-pub(super) fn index(view: &mut Value, platforms: &Value) -> Result<()> {
-    for (platform, part) in platforms.obj() {
-        let doc = &part["document"];
-        for (local, trace) in doc["flows"].obj() {
-            for (fid, anchors) in trace["implements"].obj() {
-                view["flows"].knows(fid, "shared flow")?;
-                let flow = &mut view["flows"][fid];
-                if !flow.has("variants") {
-                    flow["variants"] = json!([]);
-                }
-                flow["variants"]
-                    .as_array_mut()
-                    .unwrap()
-                    .push(json!({"platform":platform,"flow":local,"visits":anchors}));
-            }
-        }
-        for (id, screen) in doc["screens"].obj() {
-            for binding in screen["bindings"].items() {
-                let mut record = json!({"platform":platform,"screen":id});
-                record
-                    .as_object_mut()
-                    .unwrap()
-                    .extend(binding.obj().clone());
-                view["bindings"].as_array_mut().unwrap().push(record);
-            }
-        }
-    }
-    Ok(())
-}
+use std::collections::{HashMap, HashSet};
 
 pub(crate) fn screen(id: &str, screen: &Value) -> Result<()> {
     let regions = unique(&screen["regions"], "region")?;
@@ -84,114 +50,116 @@ pub(crate) fn screen(id: &str, screen: &Value) -> Result<()> {
     Ok(())
 }
 
-fn traces(doc: &Value) -> Result<()> {
-    static SLUG: LazyLock<Regex> =
-        LazyLock::new(|| Regex::new("^[a-z0-9]+(-[a-z0-9]+)*$").unwrap());
-    let screens = &doc["screens"];
-    for (id, s) in screens.obj() {
-        ensure!(SLUG.is_match(id), "Invalid screen filename component {id}");
-        screen(id, s)?;
-    }
-    for (name, flow) in doc["flows"].obj() {
-        let mut previous: Option<&Value> = None;
-        for visit in flow["visits"].items() {
-            let id = visit["screen"].text();
-            screens.knows(id, name)?;
-            if let Some(prev) = previous {
-                ensure!(visit.has("via"), "Missing navigation trigger in {name}");
-                if visit["via"]["kind"] == "control" {
-                    ensure!(
-                        prev["controls"]
-                            .items()
-                            .iter()
-                            .any(|c| c["id"] == visit["via"]["control"]),
-                        "Unknown incoming trigger on previous screen in {name}"
-                    );
-                }
-            } else {
-                ensure!(!visit.has("via"), "Invalid entry visit in {name}");
-            }
-            previous = Some(&screens[id]);
-        }
-    }
-    Ok(())
-}
-
-fn anchors(view: &Value) -> Result<()> {
-    for (id, flow) in view["flows"].obj() {
-        let steps = unique(&flow["steps"], "step")?;
-        for variant in flow["variants"].items() {
-            let platform = variant["platform"].text();
-            flow.get("platforms")
-                .unwrap_or(&view["platforms"])
-                .knows(platform, "variant platform")?;
-            let trace = &view["platforms"][platform]["document"]["flows"][variant["flow"].text()];
-            let anchors = &variant["visits"];
-            for s in anchors.obj().keys() {
-                ensure!(
-                    steps.contains(s.as_str()),
-                    "{id} step anchor: unknown reference {s}"
-                );
-            }
-            let mut last = 1;
-            for step in flow["steps"].items() {
-                if let Some(n) = anchors.get(step["id"].text()) {
-                    let index = n.as_u64().unwrap_or(0);
-                    ensure!(
-                        (last..=trace["visits"].items().len() as u64).contains(&index),
-                        "{id} / {platform}: invalid visit {n} for {}",
-                        step["id"]
-                    );
-                    last = index;
-                }
-            }
-        }
-    }
-    Ok(())
-}
-
-pub(super) fn validate(view: &Value, actions: &Value) -> Result<()> {
-    static PLATFORM: LazyLock<Regex> =
-        LazyLock::new(|| Regex::new("^[a-z][a-z0-9]*(-[a-z0-9]+)*$").unwrap());
-    for (p, part) in view["platforms"].obj() {
-        ensure!(PLATFORM.is_match(p), "Invalid platform ID {p}");
-        traces(&part["document"])?;
-    }
-    anchors(view)?;
-    for b in view["bindings"].items() {
-        let platform = b["platform"].text();
-        let name = b["action"].text();
-        actions.knows(name, "bound product action")?;
-        let action = &actions[name];
-        action
-            .get("platforms")
-            .unwrap_or(&view["platforms"])
-            .knows(platform, "bound feature scope")?;
-        let target = &view["platforms"][platform]["document"]["screens"][b["screen"].text()];
-        if let Some(control) = b.get("control") {
+fn visits(name: &str, trace: &Value, screens: &Value) -> Result<()> {
+    let mut previous: Option<&Value> = None;
+    for visit in trace["visits"].items() {
+        let id = visit["screen"].text();
+        screens.knows(id, name)?;
+        if let Some(prev) = previous
+            && visit["via"]["kind"] == "control"
+        {
             ensure!(
-                target["controls"]
+                prev["controls"]
                     .items()
                     .iter()
-                    .any(|c| c["id"] == *control),
-                "Unknown bound control {control}"
-            );
-        } else {
-            ensure!(
-                action["kind"] == "query",
-                "A screen load must reference a query: {name}"
+                    .any(|c| c["id"] == visit["via"]["control"]),
+                "Unknown incoming trigger on previous screen in {name}"
             );
         }
-        ensure!(
-            b["inputs"].obj().len() == action["inputs"].obj().len(),
-            "Invalid screen inputs for {name}"
-        );
-        for (key, slot) in b["inputs"].obj() {
-            view["context"].knows(slot.text(), "screen context")?;
+        previous = Some(&screens[id]);
+    }
+    Ok(())
+}
+
+fn anchors(id: &str, flow: &Value, platform: &str, anchors: &Value, visits: usize) -> Result<()> {
+    if let Some(scope) = flow.get("platforms") {
+        scope.knows(platform, "variant platform")?;
+    }
+    let mut pending: HashMap<_, _> = anchors.obj().iter().map(|(k, v)| (k.as_str(), v)).collect();
+    let mut last = 1;
+    for step in flow["steps"].items() {
+        if let Some(n) = pending.remove(step["id"].text()) {
+            let index = n.as_u64().unwrap_or(0);
             ensure!(
-                action["inputs"][key] == view["context"][slot.text()]["type"],
-                "Invalid context type for {name} / {key}"
+                (last..=visits as u64).contains(&index),
+                "{id} / {platform}: invalid visit {n} for {}",
+                step["id"]
             );
+            last = index;
+        }
+    }
+    if let Some(unknown) = pending.keys().min() {
+        bail!("{id} step anchor: unknown reference {unknown}");
+    }
+    Ok(())
+}
+
+fn binding(
+    b: &Value,
+    platform: &str,
+    screen: &Value,
+    actions: &Value,
+    context: &Value,
+) -> Result<()> {
+    let name = b["action"].text();
+    actions.knows(name, "bound product action")?;
+    let action = &actions[name];
+    if let Some(scope) = action.get("platforms") {
+        scope.knows(platform, "bound feature scope")?;
+    }
+    if let Some(control) = b.get("control") {
+        ensure!(
+            screen["controls"]
+                .items()
+                .iter()
+                .any(|c| c["id"] == *control),
+            "Unknown bound control {control}"
+        );
+    } else {
+        ensure!(
+            action["kind"] == "query",
+            "A screen load must reference a query: {name}"
+        );
+    }
+    ensure!(
+        b["inputs"].obj().len() == action["inputs"].obj().len(),
+        "Invalid screen inputs for {name}"
+    );
+    for (key, slot) in b["inputs"].obj() {
+        context.knows(slot.text(), "screen context")?;
+        ensure!(
+            action["inputs"][key] == context[slot.text()]["type"],
+            "Invalid context type for {name} / {key}"
+        );
+    }
+    Ok(())
+}
+
+pub(super) fn index(view: &mut Value, platforms: &Value, actions: &Value) -> Result<()> {
+    for (platform, part) in platforms.obj() {
+        let doc = &part["document"];
+        for (id, target) in doc["screens"].obj() {
+            screen(id, target)?;
+            for b in target["bindings"].items() {
+                binding(b, platform, target, actions, &view["context"])?;
+                let record = indexed(json!({"platform":platform,"screen":id}), b);
+                view["bindings"].as_array_mut().unwrap().push(record);
+            }
+        }
+        for (local, trace) in doc["flows"].obj() {
+            visits(local, trace, &doc["screens"])?;
+            for (id, mapping) in trace["implements"].obj() {
+                view["flows"].knows(id, "shared flow")?;
+                let flow = &mut view["flows"][id];
+                anchors(id, flow, platform, mapping, trace["visits"].items().len())?;
+                if !flow.has("variants") {
+                    flow["variants"] = json!([]);
+                }
+                flow["variants"]
+                    .as_array_mut()
+                    .unwrap()
+                    .push(json!({"platform":platform,"flow":local,"visits":mapping}));
+            }
         }
     }
     Ok(())

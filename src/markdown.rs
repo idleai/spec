@@ -22,6 +22,10 @@ fn literal(v: &Value) -> String {
     }
 }
 
+fn typed(value: &Value) -> String {
+    format!("`{}`", literal(value).replace('`', r"\u0060"))
+}
+
 fn inline(value: &Value) -> String {
     if let Some(s) = value.as_str()
         && !s.is_empty()
@@ -30,7 +34,7 @@ fn inline(value: &Value) -> String {
     {
         return s.into();
     }
-    format!("`{}`", literal(value).replace('`', r"\u0060"))
+    typed(value)
 }
 
 fn nest(value: &Value) -> bool {
@@ -103,14 +107,18 @@ pub(super) fn render(root: &Value) -> String {
         } else if nest(v) {
             entries(&mut out, v, 0, &[]);
         } else {
-            out.push(inline(v));
+            out.push(typed(v));
         }
     }
     out.join("\n").replace("\n\n\n", "\n\n") + "\n"
 }
 
+fn literal_body(s: &str) -> Option<&str> {
+    s.strip_prefix('`')?.strip_suffix('`')
+}
+
 fn quoted(s: &str) -> Result<String> {
-    if let Some(inner) = s.strip_prefix('`').and_then(|s| s.strip_suffix('`')) {
+    if let Some(inner) = literal_body(s) {
         serde_json::from_str::<Value>(inner).context("Invalid typed JSON literal")?;
         Ok(inner.into())
     } else {
@@ -166,8 +174,15 @@ pub(super) fn parse(input: &str) -> Result<Value> {
             continue;
         }
         ensure!(!section.is_empty(), "Expected a section at line {number}");
-        if matches!(line, "`{}`" | "`[]`") && yaml.ends_with(&format!("\n\"{section}\":")) {
-            yaml += &format!(" {}", quoted(line)?);
+        if let Some(inner) = literal_body(line)
+            && yaml.ends_with(&format!("\n\"{section}\":"))
+        {
+            let value = serde_json::from_str(inner).context("Invalid typed JSON literal")?;
+            ensure!(
+                !nest(&value),
+                "Expected nested fields in {section} at line {number}"
+            );
+            yaml += &format!(" {inner}");
             continue;
         }
         let c = FIELD

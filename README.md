@@ -2,7 +2,7 @@
 
 An executable product specification starts with **product → feature → flow**. A product explains who needs it and why. Each feature names a goal. Its flows tell the stories that achieve that goal.
 
-[Read the smallest example](examples/reading-list/main.md) · [Explore a working example](examples/desk-booking/main.md) · [Format](FORMAT.md) · [JSON Schema](schema/spec.schema.json)
+[Read the smallest example](examples/reading-list/main.md) · [Explore a working example](examples/desk-booking/main.md) · [Format](FORMAT.md) · [CDDL source](schema/spec.cddl) · [Swift-style grammar](schema/spec.grammar) · [JSON Schema](schema/spec.schema.json)
 
 ```yaml
 format: spec/product
@@ -73,6 +73,18 @@ See [semantic operations](docs/semantics.md) for query semantics, the Rust API, 
 The [authoring prompt](prompts/product.md) guides product synthesis. The [audit prompt](prompts/audit.md) separates the stated outcome, visible evidence and what a test asserts.
 
 The [capture runner](docs/capture.md), enabled by default, turns an authorized Mobbin release into a product package using a local vision model. It retains derived observations and reference IDs. Private research, endpoint configuration and generated outputs belong under ignored `data/` or `build/`.
+
+## Change the grammar
+
+Edit [schema/spec.cddl](schema/spec.cddl) to change the product structure. Cargo [generates](codegen/main.rs) the validator’s JSON Schema and the Swift-style grammar at build time. The files beside the CDDL are generated copies for review and editor use.
+
+The generator supports the CDDL constructs used here, including named group choices, typed maps, arrays with a repeated final element, string patterns and integer bounds. It reports unsupported constructs during the build. Cross-references and domain type checks stay in the [Rust compiler](src/lib.rs).
+
+```sh
+cargo run --locked -- grammar          # Print the Swift-style rules
+cargo run --locked -- grammar --write  # Refresh both generated files
+cargo run --locked -- grammar --check  # Detect stale copies
+```
 
 ## Verify changes
 

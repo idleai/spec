@@ -1,7 +1,7 @@
 //! An optional Datalog experiment. All input relations come from a validated spec.
 //! Absence here means "missing in this package", never "impossible in the real product".
-use crate::Spec;
-use anyhow::{Context, Result, ensure};
+use crate::{Fields, Spec};
+use anyhow::{Result, ensure};
 use ascent::ascent;
 use serde_json::{Value, json};
 use std::collections::BTreeSet;
@@ -33,23 +33,19 @@ ascent! {
     needs_review(f) <-- missing_trace(f), !has_case(f);
 }
 
-fn rows(v: &Value) -> &[Value] {
-    v.as_array().map(Vec::as_slice).unwrap_or_default()
-}
-
 pub fn review(spec: &Spec) -> Result<Value> {
     let mut facts = Review::default();
     let view = spec.view();
-    let flows = view["flows"].as_object().context("Missing flows")?;
+    let flows = view["flows"].obj();
     for (id, flow) in flows {
         facts.flow.push((id.clone(),));
-        if !rows(&flow["variants"]).is_empty() {
+        if !flow["variants"].items().is_empty() {
             facts.mapped.push((id.clone(),));
         }
-        if !rows(&flow["cases"]).is_empty() {
+        if !flow["cases"].items().is_empty() {
             facts.has_case.push((id.clone(),));
         }
-        for step in rows(&flow["steps"]) {
+        for step in flow["steps"].items() {
             if let Some(child) = step["use"].as_str() {
                 facts.uses.push((id.clone(), child.into()));
             }
@@ -58,16 +54,13 @@ pub fn review(spec: &Spec) -> Result<Value> {
             }
         }
     }
-    for (id, action) in spec.actions().as_object().context("Missing actions")? {
+    for (id, action) in spec.actions().obj() {
         if action["kind"] == "command" {
             facts.command.push((id.clone(),));
         }
     }
-    for binding in rows(&view["bindings"]) {
-        facts.bound.push((binding["action"]
-            .as_str()
-            .context("Missing bound action")?
-            .into(),));
+    for binding in view["bindings"].items() {
+        facts.bound.push((binding["action"].text().into(),));
     }
     facts.run();
 

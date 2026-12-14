@@ -30,6 +30,15 @@ enum Command {
         #[arg(long)]
         pairs: bool,
     },
+    /// Print the Swift-style grammar generated from schema/spec.cddl.
+    Grammar {
+        /// Refresh the Swift-style grammar and JSON Schema in schema/.
+        #[arg(long, conflicts_with = "check")]
+        write: bool,
+        /// Fail if either generated file differs from this build.
+        #[arg(long)]
+        check: bool,
+    },
     /// Print the other spelling, or safely update it with --write.
     Convert {
         entry: PathBuf,
@@ -54,6 +63,34 @@ enum Command {
 
 fn load(path: &Path) -> Result<Spec> {
     Spec::load(path).with_context(|| path.display().to_string())
+}
+
+fn grammar(write: bool, check: bool) -> Result<()> {
+    const SWIFT: &str = include_str!(concat!(env!("OUT_DIR"), "/spec.grammar"));
+    const SCHEMA: &str = include_str!(concat!(env!("OUT_DIR"), "/spec.schema.json"));
+    if !write && !check {
+        print!("{SWIFT}");
+        return Ok(());
+    }
+    let source =
+        std::fs::read_to_string("schema/spec.cddl").context("Run from the spec repo root")?;
+    ensure!(
+        source == include_str!("../schema/spec.cddl"),
+        "schema/spec.cddl changed since this binary was built. Rebuild with Cargo."
+    );
+    for (path, generated) in [
+        ("schema/spec.grammar", SWIFT),
+        ("schema/spec.schema.json", SCHEMA),
+    ] {
+        if std::fs::read_to_string(path).as_deref().ok() != Some(generated) {
+            ensure!(
+                write,
+                "{path} is stale. Run cargo run --locked -- grammar --write"
+            );
+            spec::atomic_write(Path::new(path), generated.as_bytes())?;
+        }
+    }
+    Ok(())
 }
 
 fn summary(path: &Path, spec: &Spec) {
@@ -122,6 +159,7 @@ fn run() -> Result<ExitCode> {
             }
         }
         Command::Check { paths, pairs } => check(paths, pairs)?,
+        Command::Grammar { write, check } => grammar(write, check)?,
         Command::Convert { entry, write } => {
             let text = spec::convert(&entry, write).with_context(|| entry.display().to_string())?;
             if !write {

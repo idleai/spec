@@ -1,5 +1,5 @@
 //! Local JSON Schema types, state changes, stored records and executable cases.
-use crate::{Fields, validate_value, validator};
+use crate::{Fields, validation_error, validator};
 use anyhow::{Context, Result, ensure};
 use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet};
@@ -38,15 +38,10 @@ impl Types {
         })
     }
 
-    fn reference(&self, name: &str) -> Result<Value> {
+    fn item_type<'a>(&self, name: &'a str) -> Result<&'a str> {
         let item = name.strip_suffix("[]").unwrap_or(name);
         self.root["$defs"].knows(item, "domain type")?;
-        let schema = json!({"$ref":format!("#/$defs/{item}")});
-        Ok(if name == item {
-            schema
-        } else {
-            json!({"type":"array","items":schema})
-        })
+        Ok(item)
     }
 
     fn properties<'a>(&'a self, mut pending: Vec<&'a Value>, field: &str) -> Vec<&'a Value> {
@@ -81,15 +76,24 @@ impl Types {
             let mut schema = if let Some(f) = field {
                 json!({"allOf":self.fields(name,f)?})
             } else {
-                self.reference(name)?
+                let item = self.item_type(name)?;
+                let reference = json!({"$ref":format!("#/$defs/{item}")});
+                if name == item {
+                    reference
+                } else {
+                    json!({"type":"array","items":reference})
+                }
             };
             schema["$defs"] = self.root["$defs"].clone();
             self.compiled.insert(key.clone(), validator(&schema)?);
         }
-        validate_value(&self.compiled[&key], value).with_context(|| match field {
-            Some(f) => format!("Invalid value for {name}.{f}"),
-            None => format!("Invalid value for {name}"),
-        })
+        self.compiled[&key]
+            .validate(value)
+            .map_err(validation_error)
+            .with_context(|| match field {
+                Some(f) => format!("Invalid value for {name}.{f}"),
+                None => format!("Invalid value for {name}"),
+            })
     }
 
     fn storage(&mut self, view: &Value) -> Result<()> {
@@ -194,10 +198,6 @@ impl Types {
             let types = &action["inputs"];
             if let Some(error) = expect.get("error") {
                 action["errors"].knows(error.text(), "action failure")?;
-                ensure!(
-                    step["save"].obj().is_empty(),
-                    "{key}: cannot save from a failed action"
-                );
             } else {
                 ensure!(
                     inputs.len() == types.obj().len(),
@@ -245,13 +245,13 @@ impl Types {
 pub(super) fn validate(view: &Value, actions: &Value) -> Result<()> {
     let mut types = Types::new(&view["types"])?;
     for action in actions.obj().values() {
-        types.reference(action["result"].text())?;
+        types.item_type(action["result"].text())?;
         for input in action["inputs"].obj().values() {
-            types.reference(input.text())?;
+            types.item_type(input.text())?;
         }
     }
     for slot in view["context"].obj().values() {
-        types.reference(slot["type"].text())?;
+        types.item_type(slot["type"].text())?;
     }
     types.storage(view)?;
     for case in view["cases"].items() {

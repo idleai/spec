@@ -134,9 +134,9 @@ impl Spec {
         fs::create_dir(&acceptance)?;
         fs::write(
             root.join("state.yaml"),
-            serde_yaml_ng::to_string(&self.state)?,
+            serde_yaml_ng::to_string(self.state())?,
         )?;
-        json_file(&root, "state.json", &self.state)?;
+        json_file(&root, "state.json", self.state())?;
         for name in [
             "features", "flows", "checks", "storage", "services", "context",
         ] {

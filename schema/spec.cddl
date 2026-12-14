@@ -1,0 +1,125 @@
+; Source grammar for spec/product, shared by YAML and typed Markdown.
+; Regenerate spec.grammar and spec.schema.json with cargo run --locked -- grammar --write
+; Start at spec for an entry or a resolved export. For a separate file,
+; use the platform, model or examples rule corresponding to its registration.
+; ? optional    * zero or more    + one or more    / choice    // group choice
+
+; Product, features and flows
+spec = {
+  format: "spec/product", product: product, features: {+ id => feature},
+  ? platforms: {* platform-id => platform-part}, ? includes: includes
+}
+product = {
+  name: single-line, purpose: prose, people: {+ id => prose},
+  ? id: id, ? revision: positive, ? scope: prose, ? checks: checks
+}
+feature = {goal: prose, membership, ? platforms: [+ platform-id], ? checks: checks}
+membership = (flows: {+ id => flow}, ? uses: ids // uses: ids)
+flow = {
+  actor: id, story: prose, ? when: prose, ? service: id, ? platforms: [+ platform-id],
+  flow-body
+}
+flow-body = (steps: [+ step], ? checks: checks // checks: checks)
+step = {id => step-body}
+step-body = prose / structured-step
+structured-step = {? actor: id, ? when: prose, instruction}
+instruction = (perform: id, ? intent: prose // use: id, ? intent: prose // intent: prose)
+checks = {+ id => check}
+check = prose / structured-check
+structured-check = {expect: prose, ? when: prose, ? basis: basis, ? metric: object}
+basis = "observed" / "documented" / "proposed"
+
+; Package references
+includes = {? model: {model-source}, ? examples: {examples-source}}
+model-source = (file: prose // document: model)
+examples-source = (file: prose // document: examples)
+platform-part = {platform-source, ? view_format: view-format}
+platform-source = (file: prose // document: platform)
+view-format = "html" / "swiftui" / "json"
+
+; Shared model
+model = {
+  ? types: {* id => domain-schema}, ? actions: {* id => action}, ? storage: storage,
+  ? services: {* id => service}, ? context: {* id => slot},
+  ? sources: {* id => source}, ? notes: object
+}
+domain-schema = object / bool
+action = {signature, kind: "query", ? changes: []}
+       / {signature, kind: "command", ? changes: [* change]}
+signature = (
+  flow: id, result: type-name, ? inputs: {* id => type-name},
+  ? service: id, ? checks: [* id], ? errors: {* id => id}
+)
+change = {entity: id, ? field: id, from: any, to: any, ? when: prose}
+storage = {
+  resources: [* id], ? partition: prose, ? key: id, ? keys: {* id => ids},
+  ? relationships: [* relationship]
+}
+relationship = {child: id, field: id, parent: id, key: id}
+service = prose / {responsibility: prose}
+slot = {type: type-name, ? supplied_by: prose}
+source = {
+  title: prose, supports: ids, ? basis: basis, ? url: url, ? publisher: prose,
+  ? checked: date, ? locator: prose, ? kind: prose, ? scope: prose
+}
+
+; Platforms, navigation and screens
+platform = {
+  platform: platform-id, flows: {* id => trace}, screens: {* screen-id => screen},
+  ? listing: url, ? coverage: object, ? releases: {* id => object}
+}
+trace = {
+  title: prose, visits: [entry-visit, * visit], ? implements: {* id => anchors},
+  ? release: id, ? source_id: id, ? source_url: url, ? evidence_notes: object
+}
+anchors = {+ id => positive}
+entry-visit = {screen: screen-id}
+visit = {screen: screen-id, via: transition}
+transition = {kind: "control", control: id}
+           / {kind: "unresolved-hotspot" / "sequence-only"}
+screen = {
+  title: prose, regions: [* region], controls: [* control], checks: [* inspection],
+  ? actor: prose, ? intent: prose, ? state: prose, ? unknowns: [* prose],
+  ? evidence: evidence, ? bindings: [* binding]
+}
+region = {
+  id: id, name: prose, parent: id, ? bounds: null / [4*4 percent],
+  ? placement: prose, ? contents: prose
+}
+control = {
+  id: id, role: prose, region: id, label: prose, ? placement: prose,
+  ? appearance: prose, ? value: nullable-string, ? action: prose
+}
+inspection = {ref: id, given: prose, probe: prose, expect: prose}
+evidence = {url: url, release: id, checked: date}
+binding = {action: id, ? control: id, ? inputs: {* id => id}}
+
+; Fixtures and acceptance cases
+examples = {fixtures: {* id => fixture}, cases: [* case]}
+fixture = {principals: ids, records: [* record], ? unauthenticated: [* id], ? settings: object}
+record = {owner: id, type: id, value: any}
+case = {id: id, given: id, covers: ids, steps: [+ case-step], ? title: prose, ? outcome: prose}
+case-step = {invocation, expect: success, ? save: {+ id => id}}
+          / {invocation, expect: {error: id}}
+invocation = (as: id, perform: id, ? platform: platform-id, ? with: {* id => input})
+success = {value: any} / {fields: {+ tstr => any}}
+; A single saved key has special meaning. The compiler resolves its alias.
+input = {saved: id} / any
+
+; Scalar and collection rules. ID arrays have distinct elements.
+ids = [+ id]
+id = tstr .regexp "[a-zA-Z0-9_][a-zA-Z0-9_.-]*"
+platform-id = tstr .regexp "[a-z][a-z0-9]*(-[a-z0-9]+)*"
+screen-id = tstr .regexp "[a-z0-9]+(-[a-z0-9]+)*"
+type-name = tstr .regexp "[a-zA-Z0-9_][a-zA-Z0-9_.-]*(\\[\\])?"
+positive = uint .gt 0
+percent = 0..100
+nullable-string = tstr / null
+prose = tstr .regexp "[\\s\\S]*\\S[\\s\\S]*"
+single-line = tstr .regexp "[^\\r\\n]*\\S[^\\r\\n]*"
+date = tstr .regexp "[0-9]{4}-[0-9]{2}-[0-9]{2}"
+url = tstr .regexp "https?://[^/ ]+.*"
+object = {* tstr => any}
+
+; The generated schema checks calendar dates and URI syntax. The compiler
+; resolves files and checks references, types and ordering constraints.

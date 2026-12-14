@@ -11,14 +11,21 @@ mod surface;
 
 use anyhow::{Context, Result, bail, ensure};
 use serde_json::{Map, Value, json};
-use std::{collections::HashSet, fs, io::Write, path::Path, sync::LazyLock};
+use std::{
+    collections::HashSet,
+    fs,
+    io::Write,
+    path::Path,
+    sync::{LazyLock, OnceLock},
+};
 
 pub use graph::Impact;
 type Object = Map<String, Value>;
 
 /// The portable document and its derived indexes. All references are checked at construction.
 pub struct Spec {
-    state: Value,
+    source: Value,
+    state: OnceLock<Value>,
     view: Value,
     actions: Value,
     graph: graph::FlowGraph,
@@ -27,7 +34,11 @@ pub struct Spec {
 impl Spec {
     /// Portable source with all local documents embedded.
     pub fn state(&self) -> &Value {
-        &self.state
+        self.state.get_or_init(|| {
+            let mut state = self.source.clone();
+            state["platforms"] = self.view["platforms"].clone();
+            state
+        })
     }
 
     /// Indexed features, flows, checks, variants and related case IDs.
@@ -90,11 +101,15 @@ impl Spec {
         if loaded_parts {
             shape(&root)?;
         }
-        let (view, actions, graph) = graph::index(&root)?;
-        surface::validate(&view, &actions)?;
+        let (mut view, actions, graph) = graph::index(&root)?;
+        surface::index(&mut view, &root["platforms"], &actions)?;
+        // Keep the large screen documents once until someone requests an export.
+        // take() leaves the original key in place for ordered serialization.
+        view["platforms"] = root["platforms"].take();
         domain::validate(&view, &actions)?;
         Ok(Self {
-            state: root,
+            source: root,
+            state: OnceLock::new(),
             view,
             actions,
             graph,
@@ -111,10 +126,26 @@ fn parent(path: &Path) -> &Path {
 fn shape(doc: &Value) -> Result<()> {
     static SCHEMA: LazyLock<jsonschema::Validator> = LazyLock::new(|| {
         let schema: Value =
-            serde_json::from_str(include_str!("../schema/spec.schema.json")).unwrap();
+            serde_json::from_str(include_str!(concat!(env!("OUT_DIR"), "/spec.schema.json")))
+                .expect("JSON Schema generated from spec.cddl");
         validator(&schema).expect("embedded product schema")
     });
-    validate_value(&SCHEMA, doc)
+    SCHEMA.validate(doc).map_err(|err| {
+        // A failed union would otherwise print the whole action or case step.
+        let value = err.instance();
+        let path = err.instance_path();
+        match err.schema_path().as_str() {
+            "/$defs/action/anyOf"
+                if value["kind"] == "query" && !value["changes"].items().is_empty() =>
+            {
+                anyhow::anyhow!("{path}: a query cannot change stored state")
+            }
+            "/$defs/case-step/anyOf" if value["expect"].has("error") && value.has("save") => {
+                anyhow::anyhow!("{path}: cannot save from a failed action")
+            }
+            _ => validation_error(err),
+        }
+    })
 }
 
 fn validator(schema: &Value) -> Result<jsonschema::Validator> {
@@ -130,15 +161,12 @@ fn validator(schema: &Value) -> Result<jsonschema::Validator> {
         })
 }
 
-fn validate_value(schema: &jsonschema::Validator, doc: &Value) -> Result<()> {
-    if let Err(err) = schema.validate(doc) {
-        bail!(
-            "{}: {}",
-            err.instance_path(),
-            err.to_string().chars().take(240).collect::<String>()
-        );
-    }
-    Ok(())
+fn validation_error(err: jsonschema::ValidationError<'_>) -> anyhow::Error {
+    anyhow::anyhow!(
+        "{}: {}",
+        err.instance_path(),
+        err.to_string().chars().take(240).collect::<String>()
+    )
 }
 
 // The schema checks required fields before indexing. Absent optional collections are empty.
@@ -170,6 +198,12 @@ impl Fields for Value {
         );
         Ok(())
     }
+}
+
+// Keep the index keys first when serializing a derived record.
+fn indexed(mut keys: Value, record: &Value) -> Value {
+    keys.as_object_mut().unwrap().extend(record.obj().clone());
+    keys
 }
 
 fn unique<'a>(items: &'a Value, label: &str) -> Result<HashSet<&'a str>> {

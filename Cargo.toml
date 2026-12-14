@@ -2,6 +2,7 @@
 name = "spec"
 version = "0.1.0"
 edition = "2024"
+build = "codegen/main.rs"
 rust-version = "1.89"
 publish = false
 description = "Validate, query and project product → feature → flow specifications"
@@ -36,6 +37,12 @@ sha2 = { version = "0.10", optional = true }
 tungstenite = { version = "0.28", features = ["rustls-tls-webpki-roots"], optional = true }
 url = { version = "2", optional = true }
 pathdiff = { version = "0.2", optional = true }
+
+[build-dependencies]
+anyhow = "1"
+cddl-cat = { version = "0.7.1", default-features = false }
+indexmap = "2"
+serde_json = { version = "1", features = ["preserve_order"] }
 
 [profile.dev]
 debug = 0

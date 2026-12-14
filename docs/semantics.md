@@ -63,7 +63,8 @@ Each line is one product. A binding on one platform suffices for this query. A t
 
 | Library | Decision | Where it helps |
 |---|---|---|
-| [jsonschema](https://docs.rs/jsonschema/latest/jsonschema/) | Use in the compiler | Draft 2020-12 document and domain checks. Format checking is explicitly enabled. External file and network resolution features are disabled. |
+| [cddl-cat](https://docs.rs/cddl-cat/latest/cddl_cat/ast/) | Use at build time | Parses the [product grammar](../schema/spec.cddl) for the [JSON Schema](../codegen/schema.rs) and [Swift-style](../codegen/swift.rs) generators. |
+| [jsonschema](https://docs.rs/jsonschema/latest/jsonschema/) | Use in the compiler | Validates documents against the generated Draft 2020-12 schema and domain values against the product’s own schemas. Format checking is explicitly enabled. External file and network resolution features are disabled. |
 | [petgraph](https://docs.rs/petgraph/latest/petgraph/algo/fn.toposort.html) | Use in the compiler | Topological order detects cycles and gives an order for propagation. [Depth-first search](https://docs.rs/petgraph/latest/petgraph/visit/struct.Dfs.html) handles dependency queries in either direction. |
 | [Ascent](https://docs.rs/ascent/latest/ascent/macro.ascent.html) | Use for optional rules | Rust Datalog rules can express recursive reachability and combine it with the absence of evidence. The current experiment keeps rule definitions in source code. |
 | [Salsa](https://docs.rs/salsa/latest/salsa/) | Revisit for an editor or watch mode | Its tracked computations can invalidate cached queries selectively when inputs change. A single CLI invocation has little opportunity to reuse those results. |

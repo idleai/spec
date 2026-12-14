@@ -1,6 +1,12 @@
 # Product specification
 
-The only entry format is `spec/product`. A product has features. Each feature owns or reuses flows. Attach further detail to those three concepts. The [JSON Schema](schema/spec.schema.json) defines allowed fields. The [Rust compiler](src/lib.rs) resolves files, identities, types and cross-references.
+The only entry format is `spec/product`. A product has features. Each feature owns or reuses flows. Attach further detail to those three concepts.
+
+The [CDDL source](schema/spec.cddl) defines the structure shared by YAML and typed Markdown. Start at `spec` for an entry or resolved export, or at `model`, `platform` or `examples` for a separate file. Map fields can appear in any order.
+
+The generated [plain-text grammar](schema/spec.grammar) follows [Swift’s conventions](https://github.com/swiftlang/swift-book/blob/main/Style.md#formal-grammar). An arrow introduces a rule, `|` separates alternatives and `?` marks the preceding item as optional. Double quotes mark literals. Patterns between slashes match a whole string or decimal number. A range such as `0…100` includes both endpoints.
+
+The [Rust compiler](src/lib.rs) validates structure with the generated [JSON Schema](schema/spec.schema.json), then resolves identities, types and cross-references. The schema also enforces calendar dates, URI syntax and distinct entries in ID arrays. The JSON Schema definitions authored in `model.types` describe the product’s own data.
 
 ## Read from the top
 
