@@ -293,7 +293,7 @@ storage:
       parent: Applet
       key: id
 services:
-  identity: Supplies the signed-in subject. The test adapter supplies local identities.
+  identity: Supplies the signed-in subject. Each fixture declares its own identities.
   connectors: Supply the member's service connections and authorize actions with the providers.
   executor: Records execution outcomes for an Applet and coordinates scheduling and action delivery.
 context:

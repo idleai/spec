@@ -1,4 +1,4 @@
-//! Local JSON Schema types, state changes, stored records and executable cases.
+//! Local JSON Schema types, state changes, stored records and acceptance cases.
 use crate::{Fields, validation_error, validator};
 use anyhow::{Context, Result, ensure};
 use serde_json::{Value, json};

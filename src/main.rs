@@ -45,7 +45,7 @@ enum Command {
         #[arg(long)]
         write: bool,
     },
-    /// Generate a portable state, starter interfaces, and acceptance harness.
+    /// Export a portable spec, platform views, and acceptance cases.
     Project {
         entry: PathBuf,
         #[arg(long)]

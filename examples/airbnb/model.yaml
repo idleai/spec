@@ -1007,5 +1007,5 @@ sources:
 notes:
   scenarios: All named guests, the invitation, payment responses, ID allocation, and USD-cent amounts
     belong to the proposed fixtures. Screen evidence describes other stays.
-  platform_steps: A scenario step with a platform exercises that adapter. The guest-to-host handoff in
+  platform_steps: A step's platform identifies where the action should occur. The guest-to-host handoff in
     cross-channel specifies the host’s iOS behavior as an acceptance requirement.

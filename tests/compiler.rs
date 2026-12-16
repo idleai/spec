@@ -448,7 +448,7 @@ fn local_files_cannot_escape_via_symlink() -> Result<()> {
 }
 
 #[test]
-fn projection_is_portable_and_runs_acceptance_cases() -> Result<()> {
+fn projection_preserves_portable_state_and_acceptance_cases() -> Result<()> {
     let temp = tempfile::tempdir()?;
     let out = temp.path().join("starter");
     let path = out.to_str().unwrap();
@@ -460,27 +460,8 @@ fn projection_is_portable_and_runs_acceptance_cases() -> Result<()> {
     fs::copy(out.join("state.yaml"), &entry)?;
     assert_eq!(Spec::load(&entry)?.state(), desk().state());
 
-    if Command::new("node").arg("--version").output().is_err() {
-        return Ok(());
-    }
-    let file = temp.path().join("adapter.mjs");
-    let source = include_str!("fixtures/desk-booking/adapter.mjs");
-    fs::write(&file, source)?;
-    let run = || Command::new("node").arg(&file).arg(&out).output();
-    let good = run()?;
-    assert!(
-        good.status.success(),
-        "{}",
-        String::from_utf8_lossy(&good.stderr)
-    );
-    assert_eq!(
-        String::from_utf8(good.stdout)?.lines().collect::<Vec<_>>(),
-        ["PASS release-and-rebook", "PASS other-member"]
-    );
-    fs::write(&file, source.replace("value.owner !== actor", "false"))?;
-    let bad = run()?;
-    assert!(!bad.status.success());
-    assert!(String::from_utf8(bad.stderr)?.contains("other-member / readBooking"));
+    let cases: Value = serde_json::from_slice(&fs::read(out.join("acceptance/cases.json"))?)?;
+    assert_eq!(cases, desk().state()["includes"]["examples"]["document"]);
     Ok(())
 }
 

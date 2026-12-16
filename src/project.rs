@@ -147,14 +147,6 @@ impl Spec {
             "types.schema.json",
             &json!({"$defs":self.view["types"]}),
         )?;
-        let mut js = String::from("export const actions = {\n");
-        for name in self.actions.obj().keys() {
-            writeln!(
-                js,
-                "  {name:?}: async () => {{ throw new Error(\"Implement {name}\"); }},"
-            )?;
-        }
-        fs::write(shared.join("actions.mjs"), js + "};\n")?;
         for (platform, part) in self.view["platforms"].obj() {
             let doc = &part["document"];
             let dir = root.join("platforms").join(platform);
@@ -185,10 +177,6 @@ impl Spec {
             &acceptance,
             "cases.json",
             &json!({"cases":self.view["cases"],"fixtures":self.view["fixtures"]}),
-        )?;
-        fs::write(
-            acceptance.join("run-case.mjs"),
-            include_str!("../tools/run-case.mjs"),
         )?;
         fs::rename(root, out)?;
         Ok(())

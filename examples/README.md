@@ -1,6 +1,6 @@
 # Ten product specifications
 
-Start with [Eventbrite](eventbrite/main.md). The organizer publishes an event, the attendee buys a ticket and the door team scans it twice. Follow the order and ticket IDs through the [first case](eventbrite/examples.yaml), then read [the adapter](eventbrite/adapter.mjs) to see why the second scan fails.
+Start with [Eventbrite](eventbrite/main.md). The organizer publishes an event, the attendee buys a ticket and the door team scans it twice. Follow the order and ticket IDs through the [first case](eventbrite/examples.yaml). The [model](eventbrite/model.yaml) connects the second scan's `already_used` error to the rule that a ticket admits its holder once.
 
 | Product | Behavior to follow | Flows | Cases |
 |---|---|---:|---:|
@@ -15,35 +15,19 @@ Start with [Eventbrite](eventbrite/main.md). The organizer publishes an event, t
 | [Turo](turo/main.md) · [YAML](turo/main.yaml) | The guest submits driver photos and the host verifies them. | 12 | [9](turo/examples.yaml) |
 | [Eventbrite](eventbrite/main.md) · [YAML](eventbrite/main.yaml) | A ticket admits its holder once. | 14 | [6](eventbrite/examples.yaml) |
 
-## Run a product
+## Validate the specifications
 
-From the repository root, choose a new output directory. Each adapter uses Node.js 18 or later and the acceptance harness in the projected starter.
+From the repository root, check all ten packages and their YAML and Markdown pairs. Then inspect which flows and cases depend on Eventbrite's ticket retrieval flow.
 
 ```sh
 cargo run --locked -- check --pairs
-cargo run --locked -- project examples/eventbrite/main.yaml --out build/eventbrite
-node examples/eventbrite/adapter.mjs build/eventbrite
-```
-
-To run all 100 cases in a temporary directory, use this loop from the same location.
-
-```sh
-(
-  set -eu
-  out=$(mktemp -d)
-  for entry in examples/*/main.yaml; do
-    product=$(dirname "$entry")
-    starter="$out/$(basename "$product")"
-    cargo run --locked --quiet -- project "$entry" --out "$starter"
-    node "$product/adapter.mjs" "$starter"
-  done
-)
+cargo run --locked -- impact examples/eventbrite/main.yaml retrieve-ticket
 ```
 
 ## What the examples cover
 
-The ten packages contain 31 features, 142 shared flows and 115 typed actions. Each `main.md` and `main.yaml` pair describes the same product. The model defines types, actions, storage and supporting sources. The cases use local fixtures. The adapters illustrate the modeled behavior and make no calls to live providers. The examples are independent interpretations of the products.
+The ten packages contain 31 features, 142 shared flows, 115 typed actions and 100 acceptance cases. Each `main.md` and `main.yaml` pair describes the same product. The model defines types, actions, storage and supporting sources. Each case specifies starting data, actions and expected outcomes. The examples are independent interpretations of the products.
 
 The [web](eventbrite/web.yaml) and [iOS](eventbrite/ios.yaml) files use compact versions of 99 traces. They retain every mapped step and all 63 action bindings across 240 screens. Screen names are descriptive, regions are simplified and each platform includes an illustrative inspection. A `sequence-only` transition records order when intermediate screens are omitted. Visit numbers refer to the compact trace.
 
-The full research packages in `data/grammar-examples/` remain local. Running the examples requires no capture inventory, research files or inference service.
+The full research packages in `data/grammar-examples/` remain local. Validation requires no capture inventory, research files or inference service.
