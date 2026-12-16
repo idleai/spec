@@ -1,10 +1,12 @@
 # spec
 
-An executable product specification starts with **product → feature → flow**. A product explains who needs it and why. Each feature names a goal. Its flows tell the stories that achieve that goal.
+`spec` is a format for **spec-driven development**. Our goal is to build a library of static product blueprints that humans and AI agents can read, refine and use as a shared source of truth for what to build.
 
-[Ten product examples](examples/README.md) · [Read Eventbrite](examples/eventbrite/main.md) · [Format](FORMAT.md) · [CDDL source](schema/spec.cddl) · [Swift-style grammar](schema/spec.grammar) · [JSON Schema](schema/spec.schema.json)
+Each blueprint should capture as much product behavior as possible in files you can review without running the application. `main.yaml` describes who the product is for, what they can do and what each flow should achieve. An optional `model.yaml` defines the data types, actions and state changes behind those flows.
 
-Start with one flow. This standalone example describes how an attendee finds an issued ticket. The [full Eventbrite package](examples/eventbrite/main.yaml) connects it to purchase, cancellation and admission.
+The current tools validate blueprints, trace dependencies and export self-contained specifications. We plan to explore automated refinement in a separate meta-harness that lets agents repeatedly find gaps, add detail and validate each revision.
+
+In this Eventbrite flow, an attendee opens an order to retrieve a ticket. The admission code must match the selected event and ticket type.
 
 ```yaml
 format: spec/product
@@ -27,54 +29,105 @@ features:
           matching-ticket: The code belongs to the selected event and ticket type.
 ```
 
-## Try it locally
+## Validate the examples and export Eventbrite
 
-Use stable Rust 1.89 or later with a native linker. Node.js 18 or later runs the local JavaScript adapters. Once Cargo has fetched the locked dependencies, the examples run offline.
+Use stable Rust 1.89 or later and a native linker. Run the commands from the repository root with a fresh output path for `--out`. Once Cargo has fetched the locked dependencies, you can work offline.
 
 ```sh
-cargo build --locked
 cargo run --locked -- check --pairs
-cargo run --locked -- impact examples/eventbrite/main.yaml retrieve-ticket
 cargo run --locked -- project examples/eventbrite/main.yaml --out build/eventbrite
-node examples/eventbrite/adapter.mjs build/eventbrite
-```
-
-The first [case](examples/eventbrite/examples.yaml) publishes an event on the web, places an order on iOS and uses the returned IDs to retrieve and scan the ticket. The [adapter](examples/eventbrite/adapter.mjs) admits the holder once and rejects the second scan. All six cases run in memory.
-
-The projector writes portable `state.yaml` and `state.json` documents, shared types and action stubs, platform navigation, screen shells and an acceptance harness. The starter still needs an implementation of its actions and interfaces. Choose a new output directory for each build.
-
-## Author a product
-
-1. Write the purpose, people, feature goals and flow stories in `main.yaml` or typed `main.md`. A single file is sufficient.
-2. Add steps and observable checks. Reuse flows by ID. One shared flow can have different web and mobile implementations.
-3. Add platform files, a shared model or executable examples when a decision needs that detail. The entry references them. The portable export embeds them.
-
-The converter prints to standard output unless you request a sibling update with `--write`. The chosen input is authoritative for that operation.
-
-```sh
-cargo run --locked -- convert examples/duolingo/main.yaml
-cargo run --locked -- convert examples/eventbrite/main.md --write
-cargo run --locked -- check examples/eventbrite --pairs
 cargo run --locked -- check build/eventbrite/state.yaml
 ```
 
-`check` accepts files and directories. With no path it checks [all ten product packages](examples/README.md). A pair must agree on content and on feature, flow and step order. The command checks references and types. Run the cases against an adapter to test behavior.
+`check --pairs` validates [all ten product packages](examples/README.md) and verifies that each Markdown entry agrees with its YAML counterpart. `project` combines the [Eventbrite spec](examples/eventbrite/main.yaml) and its referenced files into standalone `state.yaml` and `state.json` documents. The last command validates the exported YAML on its own.
+
+Open `build/eventbrite/acceptance/cases.json` to inspect the six scenarios. The [first case](examples/eventbrite/examples.yaml) specifies that the first scan admits the ticket holder and a second scan of the same ticket returns `already_used`.
+
+## Author a product
+
+Imagine a café that gives customers one stamp per paid order. Sometimes the register retries a request after a timeout. How do you make sure the same order never earns two stamps?
+
+**Describe the rule.** Create a `coffee/` directory at the repository root and save this as `coffee/main.yaml`. Start with one customer's card.
+
+```yaml
+format: spec/product
+product:
+  name: Coffee Card
+  purpose: Help regulars earn a free coffee.
+  people:
+    barista: A staff member scanning paid orders.
+features:
+  loyalty:
+    goal: Give the customer one stamp per paid order.
+    flows:
+      earn-stamp:
+        actor: barista
+        story: Scan a receipt and show the customer their stamp count.
+        steps:
+          - scan: Read the order ID from the receipt.
+          - stamp: {perform: stampOrder}
+        checks:
+          one-per-order: Scanning the same receipt again leaves the count unchanged.
+```
+
+**Define the expected results.** Append this block to the same file, with `includes` aligned with `features`. The model defines the input and result of `stampOrder`. The case starts with an empty card. Scanning receipts A, A and B should give stamp counts of 1, 1 and 2.
+
+```yaml
+includes:
+  model:
+    document:
+      types:
+        OrderId: {type: string}
+        StampCount: {type: integer, minimum: 0}
+      actions:
+        stampOrder:
+          kind: command
+          flow: earn-stamp
+          inputs: {order: OrderId}
+          result: StampCount
+          checks: [one-per-order]
+  examples:
+    document:
+      fixtures:
+        empty-card: {principals: [barista], records: []}
+      cases:
+        - id: retry-order
+          given: empty-card
+          covers: [one-per-order]
+          steps:
+            - {as: barista, perform: stampOrder, with: {order: A}, expect: {value: 1}}
+            - {as: barista, perform: stampOrder, with: {order: A}, expect: {value: 1}}
+            - {as: barista, perform: stampOrder, with: {order: B}, expect: {value: 2}}
+```
+
+**Validate the blueprint.** From the repository root, generate `coffee/main.md`, check that both versions agree and inspect the references to `earn-stamp`.
+
+```sh
+cargo run --locked -- convert coffee/main.yaml --write
+cargo run --locked -- check coffee --pairs
+cargo run --locked -- impact coffee/main.yaml earn-stamp
+```
+
+The impact report should list the `loyalty` feature and the `retry-order` case. If you change how stamps accrue, this tells you which scenario to review.
+
+You can edit either `main.yaml` or `main.md`. Run `convert` on the file you edited with `--write` to replace its sibling. See the [format guide](FORMAT.md) for separate model files, platform mappings and more cases.
 
 ## Query the specification
 
 The [Rust library](src/lib.rs) and CLI share the same resolver. The graph has one node per shared flow. Changing `retrieve-ticket` affects both `buy-ticket` and its caller `run-admission`. The impact report lists their two features, related cases and mapped platforms. The optional `rules` feature adds a Datalog review of missing evidence.
 
 ```sh
+cargo run --locked -- impact examples/eventbrite/main.yaml retrieve-ticket
 cargo run --locked --features rules -- review examples/duolingo/main.yaml examples/eventbrite/main.md
 ```
 
-See [semantic operations](docs/semantics.md) for query semantics, the Rust API, and the library comparison. For just the compiler and graph, build with `cargo build --locked --no-default-features`.
+For just the compiler and graph, build with `cargo build --locked --no-default-features`.
 
 ## Work from evidence
 
-The [authoring prompt](prompts/product.md) guides product synthesis. The [audit prompt](prompts/audit.md) separates the stated outcome, visible evidence and what a test asserts.
+The [authoring prompt](prompts/product.md) guides product synthesis. The [audit prompt](prompts/audit.md) separates the stated outcome, visible evidence and what each case specifies.
 
-The [capture runner](docs/capture.md), enabled by default, turns an authorized Mobbin release into a product package using a local vision model. It retains derived observations and reference IDs. Private research, endpoint configuration and generated outputs belong under ignored `data/` or `build/`.
+The [capture runner](src/capture/mod.rs) is enabled by default. To turn an authorized Mobbin release into an editable product package, point `SPEC_INFERENCE_URL` at a local OpenAI-compatible vision endpoint and run `cargo run --locked -- capture --inventory data/inventory.json`. The runner saves the package, observations and reference IDs under `data/productfronts/`, which Git ignores.
 
 ## Change the grammar
 
@@ -88,13 +141,29 @@ cargo run --locked -- grammar --write  # Refresh both generated files
 cargo run --locked -- grammar --check  # Detect stale copies
 ```
 
-## Verify changes
+## Library choices
+
+| Library | Decision | Reason |
+|---|---|---|
+| [cddl-cat](https://docs.rs/cddl-cat/latest/cddl_cat/ast/) | Build time | Parses the CDDL once for both the [JSON Schema](codegen/schema.rs) and [Swift-style grammar](codegen/swift.rs) generators. |
+| [jsonschema](https://docs.rs/jsonschema/latest/jsonschema/) | Compiler | Validates documents against the generated Draft 2020-12 schema and values against product-defined schemas. Format checks are enabled. External file and network resolution are disabled. |
+| [petgraph](https://docs.rs/petgraph/latest/petgraph/algo/fn.toposort.html) | Compiler | The [flow graph](src/graph.rs) uses topological sorting to detect cycles and order case propagation, and depth-first search to find callers and dependencies. |
+| [Ascent](https://docs.rs/ascent/latest/ascent/macro.ascent.html) | Optional `rules` feature | [Datalog rules](src/rules.rs) combine recursive action reachability with checks for missing evidence. |
+| [Salsa](https://docs.rs/salsa/latest/salsa/) | Revisit for an editor or watch mode | Incremental queries can reuse results across edits. A single CLI run offers little reuse. |
+| [Oxigraph](https://docs.rs/oxigraph/latest/oxigraph/) | Revisit for a shared RDF catalog | SPARQL could join products and external vocabularies once packages have stable identities and an RDF mapping. |
+| [Rudof](https://rudof-project.github.io/rudof/) | Revisit for RDF export | SHACL and ShEx could validate exported graphs. JSON Schema already covers the product document. |
+
+Keep reference checks in the compiler. Use rules for review questions that combine several kinds of evidence.
+
+## Tests
+
+The [compiler tests](tests/compiler.rs) validate the [example specifications](examples/README.md) without running the products. `--all-features` adds review and capture tests.
 
 ```sh
+cargo test --locked --no-default-features
+cargo test --locked --all-features
 cargo fmt --check
 cargo clippy --locked --all-targets --all-features -- -D warnings
-cargo test --locked --all-features
-cargo test --locked --no-default-features
 ```
 
-The capture tests use synthetic images and a loopback model fixture. The optional [Chromium test](docs/capture.md) uses a separate local browser. The adapter test runs when Node.js is available.
+The [Chromium pagination test](src/capture/browser.rs) is skipped by default and requires `SPEC_TEST_CDP` to point to a local Chromium debugger.
