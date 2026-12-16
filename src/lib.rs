@@ -1,24 +1,27 @@
 //! Compile an ordered product specification. File resolution is local to the package.
-#[cfg(feature = "capture")]
-pub mod capture;
 mod domain;
 mod graph;
-mod markdown;
 mod project;
-#[cfg(feature = "rules")]
-pub mod rules;
 mod surface;
 
 use anyhow::{Context, Result, bail, ensure};
 use serde_json::{Map, Value, json};
-use std::{collections::HashSet, fs, io::Write, path::Path, sync::LazyLock};
+use std::{
+    collections::HashSet,
+    fs,
+    io::Write,
+    path::Path,
+    sync::{LazyLock, OnceLock},
+};
 
 pub use graph::Impact;
+pub use surface::screen as validate_screen_references;
 type Object = Map<String, Value>;
 
 /// The portable document and its derived indexes. All references are checked at construction.
 pub struct Spec {
-    state: Value,
+    source: Value,
+    state: OnceLock<Value>,
     view: Value,
     actions: Value,
     graph: graph::FlowGraph,
@@ -27,7 +30,11 @@ pub struct Spec {
 impl Spec {
     /// Portable source with all local documents embedded.
     pub fn state(&self) -> &Value {
-        &self.state
+        self.state.get_or_init(|| {
+            let mut state = self.source.clone();
+            state["platforms"] = self.view["platforms"].clone();
+            state
+        })
     }
 
     /// Indexed features, flows, checks, variants and related case IDs.
@@ -40,19 +47,14 @@ impl Spec {
         &self.actions
     }
 
-    /// Read a YAML or typed Markdown entry and check its peer when present.
+    /// Load a YAML entry and resolve its package files.
     pub fn load(path: &Path) -> Result<Self> {
-        let root = read_entry(path)?;
-        let other = peer(path)?;
-        if other.is_file() {
-            let mirror = read_entry(&other)?;
-            ensure!(
-                same_product(&root, &mirror),
-                "Entry spellings disagree with {}",
-                other.display()
-            );
-        }
-        Self::resolve(root, parent(path))
+        ensure!(
+            path.extension().is_some_and(|ext| ext == "yaml"),
+            "Expected a .yaml entry at {}",
+            path.display()
+        );
+        Self::resolve(read_yaml(path)?, parent(path))
     }
 
     /// Resolve a parsed entry relative to a package directory.
@@ -90,11 +92,15 @@ impl Spec {
         if loaded_parts {
             shape(&root)?;
         }
-        let (view, actions, graph) = graph::index(&root)?;
-        surface::validate(&view, &actions)?;
+        let (mut view, actions, graph) = graph::index(&root)?;
+        surface::index(&mut view, &root["platforms"], &actions)?;
+        // Keep the large screen documents once until someone requests an export.
+        // take() leaves the original key in place for ordered serialization.
+        view["platforms"] = root["platforms"].take();
         domain::validate(&view, &actions)?;
         Ok(Self {
-            state: root,
+            source: root,
+            state: OnceLock::new(),
             view,
             actions,
             graph,
@@ -111,10 +117,26 @@ fn parent(path: &Path) -> &Path {
 fn shape(doc: &Value) -> Result<()> {
     static SCHEMA: LazyLock<jsonschema::Validator> = LazyLock::new(|| {
         let schema: Value =
-            serde_json::from_str(include_str!("../schema/spec.schema.json")).unwrap();
+            serde_json::from_str(include_str!(concat!(env!("OUT_DIR"), "/spec.schema.json")))
+                .expect("JSON Schema generated from spec.cddl");
         validator(&schema).expect("embedded product schema")
     });
-    validate_value(&SCHEMA, doc)
+    SCHEMA.validate(doc).map_err(|err| {
+        // A failed union would otherwise print the whole action or case step.
+        let value = err.instance();
+        let path = err.instance_path();
+        match err.schema_path().as_str() {
+            "/$defs/action/anyOf"
+                if value["kind"] == "query" && !value["changes"].items().is_empty() =>
+            {
+                anyhow::anyhow!("{path}: a query cannot change stored state")
+            }
+            "/$defs/case-step/anyOf" if value["expect"].has("error") && value.has("save") => {
+                anyhow::anyhow!("{path}: cannot save from a failed action")
+            }
+            _ => validation_error(err),
+        }
+    })
 }
 
 fn validator(schema: &Value) -> Result<jsonschema::Validator> {
@@ -130,19 +152,16 @@ fn validator(schema: &Value) -> Result<jsonschema::Validator> {
         })
 }
 
-fn validate_value(schema: &jsonschema::Validator, doc: &Value) -> Result<()> {
-    if let Err(err) = schema.validate(doc) {
-        bail!(
-            "{}: {}",
-            err.instance_path(),
-            err.to_string().chars().take(240).collect::<String>()
-        );
-    }
-    Ok(())
+fn validation_error(err: jsonschema::ValidationError<'_>) -> anyhow::Error {
+    anyhow::anyhow!(
+        "{}: {}",
+        err.instance_path(),
+        err.to_string().chars().take(240).collect::<String>()
+    )
 }
 
-// The schema checks required fields before indexing. Absent optional collections are empty.
-trait Fields {
+/// Read JSON fields after checking their shape. Missing collections and strings read as empty.
+pub trait Fields {
     fn obj(&self) -> &Object;
     fn items(&self) -> &[Value];
     fn text(&self) -> &str;
@@ -170,6 +189,12 @@ impl Fields for Value {
         );
         Ok(())
     }
+}
+
+// Keep the index keys first when serializing a derived record.
+fn indexed(mut keys: Value, record: &Value) -> Value {
+    keys.as_object_mut().unwrap().extend(record.obj().clone());
+    keys
 }
 
 fn unique<'a>(items: &'a Value, label: &str) -> Result<HashSet<&'a str>> {
@@ -212,59 +237,6 @@ pub fn parse_yaml(text: &str) -> Result<Value> {
 
 pub fn read_yaml(path: &Path) -> Result<Value> {
     parse_yaml(&fs::read_to_string(path)?).with_context(|| path.display().to_string())
-}
-
-fn read_entry(path: &Path) -> Result<Value> {
-    match path.extension().and_then(|s| s.to_str()) {
-        Some("yaml") => read_yaml(path),
-        Some("md") => markdown::parse(&fs::read_to_string(path)?),
-        _ => bail!("Expected a .yaml or .md entry at {}", path.display()),
-    }
-}
-
-fn same_product(a: &Value, b: &Value) -> bool {
-    let left = a["features"].obj();
-    let right = b["features"].obj();
-    a == b
-        && left.keys().eq(right.keys())
-        && left
-            .iter()
-            .all(|(id, f)| f["flows"].obj().keys().eq(right[id]["flows"].obj().keys()))
-}
-
-fn peer(path: &Path) -> Result<std::path::PathBuf> {
-    Ok(
-        path.with_extension(match path.extension().and_then(|x| x.to_str()) {
-            Some("md") => "yaml",
-            Some("yaml") => "md",
-            _ => bail!("Expected a .yaml or .md entry"),
-        }),
-    )
-}
-
-/// Convert the selected file as authoritative. Reparse before replacing a sibling.
-pub fn convert(path: &Path, write: bool) -> Result<String> {
-    let root = read_entry(path)?;
-    Spec::resolve(root.clone(), parent(path))?;
-    let target = peer(path)?;
-    let (text, parsed) = if target.extension().unwrap() == "md" {
-        let text = markdown::render(&root);
-        let other = markdown::parse(&text)?;
-        (text, other)
-    } else {
-        let text = serde_yaml_ng::to_string(&root)?;
-        let other = parse_yaml(&text)?;
-        (text, other)
-    };
-    ensure!(
-        same_product(&root, &parsed),
-        "Conversion changed the meaning of {}",
-        path.display()
-    );
-    if write {
-        atomic_write(&target, text.as_bytes())?;
-    }
-    Ok(text)
 }
 
 pub fn atomic_write(path: &Path, data: &[u8]) -> Result<()> {

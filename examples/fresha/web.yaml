@@ -1,0 +1,134 @@
+platform: web
+coverage: {status: partial}
+
+flows:
+  book-appointment:
+    title: Booking an appointment
+    visits:
+      - screen: select-time
+      - screen: review-deposit
+        via: {kind: sequence-only}
+      - screen: confirmed-visit
+        via: {kind: sequence-only}
+    implements:
+      book-appointment: {choose: 1, confirm: 3}
+      secure-booking: {slot: 1, payment: 2}
+
+  cancel-appointment:
+    title: Canceling an appointment
+    visits:
+      - screen: appointment-details
+      - screen: confirm-cancellation
+        via: {kind: sequence-only}
+      - screen: updated-calendar
+        via: {kind: control, control: cancel-appointment}
+    implements:
+      cancel-appointment: {cancel: 2, calendar: 3}
+
+  inspect-calendar:
+    title: Calendar
+    visits:
+      - screen: calendar-day
+      - screen: calendar-week
+        via: {kind: sequence-only}
+    implements:
+      inspect-calendar: {start: 1, finish: 2}
+
+  mark-no-show:
+    title: Marking as no show
+    visits:
+      - screen: appointment-actions
+      - screen: appointment-details
+        via: {kind: control, control: more-actions}
+      - screen: attendance-updated
+        via: {kind: control, control: no-show}
+    implements:
+      mark-no-show: {start: 1, finish: 3}
+
+screens:
+  select-time:
+    title: Select time
+    regions:
+      - {id: summary-footer, name: Summary footer, parent: viewport}
+    controls:
+      - {id: continue-button, role: button, region: summary-footer, label: Continue}
+    checks: []
+
+  review-deposit:
+    title: Review deposit
+    regions:
+      - {id: policy-notes, name: Policy and booking notes, parent: viewport}
+    controls:
+      - {id: booking-notes, role: field, region: policy-notes, label: Booking notes}
+    checks: []
+    bindings:
+      - action: bookingRequirements
+        inputs: {requiresCard: bookingRequirementsRequiresCard, deposit: bookingRequirementsDeposit}
+
+  confirmed-visit:
+    title: Confirmed visit
+    regions: []
+    controls: []
+    checks: []
+
+  appointment-details:
+    title: Appointment details
+    regions:
+      - {id: quick-actions-panel, name: Quick actions card, parent: viewport}
+    controls:
+      - {id: no-show, role: menu item/button, region: quick-actions-panel, label: No show}
+      - {id: cancel, role: menu item/button, region: quick-actions-panel, label: Cancel}
+    checks: []
+    bindings:
+      - action: readBooking
+        inputs: {appointment: readBookingAppointment}
+
+  confirm-cancellation:
+    title: Confirm cancellation
+    regions:
+      - {id: cancel-dialog, name: Cancel appointment dialog, parent: viewport}
+    controls:
+      - {id: cancel-appointment, role: button, region: cancel-dialog, label: Cancel appointment}
+    checks: []
+    bindings:
+      - action: cancelBooking
+        control: cancel-appointment
+        inputs: {appointment: cancelBookingAppointment}
+
+  updated-calendar:
+    title: Updated calendar
+    regions: []
+    controls: []
+    checks:
+      - ref: viewport
+        given: A staff member canceled an appointment.
+        probe: Inspect the success message and the calendar.
+        expect: The cancellation is acknowledged for the selected appointment.
+
+  calendar-day:
+    title: Calendar day
+    regions:
+      - {id: onboarding-panel, name: Onboarding side panel, parent: viewport}
+    controls:
+      - {id: close-onboarding, role: button, region: onboarding-panel, label: Close panel (X)}
+    checks: []
+
+  calendar-week:
+    title: Calendar week
+    regions: []
+    controls: []
+    checks: []
+
+  appointment-actions:
+    title: Appointment actions
+    regions:
+      - {id: total-bar, name: Total and checkout bar, parent: viewport}
+    controls:
+      - {id: more-actions, role: button, region: total-bar, label: More actions}
+    checks: []
+
+  attendance-updated:
+    title: Attendance updated
+    regions: []
+    controls: []
+    checks: []

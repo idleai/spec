@@ -1,0 +1,317 @@
+fixtures:
+  example:
+    principals: [client, scheduler, administrator]
+    records:
+      - type: Appointment
+        owner: client
+        value: &id005
+          id: a1
+          slot: morning
+          status: confirmed
+          notes: &id001 [Fragrance allergy]
+          forms: &id002 [consultation-1]
+          deposit: 2500
+          method: original-card
+      - type: Slot
+        owner: scheduler
+        value:
+          id: early
+          hour: 8
+          occupied: false
+      - type: Slot
+        owner: scheduler
+        value:
+          id: morning
+          hour: 9
+          occupied: true
+      - type: Slot
+        owner: scheduler
+        value:
+          id: late
+          hour: 11
+          occupied: false
+      - type: RolePolicy
+        owner: administrator
+        value:
+          id: stylist
+          catalog: true
+          payments: false
+      - type: RolePolicy
+        owner: administrator
+        value:
+          id: manager
+          catalog: true
+          payments: true
+cases:
+  - id: available-slots
+    title: After freeing the occupied slot, the first possible start is 09:00
+    given: example
+    covers: [availability, cancel]
+    steps:
+      - as: scheduler
+        perform: cancelBooking
+        with:
+          appointment: a1
+        expect:
+          value:
+            id: a1
+            slot: morning
+            status: canceled
+            notes: *id001
+            forms: *id002
+            deposit: 2500
+            method: original-card
+      - as: scheduler
+        perform: findOpenSlots
+        with:
+          serviceOpens: 8
+          staffStarts: 9
+          resourceOpens: 8
+          locationOpens: 8
+        expect:
+          value:
+            - id: morning
+              hour: 9
+              occupied: false
+            - id: late
+              hour: 11
+              occupied: false
+  - id: slot-collision
+    title: A second booking attempt cannot take the appointment slot
+    given: example
+    covers: [book, bookSlot-slot-taken]
+    steps:
+      - as: client
+        perform: bookSlot
+        with:
+          appointment: a2
+          slot: late
+        expect:
+          value:
+            id: a2
+            slot: late
+            status: confirmed
+            notes: &id003 []
+            forms: &id004 []
+            deposit: 0
+            method: at-venue
+        platform: ios
+      - as: client
+        perform: bookSlot
+        with:
+          appointment: a3
+          slot: late
+        expect:
+          error: slot_taken
+        platform: web
+  - id: move-same-appointment
+    title: The new time retains the appointment, allergy note and consultation form
+    given: example
+    covers: [reschedule]
+    steps:
+      - as: scheduler
+        perform: moveBooking
+        with:
+          appointment: a1
+          slot: late
+        expect:
+          value:
+            id: a1
+            slot: late
+            status: confirmed
+            notes: *id001
+            forms: *id002
+            deposit: 2500
+            method: original-card
+        platform: web
+      - as: client
+        perform: readBooking
+        with:
+          appointment: a1
+        expect:
+          value:
+            id: a1
+            slot: late
+            status: confirmed
+            notes: *id001
+            forms: *id002
+            deposit: 2500
+            method: original-card
+        platform: ios
+  - id: cancel-and-rebook
+    title: The canceled record remains readable after another booking takes its slot
+    given: example
+    covers: [cancel]
+    steps:
+      - as: scheduler
+        perform: cancelBooking
+        with:
+          appointment: a1
+        expect:
+          value:
+            id: a1
+            slot: morning
+            status: canceled
+            notes: *id001
+            forms: *id002
+            deposit: 2500
+            method: original-card
+      - as: client
+        perform: bookSlot
+        with:
+          appointment: a2
+          slot: morning
+        expect:
+          value:
+            id: a2
+            slot: morning
+            status: confirmed
+            notes: *id003
+            forms: *id004
+            deposit: 0
+            method: at-venue
+      - as: client
+        perform: readBooking
+        with:
+          appointment: a1
+        expect:
+          value:
+            id: a1
+            slot: morning
+            status: canceled
+            notes: *id001
+            forms: *id002
+            deposit: 2500
+            method: original-card
+  - id: protect-and-cap
+    title: Present the required deposit and cap a late fee at the agreed 2,500 minor units
+    given: example
+    covers: [protect, fee]
+    steps:
+      - as: client
+        perform: bookingRequirements
+        with:
+          requiresCard: true
+          deposit: 2500
+        expect:
+          value:
+            cardRequired: true
+            prepay: 2500
+      - as: scheduler
+        perform: cancellationCharge
+        with:
+          requested: 4000
+          agreed: 2500
+        expect:
+          value: 2500
+  - id: refund-without-canceling
+    title: Return the deposit to its original card and retain the appointment
+    given: example
+    covers: [deposit]
+    steps:
+      - as: scheduler
+        perform: refundDeposit
+        with:
+          appointment: a1
+        expect:
+          value:
+            appointment: a1
+            amount: 2500
+            method: original-card
+            status: confirmed
+      - as: client
+        perform: readBooking
+        with:
+          appointment: a1
+        expect:
+          value:
+            id: a1
+            slot: morning
+            status: confirmed
+            notes: *id001
+            forms: *id002
+            deposit: 0
+            method: original-card
+  - id: role-permissions
+    title: Compare catalog and payment permissions for two configured team roles
+    given: example
+    covers: [permission]
+    steps:
+      - as: administrator
+        perform: roleAccess
+        with:
+          role: stylist
+        expect:
+          value:
+            role: stylist
+            catalog: true
+            payments: false
+      - as: administrator
+        perform: roleAccess
+        with:
+          role: manager
+        expect:
+          value:
+            role: manager
+            catalog: true
+            payments: true
+      - as: administrator
+        perform: setRoleAccess
+        with:
+          role: stylist
+          catalog: false
+          payments: false
+        expect:
+          value:
+            role: stylist
+            catalog: false
+            payments: false
+      - as: administrator
+        perform: roleAccess
+        with:
+          role: stylist
+        expect:
+          value:
+            role: stylist
+            catalog: false
+            payments: false
+  - id: occupied-reschedule
+    title: A failed move preserves the original time, notes, form and deposit
+    given: example
+    covers: [moveBooking-slot-taken]
+    steps:
+      - as: client
+        perform: bookSlot
+        with:
+          appointment: a2
+          slot: late
+        expect:
+          value:
+            id: a2
+            slot: late
+            status: confirmed
+            notes: []
+            forms: []
+            deposit: 0
+            method: at-venue
+        platform: ios
+      - as: scheduler
+        perform: moveBooking
+        with:
+          appointment: a1
+          slot: late
+        expect:
+          error: slot_taken
+      - as: client
+        perform: readBooking
+        with:
+          appointment: a1
+        expect:
+          value: *id005
+      - as: client
+        perform: bookSlot
+        with:
+          appointment: a3
+          slot: morning
+        expect:
+          error: slot_taken

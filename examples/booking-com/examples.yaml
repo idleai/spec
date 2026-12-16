@@ -1,0 +1,221 @@
+fixtures:
+  example:
+    principals: [traveler, integration, property]
+    records:
+      - type: Room
+        owner: property
+        value:
+          id: inn
+          destination: Kyoto
+          availableNights: &id001 ['2030-05-06', '2030-05-07']
+          display: 19000
+          additional: 2500
+          penalty: 19000
+          cutoff: 100
+      - type: Room
+        owner: property
+        value:
+          id: other
+          destination: Kyoto
+          availableNights: ['2030-05-06']
+          display: 15000
+          additional: 900
+          penalty: 15000
+          cutoff: 100
+      - type: FlightFare
+        owner: traveler
+        value:
+          id: flex
+          policy: Airline permits cancellation for 3000 minor units.
+      - type: Membership
+        owner: traveler
+        value:
+          id: guest
+          completedWithinWindow: 4
+          level: 1
+      - type: Message
+        owner: property
+        value:
+          id: msg1
+          order: prior-order
+          change: modified
+          acknowledged: false
+cases:
+  - id: every-requested-night
+    title: Keep only the accommodation available on both selected nights
+    given: example
+    covers: [discover]
+    steps:
+      - as: traveler
+        perform: findRooms
+        with:
+          destination: Kyoto
+          nights: ['2030-05-06', '2030-05-07']
+        expect:
+          value:
+            - id: inn
+              destination: Kyoto
+              availableNights: *id001
+              display: 19000
+              additional: 2500
+              penalty: 19000
+              cutoff: 100
+  - id: preview-to-confirmation
+    title: An issued preview leaves the guest order list empty until creation succeeds
+    given: example
+    covers: [quote, book, price]
+    steps:
+      - as: integration
+        perform: roomAmounts
+        with:
+          room: inn
+        expect:
+          value:
+            display: 19000
+            additional: 2500
+            payable: 21500
+      - as: integration
+        perform: previewOrder
+        with:
+          room: inn
+        expect:
+          value:
+            token: preview-inn
+            room: inn
+            total: 21500
+            cutoff: 100
+        save:
+          preview-token: token
+      - as: integration
+        perform: guestOrders
+        with:
+          guest: guest
+        expect:
+          value: []
+      - as: traveler
+        perform: confirmRoom
+        with:
+          token:
+            saved: preview-token
+          guest: guest
+        expect:
+          value: &id002
+            id: order-preview-inn
+            room: inn
+            guest: guest
+            state: confirmed
+      - as: integration
+        perform: guestOrders
+        with:
+          guest: guest
+        expect:
+          value:
+            - *id002
+  - id: unrecognized-token
+    title: Reject an unissued order token and preserve the empty order list
+    given: example
+    covers: [confirmRoom-unknown-token]
+    steps:
+      - as: traveler
+        perform: confirmRoom
+        with:
+          token: unknown
+          guest: guest
+        expect:
+          error: unknown_token
+      - as: integration
+        perform: guestOrders
+        with:
+          guest: guest
+        expect:
+          value: []
+  - id: rate-deadline
+    title: Compare the free and penalty windows for the same room rate
+    given: example
+    covers: [cancel]
+    steps:
+      - as: traveler
+        perform: roomPenalty
+        with:
+          room: inn
+          at: 99
+        expect:
+          value: 0
+      - as: traveler
+        perform: roomPenalty
+        with:
+          room: inn
+          at: 101
+        expect:
+          value: 19000
+  - id: booked-fare-policy
+    title: Use the same flight-fare identity during checkout and after booking
+    given: example
+    covers: [flight]
+    steps:
+      - as: traveler
+        perform: flightConditions
+        with:
+          fare: flex
+        expect:
+          value: &id003
+            id: flex
+            policy: Airline permits cancellation for 3000 minor units.
+        platform: web
+      - as: traveler
+        perform: flightConditions
+        with:
+          fare: flex
+        expect:
+          value: *id003
+        platform: ios
+  - id: fifth-completed-booking
+    title: A fifth distinct qualifying completion within the window unlocks Level 2 once
+    given: example
+    covers: [genius]
+    steps:
+      - as: traveler
+        perform: completeQualifyingStay
+        with:
+          member: guest
+          booking: fifth
+        expect:
+          value:
+            id: guest
+            completedWithinWindow: 5
+            level: 2
+      - as: traveler
+        perform: completeQualifyingStay
+        with:
+          member: guest
+          booking: fifth
+        expect:
+          value:
+            id: guest
+            completedWithinWindow: 5
+            level: 2
+  - id: partner-ack
+    title: Acknowledge the same processed modification idempotently
+    given: example
+    covers: [delivery]
+    steps:
+      - as: property
+        perform: acknowledgeChange
+        with:
+          message: msg1
+        expect:
+          value:
+            id: msg1
+            order: prior-order
+            change: modified
+            acknowledged: true
+      - as: property
+        perform: acknowledgeChange
+        with:
+          message: msg1
+        expect:
+          value:
+            id: msg1
+            order: prior-order
+            change: modified
+            acknowledged: true

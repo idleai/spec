@@ -2,40 +2,39 @@
 name = "spec"
 version = "0.1.0"
 edition = "2024"
+build = "codegen/main.rs"
 rust-version = "1.89"
 publish = false
-description = "Validate, query and project product → feature → flow specifications"
+description = "Validate YAML product specifications"
 
-[features]
-default = ["capture"]
-rules = ["dep:ascent"]
-capture = ["dep:base64", "dep:chrono", "dep:csv", "dep:image", "dep:rayon", "dep:reqwest", "dep:robotstxt", "dep:sha2", "dep:tungstenite", "dep:url", "dep:pathdiff", "dep:indexmap"]
+[workspace]
+members = ["crates/mobbin"]
 
-[dependencies]
+[workspace.dependencies]
 anyhow = "1"
-ascent = { version = "0.8", default-features = false, optional = true }
 clap = { version = "4", features = ["derive"] }
-indexmap = { version = "2", optional = true, features = ["serde"] }
-jsonschema = { version = "0.66", default-features = false }
-petgraph = { version = "0.8", default-features = false, features = ["std"] }
-regex = "1"
-serde = { version = "1", features = ["derive"] }
+indexmap = "2"
 serde_json = { version = "1", features = ["preserve_order"] }
 serde_yaml_ng = "0.10"
 tempfile = "3"
 walkdir = "2"
 
-base64 = { version = "0.22", optional = true }
-chrono = { version = "0.4", optional = true }
-csv = { version = "1", optional = true }
-image = { version = "0.25", default-features = false, features = ["png", "webp", "jpeg"], optional = true }
-rayon = { version = "1", optional = true }
-reqwest = { version = "0.12", default-features = false, features = ["blocking", "json", "rustls-tls"], optional = true }
-robotstxt = { version = "0.3", optional = true }
-sha2 = { version = "0.10", optional = true }
-tungstenite = { version = "0.28", features = ["rustls-tls-webpki-roots"], optional = true }
-url = { version = "2", optional = true }
-pathdiff = { version = "0.2", optional = true }
+[dependencies]
+anyhow.workspace = true
+clap.workspace = true
+jsonschema = { version = "0.66", default-features = false }
+petgraph = { version = "0.8", default-features = false, features = ["std"] }
+serde = { version = "1", features = ["derive"] }
+serde_json.workspace = true
+serde_yaml_ng.workspace = true
+tempfile.workspace = true
+walkdir.workspace = true
+
+[build-dependencies]
+anyhow.workspace = true
+cddl-cat = { version = "0.7.1", default-features = false }
+indexmap.workspace = true
+serde_json.workspace = true
 
 [profile.dev]
 debug = 0

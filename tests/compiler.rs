@@ -1,11 +1,12 @@
 use anyhow::Result;
 use serde_json::{Value, json};
-use spec::{Spec, convert, parse_yaml, read_yaml};
-use std::{fs, path::Path, process::Command};
+use spec::{Spec, parse_yaml, read_yaml};
+use std::{collections::BTreeSet, fs, path::Path, process::Command, sync::LazyLock};
 
-const ENTRY: &str = "examples/desk-booking/main.yaml";
-fn desk() -> Spec {
-    Spec::load(Path::new(ENTRY)).unwrap()
+const ENTRY: &str = "tests/fixtures/desk-booking/main.yaml";
+fn desk() -> &'static Spec {
+    static DESK: LazyLock<Spec> = LazyLock::new(|| Spec::load(Path::new(ENTRY)).unwrap());
+    &DESK
 }
 fn state() -> Value {
     desk().state().clone()
@@ -20,12 +21,13 @@ fn reject(doc: Value, expected: &str) {
         "expected {expected:?}, got {err:#}"
     );
 }
-fn invalid_at(changes: &[(&str, Value, &str)]) {
-    let doc = state();
-    for (pointer, value, msg) in changes {
-        let mut copy = doc.clone();
-        *copy.pointer_mut(pointer).unwrap() = value.clone();
-        reject(copy, msg);
+fn invalid_at(base: &str) -> impl Fn(&str, Value, &str) {
+    move |path, value, expected| {
+        let mut doc = state();
+        let pointer = format!("{base}/{path}");
+        *doc.pointer_mut(&pointer)
+            .unwrap_or_else(|| panic!("missing fixture {pointer}")) = value;
+        reject(doc, expected);
     }
 }
 fn cli(args: &[&str], valid: bool) -> String {
@@ -43,18 +45,33 @@ fn cli(args: &[&str], valid: bool) -> String {
 }
 
 #[test]
-fn examples_work_without_private_data() {
-    let output = cli(&["check", "--pairs"], true);
-    assert!(output.contains("Daydesk") && output.contains("Later"));
-    assert_eq!(
-        cli(&["convert", ENTRY], true),
-        include_str!("../examples/desk-booking/main.md")
-    );
+fn grammar_outputs_match_the_source() -> Result<()> {
+    let generated = Path::new(env!("OUT_DIR"));
+    for name in ["spec.grammar", "spec.schema.json"] {
+        let path = Path::new("schema").join(name);
+        let expected = fs::read(generated.join(name))?;
+        assert!(
+            fs::read(&path).is_ok_and(|actual| actual == expected),
+            "{} is stale. Copy both generated files from {} into schema/",
+            path.display(),
+            generated.display()
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn check_requires_one_file_or_directory() {
+    cli(&["check"], false);
+    cli(&["check", ENTRY, ENTRY], false);
+    assert_eq!(cli(&["check", ENTRY], true).lines().count(), 1);
+    let output = cli(&["check", "examples"], true);
+    assert_eq!(output.lines().count(), 10, "{output}");
 }
 
 #[test]
 fn smallest_product_and_reuse() -> Result<()> {
-    let mut root = read_yaml(Path::new("examples/reading-list/main.yaml"))?;
+    let mut root = read_yaml(Path::new("tests/fixtures/reading-list/main.yaml"))?;
     root["features"]["history"] = json!({"goal":"Read it later.","uses":["save-article"]});
     let spec = resolve(root)?;
     assert_eq!(spec.actions(), &json!({}));
@@ -70,35 +87,25 @@ fn smallest_product_and_reuse() -> Result<()> {
 #[test]
 fn graph_reuse_and_reverse_impact() -> Result<()> {
     let product = desk();
-    let impacted = product.impact("read-booking")?;
-    assert_eq!(impacted.features, ["reserve", "release"]);
     assert_eq!(
-        impacted.flows,
-        ["book-desk", "read-booking", "cancel-booking"]
+        serde_json::to_value(product.impact("read-booking")?)?,
+        json!({
+            "flow":"read-booking",
+            "features":["reserve","release"],
+            "flows":["book-desk","read-booking","cancel-booking"],
+            "cases":["release-and-rebook","other-member"],
+            "platforms":["web","ios"]
+        })
     );
-    assert_eq!(impacted.cases, ["release-and-rebook", "other-member"]);
-    assert_eq!(impacted.platforms, ["web", "ios"]);
     assert_eq!(product.impact("cancel-booking")?.features, ["release"]);
-    assert_eq!(
-        product
-            .reachable_actions("book-desk")?
-            .into_iter()
-            .collect::<Vec<_>>(),
-        ["readBooking", "reserveDesk"]
-    );
     assert!(product.impact("absent").is_err());
     assert_eq!(
-        serde_json::from_str::<Value>(&cli(&["impact", ENTRY, "read-booking"], true))?,
-        json!(impacted)
+        product.reachable_actions("book-desk")?,
+        BTreeSet::from(["readBooking", "reserveDesk"])
     );
-    for p in ["web", "ios"] {
-        assert!(
-            product.platform_links(p)["features"]["release"]
-                .as_array()
-                .unwrap()
-                .contains(&json!("read-booking"))
-        );
-    }
+    let release = |platform| product.platform_links(platform)["features"]["release"].take();
+    assert_eq!(release("web"), json!(["read-booking"]));
+    assert_eq!(release("ios"), json!(["cancel-booking", "read-booking"]));
     Ok(())
 }
 
@@ -110,10 +117,7 @@ fn nested_flow_closure_and_check_ownership() -> Result<()> {
         "isolated":{"actor":"member","story":"Inspect.","steps":[{"see":"Look."}]}
     }});
     root["product"]["checks"] = json!({"global":"Every member can preview."});
-    root["includes"]["examples"]["document"]["cases"][0]["covers"]
-        .as_array_mut()
-        .unwrap()
-        .push(json!("global"));
+    root["includes"]["examples"]["document"]["cases"][0]["covers"] = json!(["global"]);
     let spec = resolve(root)?;
     assert_eq!(
         spec.impact("read-booking")?.flows.last().unwrap(),
@@ -122,11 +126,8 @@ fn nested_flow_closure_and_check_ownership() -> Result<()> {
     assert!(spec.view()["flows"]["isolated"].get("cases").is_none());
     assert!(spec.view()["features"]["preview"].get("checks").is_none());
     assert_eq!(
-        spec.view()["flows"]["preview-booking"]["cases"]
-            .as_array()
-            .unwrap()
-            .len(),
-        2
+        spec.view()["flows"]["preview-booking"]["cases"],
+        json!(["release-and-rebook", "other-member"])
     );
     Ok(())
 }
@@ -148,53 +149,32 @@ fn recursive_composition_and_duplicates_are_rejected() {
 
 #[test]
 fn named_references_and_exclusive_steps() {
-    invalid_at(&[
-        (
-            "/features/reserve/flows/book-desk/actor",
-            json!("missing"),
-            "actor",
-        ),
-        (
-            "/features/release/uses",
-            json!(["absent"]),
-            "unknown reference",
-        ),
-        (
-            "/features/release/uses",
-            json!(["cancel-booking"]),
-            "Duplicate flow",
-        ),
-        (
-            "/features/reserve/flows/book-desk/steps",
-            json!([{"a":"one"},{"a":"two"}]),
-            "duplicate",
-        ),
-        (
-            "/features/reserve/flows/book-desk/steps/0/choose",
-            json!({"actor":"unknown","intent":"Read"}),
-            "step actor",
-        ),
-        (
-            "/features/reserve/flows/book-desk/steps/1/confirm/perform",
-            json!("unknown"),
-            "step action",
-        ),
-        (
-            "/features/reserve/flows/book-desk/steps/2/verify/use",
-            json!("unknown"),
-            "component flow",
-        ),
-        (
-            "/features/reserve/flows/book-desk/steps/2/verify",
-            json!({"use":"read-booking","perform":"readBooking"}),
-            "/features",
-        ),
-        (
-            "/includes/model/document/actions/readBooking/errors/unavailable",
-            json!("conflict"),
-            "failure check",
-        ),
-    ]);
+    let feature = invalid_at("/features");
+    feature("reserve", json!({"goal":"Missing flow"}), "/features");
+    feature(
+        "release/uses",
+        json!(["read-booking", "read-booking"]),
+        "/features",
+    );
+    feature("release/uses", json!(["absent"]), "unknown reference");
+    feature("release/uses", json!(["cancel-booking"]), "Duplicate flow");
+
+    let flow = invalid_at("/features/reserve/flows/book-desk");
+    flow("actor", json!("missing"), "flow actor");
+    flow("steps", json!([{"a":"one"},{"a":"two"}]), "duplicate");
+    flow("steps", json!([{"a":"one","b":"two"}]), "/features");
+    flow(
+        "steps/0/choose",
+        json!({"actor":"unknown","intent":"Read"}),
+        "step actor",
+    );
+    flow("steps/1/confirm/perform", json!("unknown"), "step action");
+    flow("steps/2/verify/use", json!("unknown"), "component flow");
+    flow(
+        "steps/2/verify",
+        json!({"use":"read-booking","perform":"readBooking","intent":"Read"}),
+        "/features",
+    );
 }
 
 #[test]
@@ -214,58 +194,54 @@ fn scope_is_enforced_for_composition_bindings_and_cases() {
 
 #[test]
 fn surface_hierarchy_anchors_and_triggers() {
-    invalid_at(&[
-        (
-            "/platforms/ios/document/flows/booking-details/implements/cancel-booking/find",
-            json!(2),
-            "invalid visit",
-        ),
-        (
-            "/platforms/ios/document/flows/booking-details/implements/cancel-booking",
-            json!({"missing":1}),
-            "step anchor",
-        ),
-        (
-            "/platforms/ios/document/flows/booking-details/implements/cancel-booking",
-            json!({}),
+    let trace = invalid_at("/platforms/ios/document/flows/booking-details");
+    trace("implements/cancel-booking/find", json!(2), "invalid visit");
+    trace(
+        "implements/cancel-booking",
+        json!({"missing":1}),
+        "step anchor",
+    );
+    trace("implements/cancel-booking", json!({}), "/platforms");
+    trace("visits/1/via/control", json!("missing"), "incoming trigger");
+    trace(
+        "visits/0",
+        json!({"screen":"detail","via":{"kind":"sequence-only"}}),
+        "/platforms",
+    );
+    trace("visits/1", json!({"screen":"canceled"}), "/platforms");
+
+    let screen = invalid_at("/platforms/web/document/screens/map");
+    screen("regions/0/parent", json!("selection"), "Region cycle");
+    screen("controls/0/region", json!("absent"), "control region");
+    screen("controls/0/id", json!("selection"), "Ambiguous");
+    screen("checks/0/ref", json!("absent"), "screen check");
+    screen("bindings/0/control", json!("absent"), "bound control");
+    screen("bindings/0/inputs", json!({}), "screen inputs");
+    for bounds in [json!([0, 0, 101, 100]), json!([0, 0, 50])] {
+        let mut doc = state();
+        doc["platforms"]["ios"]["document"]["screens"]["detail"]["regions"][0]["bounds"] = bounds;
+        reject(doc, "/platforms");
+    }
+}
+
+#[test]
+fn grammar_checks_names_and_package_references() {
+    let root = invalid_at("");
+    root("product/name", json!("a\nb"), "/product/name");
+    root(
+        "includes/model",
+        json!({"file":"model.yaml","document":{}}),
+        "/includes",
+    );
+    let detail = &desk().state()["platforms"]["ios"]["document"]["screens"]["detail"];
+    for id in ["A", "abc--def", "valid/bad", "bad\n"] {
+        root("platforms", json!({(id):{"file":"web.yaml"}}), "/platforms");
+        root(
+            "platforms/ios/document/screens",
+            json!({(id):detail}),
             "/platforms",
-        ),
-        (
-            "/platforms/ios/document/flows/booking-details/visits/1/via/control",
-            json!("missing"),
-            "incoming trigger",
-        ),
-        (
-            "/platforms/ios/document/screens/detail/regions/0/parent",
-            json!("card"),
-            "Region cycle",
-        ),
-        (
-            "/platforms/web/document/screens/map/controls/0/region",
-            json!("absent"),
-            "control region",
-        ),
-        (
-            "/platforms/web/document/screens/map/controls/0/id",
-            json!("selection"),
-            "Ambiguous",
-        ),
-        (
-            "/platforms/web/document/screens/map/checks/0/ref",
-            json!("absent"),
-            "screen check",
-        ),
-        (
-            "/platforms/web/document/screens/map/bindings/0/control",
-            json!("absent"),
-            "bound control",
-        ),
-        (
-            "/platforms/web/document/screens/map/bindings/0/inputs",
-            json!({}),
-            "screen inputs",
-        ),
-    ]);
+        );
+    }
 }
 
 #[test]
@@ -276,6 +252,14 @@ fn unsupported_sources_and_documented_claims() -> Result<()> {
     reject(doc.clone(), "source URL");
     doc["includes"]["model"]["document"]["sources"] = json!({"guide":{"title":"Desk policy","url":"https://example.org/desk","supports":["confirmed"]}});
     resolve(doc.clone())?;
+    for (field, value) in [
+        ("checked", "2025-02-29"),
+        ("url", "https://example.org/invalid path"),
+    ] {
+        let mut bad = doc.clone();
+        bad["includes"]["model"]["document"]["sources"]["guide"][field] = json!(value);
+        reject(bad, "/includes");
+    }
     doc["includes"]["model"]["document"]["sources"]["guide"]["basis"] = json!("proposed");
     reject(doc, "source URL");
     Ok(())
@@ -283,48 +267,26 @@ fn unsupported_sources_and_documented_claims() -> Result<()> {
 
 #[test]
 fn types_storage_and_state_transitions() {
-    invalid_at(&[
-        (
-            "/includes/model/document/types/Booking/properties/id/$ref",
-            json!("#/$defs/Unknown"),
-            "Unknown domain reference",
-        ),
-        (
-            "/includes/model/document/types/Booking/properties/id/$ref",
-            json!("https://example.org/definition"),
-            "must be local",
-        ),
-        (
-            "/includes/model/document/storage/keys/Booking",
-            json!(["unknown"]),
-            "Unknown field",
-        ),
-        (
-            "/includes/model/document/context/bookingId/type",
-            json!("Day"),
-            "context type",
-        ),
-        (
-            "/includes/model/document/actions/cancelBooking/changes/0/to",
-            json!("missing"),
-            "Booking.status",
-        ),
-        (
-            "/includes/model/document/actions/cancelBooking/changes/0/field",
-            json!("missing"),
-            "Booking.missing",
-        ),
-        (
-            "/includes/model/document/actions/cancelBooking/kind",
-            json!("query"),
-            "cannot change",
-        ),
-        (
-            "/includes/model/document/actions/cancelBooking/changes/0/from",
-            json!([]),
-            "origin",
-        ),
-    ]);
+    let model = invalid_at("/includes/model/document");
+    let reference = "types/Booking/properties/id/$ref";
+    model(
+        reference,
+        json!("#/$defs/Unknown"),
+        "Unknown domain reference",
+    );
+    model(reference, json!("https://example.org"), "must be local");
+    model("storage/keys/Booking", json!(["unknown"]), "Unknown field");
+    model("context/bookingId/type", json!("Day"), "context type");
+    model(
+        "actions/readBooking/errors/unavailable",
+        json!("conflict"),
+        "failure check",
+    );
+    let action = invalid_at("/includes/model/document/actions/cancelBooking");
+    action("kind", json!("query"), "cannot change");
+    action("changes/0/to", json!("missing"), "Booking.status");
+    action("changes/0/field", json!("missing"), "Booking.missing");
+    action("changes/0/from", json!([]), "origin");
 }
 
 #[test]
@@ -349,57 +311,23 @@ fn inherited_properties_and_nested_relationships() -> Result<()> {
 
 #[test]
 fn cases_saved_results_and_expected_fields() {
-    invalid_at(&[
-        (
-            "/includes/examples/document/cases/0/steps/0/with/day",
-            json!("2030-02-30"),
-            "Day",
-        ),
-        (
-            "/includes/examples/document/cases/0/steps/0/expect/fields/status",
-            json!("missing"),
-            "Booking.status",
-        ),
-        (
-            "/includes/examples/document/cases/0/steps/0/expect/fields",
-            json!({}),
-            "/includes",
-        ),
-        (
-            "/includes/examples/document/cases/0/steps/0/save/first",
-            json!("missing"),
-            "Booking.missing",
-        ),
-        (
-            "/includes/examples/document/cases/0/steps/1/with/id/saved",
-            json!("absent"),
-            "unknown reference",
-        ),
-        (
-            "/includes/examples/document/cases/0/steps/1/as",
-            json!("absent"),
-            "unknown reference",
-        ),
-        (
-            "/includes/examples/document/cases/0/steps",
-            json!([]),
-            "/includes",
-        ),
-        (
-            "/includes/examples/document/cases/0/covers",
-            json!([]),
-            "/includes",
-        ),
-        (
-            "/includes/examples/document/cases/1/id",
-            json!("release-and-rebook"),
-            "duplicate case",
-        ),
-    ]);
-}
+    let step = invalid_at("/includes/examples/document/cases/0/steps");
+    step("0/with/day", json!("2030-02-30"), "Day");
+    step("0/expect/fields/status", json!("missing"), "Booking.status");
+    step("0/expect/fields", json!({}), "/includes");
+    step("0/save/first", json!("missing"), "Booking.missing");
+    step("1/with/id/saved", json!("absent"), "unknown reference");
+    step("1/as", json!("absent"), "unknown reference");
+    let case = invalid_at("/includes/examples/document/cases");
+    case("0/steps", json!([]), "/includes");
+    case("0/covers", json!([]), "/includes");
+    case("1/id", json!("release-and-rebook"), "duplicate case");
 
-#[test]
-fn case_must_exercise_checked_action() {
+    let mut root = state();
+    root["includes"]["examples"]["document"]["cases"][0]["steps"][2]["save"] =
+        json!({"failed":"id"});
+    reject(root, "cannot save");
+
     let mut root = state();
     let case = &mut root["includes"]["examples"]["document"]["cases"][0];
     case["steps"].as_array_mut().unwrap().truncate(1);
@@ -426,75 +354,18 @@ fn yaml_is_strict_and_preserves_text() {
 }
 
 #[test]
-fn dotted_filename_and_markdown_literals() -> Result<()> {
+fn check_uses_only_yaml_entries() -> Result<()> {
     let tmp = tempfile::tempdir()?;
-    let entry = tmp.path().join("test.entry.yaml");
-    let mut root = state();
-    let feature = &mut root["features"]["reserve"];
-    feature["goal"] = json!("Return to `D7` and compare **two** dates.");
-    let flow = &mut feature["flows"]["book-desk"];
-    flow["story"] = json!("Find a desk | café Δ");
-    for i in 0..11 {
-        flow["steps"]
-            .as_array_mut()
-            .unwrap()
-            .push(json!({(format!("item-{i}")):{"intent":"Look at #3."}}));
-    }
-    fs::write(&entry, serde_yaml_ng::to_string(&root)?)?;
-    let text = convert(&entry, true)?;
-    cli(&["check", entry.to_str().unwrap(), "--pairs"], true);
-    let peer = entry.with_extension("md");
-    assert_eq!(Spec::load(&peer)?.state(), &root);
-    for changed in [
-        text.replace("# Daydesk", "# Another"),
-        format!("{text}## Unnamed notes\n"),
-    ] {
-        fs::write(&peer, changed)?;
-        assert!(Spec::load(&peer).is_err());
-    }
-    Ok(())
-}
-
-#[test]
-fn authoritative_peer_update_is_atomic() -> Result<()> {
-    let tmp = tempfile::tempdir()?;
-    let yaml = tmp.path().join("main.yaml");
-    let md = yaml.with_extension("md");
-    fs::copy("examples/reading-list/main.yaml", &yaml)?;
     let dir = tmp.path().to_str().unwrap();
-    cli(&["check", dir], true);
-    assert!(cli(&["check", dir, "--pairs"], false).contains("Missing partner"));
-    let text = convert(&yaml, true)?.replace("Later", "Notebook");
-    fs::write(&md, &text)?;
-    assert!(cli(&["check", dir], false).contains("disagree"));
-    convert(&md, true)?;
-    assert_eq!(Spec::load(&yaml)?.state()["product"]["name"], "Notebook");
-    fs::write(&yaml, "format: unknown")?;
-    assert!(convert(&yaml, true).is_err());
-    assert_eq!(fs::read_to_string(md)?, text);
-    Ok(())
-}
-
-#[test]
-fn mapping_order_is_meaningful_only_for_features_and_flows() -> Result<()> {
-    let tmp = tempfile::tempdir()?;
-    let yaml = tmp.path().join("main.yaml");
-    let mut doc = state();
-    fs::write(&yaml, serde_yaml_ng::to_string(&doc)?)?;
-    convert(&yaml, true)?;
-    let reverse = |v: &mut Value| {
-        *v = Value::Object(v.as_object().unwrap().clone().into_iter().rev().collect());
-    };
-    reverse(&mut doc["product"]);
-    fs::write(&yaml, serde_yaml_ng::to_string(&doc)?)?;
-    Spec::load(&yaml)?;
-    reverse(&mut doc["features"]["reserve"]["flows"]);
-    fs::write(&yaml, serde_yaml_ng::to_string(&doc)?)?;
-    assert!(Spec::load(&yaml).is_err());
-    reverse(&mut doc["features"]["reserve"]["flows"]);
-    reverse(&mut doc["features"]);
-    fs::write(&yaml, serde_yaml_ng::to_string(&doc)?)?;
-    assert!(Spec::load(&yaml).is_err());
+    let notes = tmp.path().join("main.md");
+    fs::write(&notes, "# Notes")?;
+    assert!(cli(&["check", dir], false).contains("No main.yaml"));
+    fs::copy(
+        "tests/fixtures/reading-list/main.yaml",
+        tmp.path().join("main.yaml"),
+    )?;
+    assert_eq!(cli(&["check", dir], true).lines().count(), 1);
+    assert!(cli(&["check", notes.to_str().unwrap()], false).contains("Expected a .yaml"));
     Ok(())
 }
 
@@ -508,101 +379,30 @@ fn local_files_cannot_escape_via_symlink() -> Result<()> {
     std::os::unix::fs::symlink(tmp.path().join("outside.yaml"), root.join("model.yaml"))?;
     let mut doc = state();
     doc["includes"]["model"] = json!({"file":"model.yaml"});
-    assert!(
-        Spec::resolve(doc, &root)
-            .err()
-            .unwrap()
-            .to_string()
-            .contains("outside package")
-    );
+    let err = Spec::resolve(doc, &root).err().expect("accepted symlink");
+    assert!(err.to_string().contains("outside package"));
     Ok(())
 }
 
 #[test]
-fn projection_is_detached_and_never_overwritten() -> Result<()> {
+fn projection_preserves_portable_state_and_acceptance_cases() -> Result<()> {
     let temp = tempfile::tempdir()?;
     let out = temp.path().join("starter");
-    let path = out.to_str().unwrap();
-    cli(&["project", ENTRY, "--out", path], true);
-    assert!(cli(&["project", ENTRY, "--out", path], false).contains("already exists"));
+    desk().project(&out)?;
+    assert!(
+        desk()
+            .project(&out)
+            .unwrap_err()
+            .to_string()
+            .contains("already exists")
+    );
     assert!(out.join("platforms/web/map.html").is_file());
     assert!(out.join("platforms/ios/detail.swift").is_file());
     let entry = temp.path().join("state.yaml");
     fs::copy(out.join("state.yaml"), &entry)?;
     assert_eq!(Spec::load(&entry)?.state(), desk().state());
-    convert(&entry, true)?;
-    Spec::load(&entry.with_extension("md"))?;
-    Ok(())
-}
 
-#[test]
-fn adapter_accepts_daydesk_and_detects_authorization_fault() -> Result<()> {
-    if Command::new("node").arg("--version").output().is_err() {
-        return Ok(());
-    }
-    let tmp = tempfile::tempdir()?;
-    let out = tmp.path().join("starter");
-    desk().project(&out)?;
-    let file = tmp.path().join("adapter.mjs");
-    let source = include_str!("../examples/desk-booking/adapter.mjs");
-    fs::write(&file, source)?;
-    let run = || Command::new("node").arg(&file).arg(&out).output();
-    let good = run()?;
-    assert!(
-        good.status.success(),
-        "{}",
-        String::from_utf8_lossy(&good.stderr)
-    );
-    assert_eq!(
-        String::from_utf8(good.stdout)?.lines().collect::<Vec<_>>(),
-        ["PASS release-and-rebook", "PASS other-member"]
-    );
-    fs::write(&file, source.replace("value.owner !== actor", "false"))?;
-    let bad = run()?;
-    assert!(!bad.status.success());
-    assert!(String::from_utf8(bad.stderr)?.contains("other-member / readBooking"));
-    Ok(())
-}
-
-#[cfg(feature = "capture")]
-#[test]
-fn capture_rejects_bad_arguments_before_any_network_call() -> Result<()> {
-    let temp = tempfile::tempdir()?;
-    let path = temp.path().join("inventory.json");
-    fs::write(&path, "{}")?;
-    let file = path.to_str().unwrap();
-    for jobs in ["0", "9"] {
-        cli(&["capture", "--inventory", file, "--jobs", jobs], false);
-    }
-    cli(
-        &["capture", "--listing", "invalid", "--inventory", file],
-        false,
-    );
-    assert!(
-        cli(
-            &[
-                "capture",
-                "--inventory",
-                file,
-                "--base-url",
-                "http://127.0.0.1:8000/v1"
-            ],
-            false
-        )
-        .contains("Release inventory")
-    );
-    assert!(
-        cli(
-            &[
-                "capture",
-                "--inventory",
-                file,
-                "--base-url",
-                "https://example.com/v1"
-            ],
-            false
-        )
-        .contains("local endpoint")
-    );
+    let cases: Value = serde_json::from_slice(&fs::read(out.join("acceptance/cases.json"))?)?;
+    assert_eq!(cases, desk().state()["includes"]["examples"]["document"]);
     Ok(())
 }

@@ -1,0 +1,114 @@
+platform: ios
+coverage: {status: partial}
+
+flows:
+  verify-driver:
+    title: Checking-in a car
+    visits:
+      - screen: vehicle-check-in
+    implements:
+      verify-driver: {upload: 1}
+
+  cancel-trip:
+    title: Canceling a trip
+    visits:
+      - screen: refund-review
+      - screen: canceled-trip
+        via: {kind: sequence-only}
+    implements:
+      cancel-trip: {cancel: 1, result: 2}
+
+  qualify-to-list:
+    title: Registering as a host
+    visits:
+      - screen: vehicle-location
+    implements:
+      qualify-to-list: {begin: 1}
+
+  verify-driver-2:
+    title: Checking-in (Host)
+    visits:
+      - screen: confirm-license
+      - screen: driver-verified
+        via: {kind: control, control: confirm-button}
+    implements:
+      verify-driver: {verify: 2}
+
+  book-car:
+    title: Booking a trip
+    visits:
+      - screen: trip-details
+      - screen: review-charges
+        via: {kind: sequence-only}
+    implements:
+      book-car: {checkout: 1, charges: 2}
+
+screens:
+  vehicle-check-in:
+    title: Vehicle check in
+    regions:
+      - {id: action-panel, name: Bottom action panel, parent: viewport}
+    controls:
+      - {id: primary-cta, role: button, region: action-panel, label: I'm at the car}
+    checks: []
+
+  refund-review:
+    title: Refund review
+    regions:
+      - {id: action-bar, name: Bottom action bar, parent: viewport}
+    controls:
+      - {id: continue-button, role: button, region: action-bar, label: Continue}
+    checks: []
+
+  canceled-trip:
+    title: Canceled trip
+    regions: []
+    controls: []
+    checks: []
+
+  vehicle-location:
+    title: Vehicle location
+    regions:
+      - {id: bottom-actions, name: Bottom action bar, parent: viewport}
+    controls:
+      - {id: next-button, role: button, region: bottom-actions, label: Next}
+    checks: []
+
+  confirm-license:
+    title: Confirm license
+    regions:
+      - {id: action-footer, name: Action footer, parent: viewport}
+    controls:
+      - {id: confirm-button, role: button, region: action-footer, label: Confirm}
+    checks: []
+    bindings:
+      - action: verifyDriver
+        control: confirm-button
+        inputs: {trip: verifyDriverTrip}
+
+  driver-verified:
+    title: Driver verified
+    regions: []
+    controls: []
+    checks:
+      - ref: viewport
+        given: The host confirmed the driver’s license.
+        probe: Inspect the check-in status.
+        expect: The trip shows that driver verification is complete.
+
+  trip-details:
+    title: Trip details
+    regions:
+      - {id: sticky-action-bar, name: Sticky price and continue bar, parent: viewport}
+    controls:
+      - {id: continue-button, role: button, region: sticky-action-bar, label: Continue}
+    checks: []
+
+  review-charges:
+    title: Review charges
+    regions: []
+    controls: []
+    checks: []
+    bindings:
+      - action: tripCharges
+        inputs: {rental: tripChargesRental, protection: tripChargesProtection, fee: tripChargesFee}

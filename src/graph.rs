@@ -1,13 +1,13 @@
-use crate::{Fields, Spec, unique};
+use crate::{Fields, Spec, indexed, unique};
 use anyhow::{Result, anyhow, ensure};
 use petgraph::{
     algo::toposort,
     graph::{DiGraph, NodeIndex},
-    visit::{Dfs, Reversed},
+    visit::{Dfs, Reversed, Walker},
 };
 use serde::Serialize;
 use serde_json::{Value, json};
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 /// Edges point from a flow to the components it calls. A feature's uses are membership, not calls.
 pub(super) struct FlowGraph {
@@ -27,17 +27,11 @@ pub struct Impact {
 impl Spec {
     /// Reverse reachability, ordered by declaration. Cases are related, not proof of coverage.
     pub fn impact(&self, flow: &str) -> Result<Impact> {
-        let start = *self
-            .graph
-            .ids
-            .get(flow)
-            .ok_or_else(|| anyhow!("Unknown flow {flow}"))?;
         let reverse = Reversed(&self.graph.graph);
-        let mut search = Dfs::new(reverse, start);
-        let mut affected = HashSet::new();
-        while let Some(n) = search.next(reverse) {
-            affected.insert(self.graph.graph[n].as_str());
-        }
+        let affected: HashSet<_> = Dfs::new(reverse, self.graph.node(flow)?)
+            .iter(reverse)
+            .map(|n| self.graph.graph[n].as_str())
+            .collect();
         let mut cases = HashSet::new();
         let mut platforms = HashSet::new();
         let mut flows = vec![];
@@ -107,7 +101,11 @@ fn compatible(left: &Value, right: &Value, label: &str) -> Result<()> {
     Ok(())
 }
 
-fn declarations(root: &Value, model: &Value, view: &mut Value) -> Result<HashMap<String, String>> {
+fn declarations<'a>(
+    root: &'a Value,
+    model: &Value,
+    view: &mut Value,
+) -> Result<HashMap<&'a str, &'a str>> {
     let mut owners = HashMap::new();
     collect_checks(&mut view["checks"], &root["product"])?;
     for (name, feature) in root["features"].obj() {
@@ -118,7 +116,10 @@ fn declarations(root: &Value, model: &Value, view: &mut Value) -> Result<HashMap
             .map(Value::String)
             .collect();
         for fid in feature["uses"].items() {
-            ensure!(!members.contains(fid), "Duplicate flow in feature {name}");
+            ensure!(
+                !feature["flows"].has(fid.text()),
+                "Duplicate flow in feature {name}"
+            );
             members.push(fid.clone());
         }
         let mut record = json!({"goal":feature["goal"],"flows":members});
@@ -134,7 +135,7 @@ fn declarations(root: &Value, model: &Value, view: &mut Value) -> Result<HashMap
         collect_checks(&mut view["checks"], feature)?;
         for (id, flow) in feature["flows"].obj() {
             ensure!(
-                owners.insert(id.clone(), name.clone()).is_none(),
+                owners.insert(id.as_str(), name.as_str()).is_none(),
                 "Duplicate shared flow: {id}"
             );
             root["product"]["people"].knows(flow["actor"].text(), "flow actor")?;
@@ -154,13 +155,11 @@ fn declarations(root: &Value, model: &Value, view: &mut Value) -> Result<HashMap
                 .iter()
                 .map(|s| {
                     let (key, body) = s.obj().iter().next().unwrap();
-                    let mut step = json!({"id":key});
                     if body.is_string() {
-                        step["intent"] = body.clone();
+                        json!({"id":key, "intent":body})
                     } else {
-                        step.as_object_mut().unwrap().extend(body.obj().clone());
+                        indexed(json!({"id":key}), body)
                     }
-                    step
                 })
                 .collect();
             built["steps"] = Value::Array(steps);
@@ -178,24 +177,16 @@ fn declarations(root: &Value, model: &Value, view: &mut Value) -> Result<HashMap
     Ok(owners)
 }
 
-fn actions(model: &Value, view: &mut Value, owners: &HashMap<String, String>) -> Result<Value> {
+fn actions(model: &Value, view: &mut Value, owners: &HashMap<&str, &str>) -> Result<Value> {
     let mut actions = json!({});
     for (name, action) in model["actions"].obj() {
         let fid = action["flow"].text();
         view["flows"].knows(fid, "owning flow")?;
-        let owner = &owners[fid];
-        ensure!(
-            action["kind"] != "query" || action["changes"].items().is_empty(),
-            "Query {name} cannot change stored state"
-        );
+        let owner = owners[fid];
         if let Some(service) = action.get("service") {
             model["services"].knows(service.text(), name)?;
         }
-        actions[name] = json!({"feature":owner});
-        actions[name]
-            .as_object_mut()
-            .unwrap()
-            .extend(action.obj().clone());
+        actions[name] = indexed(json!({"feature":owner}), action);
         if let Some(platforms) = view["flows"][fid].get("platforms") {
             actions[name]["platforms"] = platforms.clone();
         }
@@ -211,8 +202,7 @@ fn actions(model: &Value, view: &mut Value, owners: &HashMap<String, String>) ->
             action["checks"].knows(check.text(), "failure check")?;
         }
         for change in action["changes"].items() {
-            let mut item = json!({"action":name});
-            item.as_object_mut().unwrap().extend(change.obj().clone());
+            let item = indexed(json!({"action":name}), change);
             view["changes"].as_array_mut().unwrap().push(item);
         }
     }
@@ -239,6 +229,13 @@ fn evidence(model: &Value, checks: &Value) -> Result<()> {
 }
 
 impl FlowGraph {
+    fn node(&self, flow: &str) -> Result<NodeIndex> {
+        self.ids
+            .get(flow)
+            .copied()
+            .ok_or_else(|| anyhow!("Unknown flow {flow}"))
+    }
+
     fn build(view: &Value, actions: &Value) -> Result<Self> {
         let mut graph = DiGraph::new();
         let flows = &view["flows"];
@@ -266,50 +263,46 @@ impl FlowGraph {
         Ok(Self { graph, ids })
     }
 
-    fn link_cases(&self, view: &mut Value) -> Result<()> {
+    fn link_cases(&self, view: &mut Value, cases: &Value) -> Result<()> {
         let order = toposort(&self.graph, None).map_err(|cycle| {
             anyhow!(
                 "Recursive flow composition at {}",
                 self.graph[cycle.node_id()]
             )
         })?;
-        let mut related = vec![HashSet::new(); self.graph.node_count()];
-        let cases = view["cases"].clone();
-        unique(&cases, "case")?;
-        let direct = |record: &Value| -> HashSet<usize> {
-            cases
+        unique(cases, "case")?;
+        let cases = cases.items();
+        let mut by_check = HashMap::<_, Vec<usize>>::new();
+        let mut by_action = HashMap::<_, Vec<usize>>::new();
+        for (i, case) in cases.iter().enumerate() {
+            for check in case["covers"].items() {
+                by_check.entry(check.text()).or_default().push(i);
+            }
+            for step in case["steps"].items() {
+                by_action.entry(step["perform"].text()).or_default().push(i);
+            }
+        }
+
+        // Case positions preserve declaration order as links propagate to callers.
+        let direct = |record: &Value| -> BTreeSet<usize> {
+            let checks = record["checks"]
+                .obj()
+                .keys()
+                .filter_map(|k| by_check.get(k.as_str()));
+            let actions = record["steps"]
                 .items()
                 .iter()
-                .enumerate()
-                .filter(|(_, case)| {
-                    case["covers"]
-                        .items()
-                        .iter()
-                        .any(|c| record["checks"].has(c.text()))
-                        || record["steps"].items().iter().any(|s| {
-                            s.has("perform")
-                                && case["steps"]
-                                    .items()
-                                    .iter()
-                                    .any(|cs| cs["perform"] == s["perform"])
-                        })
-                })
-                .map(|(i, _)| i)
-                .collect()
+                .filter_map(|s| s["perform"].as_str())
+                .filter_map(|a| by_action.get(a));
+            checks.chain(actions).flatten().copied().collect()
         };
-        let attach = |record: &mut Value, set: &HashSet<usize>| {
+        let attach = |record: &mut Value, set: &BTreeSet<usize>| {
             if !set.is_empty() {
-                record["cases"] = Value::Array(
-                    cases
-                        .items()
-                        .iter()
-                        .enumerate()
-                        .filter(|(i, _)| set.contains(i))
-                        .map(|(_, c)| c["id"].clone())
-                        .collect(),
-                );
+                record["cases"] =
+                    Value::Array(set.iter().map(|&i| cases[i]["id"].clone()).collect());
             }
         };
+        let mut related = vec![BTreeSet::new(); self.graph.node_count()];
         for n in order.into_iter().rev() {
             let flow = &mut view["flows"][&self.graph[n]];
             let mut found = direct(flow);
@@ -335,7 +328,7 @@ pub(super) fn index(root: &Value) -> Result<(Value, Value, FlowGraph)> {
     let examples = &root["includes"]["examples"]["document"];
     let mut view = json!({"product":root["product"],"features":{},"flows":{},"checks":{},
         "types":{},"storage":{"resources":[]},"services":{},"context":{},"bindings":[],"changes":[],
-        "cases":[],"fixtures":{},"platforms":root["platforms"]});
+        "cases":[],"fixtures":{}});
     for key in ["types", "storage", "services", "context"] {
         if model.has(key) {
             view[key] = model[key].clone();
@@ -350,24 +343,18 @@ pub(super) fn index(root: &Value) -> Result<(Value, Value, FlowGraph)> {
     evidence(model, &view["checks"])?;
     let actions = actions(model, &mut view, &owners)?;
     let graph = FlowGraph::build(&view, &actions)?;
-    graph.link_cases(&mut view)?;
-    crate::surface::index(&mut view, &root["platforms"])?;
+    graph.link_cases(&mut view, &examples["cases"])?;
     Ok((view, actions, graph))
 }
 
 impl Spec {
     /// Collect the operations reachable through explicit steps and composed flows.
     /// A declaration of action ownership alone does not establish a call.
-    pub fn reachable_actions(&self, flow: &str) -> Result<std::collections::BTreeSet<&str>> {
-        let start = *self
-            .graph
-            .ids
-            .get(flow)
-            .ok_or_else(|| anyhow!("Unknown flow {flow}"))?;
-        let mut search = Dfs::new(&self.graph.graph, start);
-        let mut actions = std::collections::BTreeSet::new();
-        while let Some(index) = search.next(&self.graph.graph) {
-            let id = &self.graph.graph[index];
+    pub fn reachable_actions(&self, flow: &str) -> Result<BTreeSet<&str>> {
+        let graph = &self.graph.graph;
+        let mut actions = BTreeSet::new();
+        for index in Dfs::new(graph, self.graph.node(flow)?).iter(graph) {
+            let id = &graph[index];
             for step in self.view["flows"][id]["steps"].items() {
                 if let Some(action) = step["perform"].as_str() {
                     actions.insert(action);

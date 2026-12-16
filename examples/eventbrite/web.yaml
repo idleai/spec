@@ -1,0 +1,141 @@
+platform: web
+coverage: {status: partial}
+
+flows:
+  personalize-discovery:
+    title: Onboarding
+    visits:
+      - screen: email-sign-in
+      - screen: local-event-feed
+        via: {kind: sequence-only}
+    implements:
+      personalize-discovery: {start: 1, finish: 2}
+
+  personalize-discovery-2:
+    title: Onboarding
+    visits:
+      - screen: sign-in-with-email
+      - screen: recommended-events
+        via: {kind: sequence-only}
+    implements:
+      personalize-discovery: {start: 1, finish: 2}
+
+  buy-ticket:
+    title: Purchasing a ticket
+    visits:
+      - screen: ticket-selection
+      - screen: checkout
+        via: {kind: sequence-only}
+      - screen: order-confirmation
+        via: {kind: sequence-only}
+    implements:
+      buy-ticket: {choose: 1, order: 3}
+
+  publish-event:
+    title: Publishing an event
+    visits:
+      - screen: review-event
+      - screen: published-event
+        via: {kind: control, control: publish-now}
+    implements:
+      publish-event: {publish: 2}
+
+  cancel-as-organizer:
+    title: Canceling an order
+    visits:
+      - screen: order-details
+      - screen: event-orders
+        via: {kind: sequence-only}
+    implements:
+      cancel-as-organizer: {start: 1, finish: 2}
+
+screens:
+  email-sign-in:
+    title: Email sign in
+    regions:
+      - {id: email-form, name: Email form, parent: viewport}
+    controls:
+      - {id: email-field, role: field, region: email-form, label: Email}
+    checks: []
+
+  local-event-feed:
+    title: Local event feed
+    regions: []
+    controls: []
+    checks: []
+
+  sign-in-with-email:
+    title: Sign in with email
+    regions:
+      - {id: email-entry, name: Email entry block, parent: viewport}
+    controls:
+      - {id: email-field, role: field, region: email-entry, label: Email}
+    checks: []
+
+  recommended-events:
+    title: Recommended events
+    regions: []
+    controls: []
+    checks: []
+
+  ticket-selection:
+    title: Ticket selection
+    regions:
+      - {id: checkout-footer, name: Checkout footer, parent: viewport}
+    controls:
+      - {id: checkout-button, role: button, region: checkout-footer, label: Check out}
+    checks: []
+
+  checkout:
+    title: Checkout
+    regions:
+      - {id: payment-pane, name: Payment pane, parent: viewport}
+    controls:
+      - {id: place-order, role: button, region: payment-pane, label: Place Order}
+    checks: []
+    bindings:
+      - action: issueOrder
+        control: place-order
+        inputs: {admission: issueOrderAdmission, order: issueOrderOrder, price: issueOrderPrice}
+
+  order-confirmation:
+    title: Order confirmation
+    regions: []
+    controls: []
+    checks: []
+
+  review-event:
+    title: Review event
+    regions:
+      - {id: main-workspace, name: Publish review workspace, parent: viewport}
+    controls:
+      - {id: publish-now, role: button, region: main-workspace, label: Publish now}
+    checks: []
+    bindings:
+      - action: publishEvent
+        control: publish-now
+        inputs: {event: publishEventEvent, visibility: publishEventVisibility}
+
+  published-event:
+    title: Published event
+    regions: []
+    controls: []
+    checks:
+      - ref: viewport
+        given: An organizer published the draft.
+        probe: Check the event status.
+        expect: The published event shows an on-sale status.
+
+  order-details:
+    title: Order details
+    regions:
+      - {id: order-header, name: Order header and action bar, parent: viewport}
+    controls:
+      - {id: cancel-order, role: button, region: order-header, label: Cancel order}
+    checks: []
+
+  event-orders:
+    title: Event orders
+    regions: []
+    controls: []
+    checks: []

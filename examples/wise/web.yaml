@@ -1,0 +1,155 @@
+platform: web
+coverage: {status: partial}
+
+flows:
+  cancel-scheduled-transfer:
+    title: Canceling a scheduled transfer
+    visits:
+      - screen: scheduled-transfer
+      - screen: confirm-cancellation
+        via: {kind: control, control: cancel-transfer}
+      - screen: cancellation-successful
+        via: {kind: control, control: confirm-cancel}
+      - screen: canceled-transfer
+        via: {kind: control, control: close-dialog}
+    implements:
+      cancel-scheduled-transfer: {schedule: 1, cancel: 3, read: 4}
+
+  prepare-transfer:
+    title: Sending money
+    visits:
+      - screen: select-recipient
+      - screen: transfer-review
+        via: {kind: sequence-only}
+    implements:
+      prepare-transfer: {recipient: 1, amount: 2}
+
+  add-money:
+    title: Adding money
+    visits:
+      - screen: account-balance
+      - screen: money-added
+        via: {kind: sequence-only}
+    implements:
+      add-money: {start: 1, finish: 2}
+
+  verify-phone:
+    title: Verifying a phone number
+    visits:
+      - screen: verify-phone
+      - screen: create-password
+        via: {kind: sequence-only}
+    implements:
+      verify-phone: {start: 1, finish: 2}
+
+  save-recipient:
+    title: Adding a recipient (Wisetag)
+    visits:
+      - screen: recipients
+      - screen: recipient-details
+        via: {kind: sequence-only}
+    implements:
+      save-recipient: {start: 1, finish: 2}
+
+screens:
+  scheduled-transfer:
+    title: Scheduled transfer
+    regions:
+      - {id: updates-panel, name: Updates content panel, parent: viewport}
+    controls:
+      - {id: cancel-transfer, role: button, region: updates-panel, label: Cancel transfer}
+    checks: []
+
+  confirm-cancellation:
+    title: Confirm cancellation
+    regions:
+      - {id: modal-dialog, name: Cancel transfer dialog, parent: viewport}
+    controls:
+      - {id: confirm-cancel, role: button, region: modal-dialog, label: Cancel transfer}
+    checks: []
+    bindings:
+      - action: cancelSchedule
+        control: confirm-cancel
+        inputs: {transfer: cancelScheduleTransfer, minute: cancelScheduleMinute}
+
+  cancellation-successful:
+    title: Cancellation successful
+    regions:
+      - {id: cancel-dialog, name: Cancel transfer dialog, parent: viewport}
+    controls:
+      - {id: close-dialog, role: button, region: cancel-dialog, label: Close}
+    checks: []
+
+  canceled-transfer:
+    title: Canceled transfer
+    regions: []
+    controls: []
+    checks:
+      - ref: viewport
+        given: The sender confirmed cancellation of a scheduled transfer.
+        probe: Reopen the transfer and read its status.
+        expect: The canceled transfer is no longer scheduled.
+    bindings:
+      - action: readTransfer
+        inputs: {transfer: readTransferTransfer}
+
+  select-recipient:
+    title: Select recipient
+    regions:
+      - {id: recipient-list, name: Recipient results list, parent: viewport}
+    controls:
+      - {id: recipient-row, role: button, region: recipient-list, label: Select recipient}
+    checks: []
+
+  transfer-review:
+    title: Transfer review
+    regions:
+      - {id: action-pane, name: Primary action area, parent: viewport}
+    controls:
+      - {id: send-now, role: button, region: action-pane, label: Send now}
+    checks: []
+    bindings:
+      - action: previewTransfer
+        inputs: {recipient: previewTransferRecipient, amount: previewTransferAmount, source: previewTransferSource, target: previewTransferTarget}
+
+  account-balance:
+    title: Account balance
+    regions:
+      - {id: main-dashboard, name: Home dashboard, parent: viewport}
+    controls:
+      - {id: add-money-button, role: button, region: main-dashboard, label: Add money}
+    checks: []
+
+  money-added:
+    title: Money added
+    regions: []
+    controls: []
+    checks: []
+
+  verify-phone:
+    title: Verify phone
+    regions:
+      - {id: r-phone, name: Phone number entry, parent: viewport}
+    controls:
+      - {id: c-phone-input, role: field, region: r-phone, label: Phone number}
+    checks: []
+
+  create-password:
+    title: Create password
+    regions: []
+    controls: []
+    checks: []
+
+  recipients:
+    title: Recipients
+    regions:
+      - {id: recipients-header, name: Recipients page header, parent: viewport}
+    controls:
+      - {id: add-recipient, role: button, region: recipients-header, label: Add}
+    checks: []
+
+  recipient-details:
+    title: Recipient details
+    regions: []
+    controls: []
+    checks: []

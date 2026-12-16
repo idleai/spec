@@ -1,0 +1,146 @@
+platform: ios
+coverage: {status: partial}
+
+flows:
+  build-profile:
+    title: Creating a profile
+    visits:
+      - screen: create-profile
+      - screen: best-matches
+        via: {kind: sequence-only}
+    implements:
+      build-profile: {start: 1, finish: 2}
+
+  search-jobs:
+    title: Searching for jobs
+    visits:
+      - screen: job-feed
+      - screen: search-results
+        via: {kind: sequence-only}
+    implements:
+      search-jobs: {start: 1, finish: 2}
+
+  submit-proposal:
+    title: Submitting a proposal
+    visits:
+      - screen: hourly-rate
+      - screen: optional-boost
+        via: {kind: sequence-only}
+      - screen: acknowledge-payment-terms
+        via: {kind: sequence-only}
+      - screen: proposal-submitted
+        via: {kind: control, control: submit-button}
+    implements:
+      submit-proposal: {terms: 1, apply: 4}
+      choose-boost: {cost: 2}
+
+  set-up-account:
+    title: Onboarding
+    visits:
+      - screen: create-account
+      - screen: create-profile
+        via: {kind: sequence-only}
+    implements:
+      set-up-account: {start: 1, finish: 2}
+
+  inspect-submission:
+    title: Withdraw a proposal
+    visits:
+      - screen: proposal-details
+      - screen: submitted-proposals
+        via: {kind: sequence-only}
+    implements:
+      inspect-submission: {start: 1, finish: 2}
+
+screens:
+  create-profile:
+    title: Create profile
+    regions:
+      - {id: cta-area, name: Bottom action area, parent: viewport}
+    controls:
+      - {id: get-started, role: button, region: cta-area, label: Get started}
+    checks: []
+
+  best-matches:
+    title: Best matches
+    regions: []
+    controls: []
+    checks: []
+
+  job-feed:
+    title: Job feed
+    regions:
+      - {id: search-bar, name: Search row, parent: viewport}
+    controls:
+      - {id: search-field, role: field, region: search-bar, label: Search for jobs}
+    checks: []
+
+  search-results:
+    title: Search results
+    regions: []
+    controls: []
+    checks: []
+
+  hourly-rate:
+    title: Hourly rate
+    regions: []
+    controls: []
+    checks: []
+
+  optional-boost:
+    title: Optional boost
+    regions:
+      - {id: bid-entry, name: Your bid entry, parent: viewport}
+    controls:
+      - {id: set-bid, role: button, region: bid-entry, label: Set bid}
+    checks: []
+    bindings:
+      - action: priceBoost
+        inputs: {required: priceBoostRequired, optional: priceBoostOptional}
+
+  acknowledge-payment-terms:
+    title: Acknowledge payment terms
+    regions:
+      - {id: action-footer, name: Action footer, parent: viewport}
+    controls:
+      - {id: submit-button, role: button, region: action-footer, label: Submit}
+    checks: []
+    bindings:
+      - action: submitProposal
+        control: submit-button
+        inputs: {proposal: submitProposalProposal, bid: submitProposalBid, letter: submitProposalLetter, required: submitProposalRequired,
+            boost: submitProposalBoost}
+
+  proposal-submitted:
+    title: Proposal submitted
+    regions:
+      - {id: promo-card, name: Learning-path promo sheet, parent: viewport}
+    controls:
+      - {id: promo-close, role: button, region: promo-card, label: Close learning-path promo}
+    checks:
+      - ref: viewport
+        given: The freelancer accepted the terms and submitted a proposal.
+        probe: Read the status in proposal details.
+        expect: The proposal is marked as submitted.
+
+  create-account:
+    title: Create account
+    regions:
+      - {id: primary-actions, name: Primary actions, parent: viewport}
+    controls:
+      - {id: sign-up-link, role: link, region: primary-actions, label: 'New to Upwork? Sign Up'}
+    checks: []
+
+  proposal-details:
+    title: Proposal details
+    regions:
+      - {id: action-footer, name: Sticky action footer, parent: viewport}
+    controls:
+      - {id: withdraw-button, role: button, region: action-footer, label: Withdraw}
+    checks: []
+
+  submitted-proposals:
+    title: Submitted proposals
+    regions: []
+    controls: []
+    checks: []

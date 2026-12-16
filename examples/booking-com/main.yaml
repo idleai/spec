@@ -1,0 +1,211 @@
+format: spec/product
+
+product:
+  name: Booking.com
+  purpose: Connect a traveler's selected accommodation and terms to a reservation the traveler and property
+    can identify and manage.
+  scope: Follow a traveler from search and price disclosure through confirmation. Room, flight and rental-car
+    changes have different terms and partner responsibilities.
+  people:
+    traveler: The guest comparing accommodations, travel benefits and flight terms.
+    integration: The Demand integration partner presenting prices and creating orders for travelers.
+    property: The accommodation provider processing reservation messages and managing property opportunities.
+
+features:
+  compare-stays:
+    goal: Compare eligible stays and travel benefits.
+    flows:
+      find-accommodation:
+        actor: traveler
+        story: Search available accommodations for dates.
+        when: A traveler knows a destination and check-in and check-out dates.
+        steps:
+          - search:
+              intent: Search for the destination and dates.
+              perform: findRooms
+          - inspect: Open an available property.
+        checks:
+          discover:
+            expect: The traveler can compare accommodation options that match the search and inspect a
+              property before booking.
+            basis: documented
+      earn-genius-level:
+        actor: traveler
+        story: Reach the second Genius level.
+        when: A Level 1 member has four completed qualifying bookings within two years.
+        steps:
+          - book: Book a fifth eligible trip.
+          - qualify:
+              intent: Complete it and check loyalty status.
+              perform: completeQualifyingStay
+        checks:
+          genius:
+            expect: Five completed bookings in the two-year window qualify for Level 2.
+            basis: documented
+      disclose-room-total:
+        actor: integration
+        story: Show the full amount payable for a room.
+        when: A property rate has charges included in its display price and charges payable separately
+          at the property.
+        steps:
+          - search: Read the search price.
+          - total:
+              intent: Review the payable total at booking.
+              perform: roomAmounts
+        checks:
+          price:
+            expect: The display price includes required charges and the booking total also reflects the
+              applicable additional charges paid through or at the property.
+            basis: documented
+      review-genius-benefits:
+        actor: traveler
+        story: Find the benefits and requirements attached to my traveler loyalty level.
+        steps:
+          - start: Open Genius from the account menu.
+          - finish: Inspect the benefits or search for eligible stays.
+      inspect-partner-genius:
+        actor: property
+        story: Determine whether my accommodation qualifies to participate in Genius.
+        steps:
+          - start: Open opportunities for my property.
+          - finish: Inspect partner eligibility and program details.
+      start-traveler-account:
+        actor: traveler
+        story: Sign in and review the Genius enrollment choices before searching for stays.
+        steps:
+          - start: Choose a sign-in method.
+          - finish: Reach the stays search form.
+      explore-travel-card:
+        actor: traveler
+        story: Inspect the travel card benefits and decide whether to begin an application.
+        steps:
+          - start: Open the card benefits.
+          - finish: Inspect the application's initial information requirements.
+      find-flights:
+        actor: traveler
+        story: Discover flight routes and inspect the options for an itinerary.
+        steps:
+          - start: Explore routes or outbound flights.
+          - finish: Inspect a route or continue with the chosen itinerary.
+
+  reserve-a-room:
+    goal: Convert a selected offer into an identifiable reservation.
+    flows:
+      book-a-stay:
+        actor: traveler
+        story: Find an available property, review the total and terms and keep its reservation confirmation.
+        steps:
+          - find-accommodation:
+              use: find-accommodation
+          - disclose-room-total:
+              use: disclose-room-total
+              actor: integration
+          - reserve:
+              actor: integration
+              use: preview-and-order
+      reserve-room:
+        actor: traveler
+        story: Confirm a selected room.
+        when: A traveler has selected a bookable room, reservation dates and payment conditions.
+        steps:
+          - terms: Review the booking conditions.
+          - confirm:
+              intent: Confirm the booking.
+              perform: confirmRoom
+        checks:
+          book:
+            expect: The traveler receives a booking confirmation identifying the reservation.
+            basis: documented
+          confirmRoom-unknown-token:
+            expect: A room can only be confirmed from an issued preview in this integration example.
+            basis: proposed
+      preview-and-order:
+        actor: integration
+        story: Keep preview and order creation distinct.
+        when: A partner has refreshed availability for a selected accommodation.
+        steps:
+          - preview:
+              intent: Preview the current price and cancellation terms.
+              perform: previewOrder
+          - before:
+              perform: guestOrders
+              intent: Verify that the preview did not create a reservation.
+          - create:
+              use: reserve-room
+              actor: traveler
+              intent: Confirm the room from the reviewed preview token.
+          - after:
+              perform: guestOrders
+              intent: Find the resulting reservation for the traveler.
+        checks:
+          quote:
+            expect: The preview creates no reservation. A successful creation is required before displaying
+              an order confirmation.
+            basis: documented
+    uses: [find-accommodation, disclose-room-total]
+
+  manage-reservations:
+    goal: Handle changes under the applicable supplier rules.
+    flows:
+      price-stay-cancellation:
+        actor: traveler
+        story: Apply the accommodation's cancellation deadline.
+        when: A booked rate has a free cancellation cutoff and a penalty beyond that cutoff.
+        steps:
+          - terms: Inspect the booked rate's terms.
+          - cutoff:
+              intent: Compare cancellation before and after the cutoff.
+              perform: roomPenalty
+        checks:
+          cancel:
+            expect: The applicable room policy determines whether cancellation is free and what fee would
+              be due.
+            basis: documented
+      check-flight-cancellation:
+        actor: traveler
+        story: Apply the airline's flight cancellation rules.
+        when: The traveler has selected a flight and wants to check the cost of cancellation.
+        steps:
+          - terms: Inspect the fare policy during booking.
+          - retrieve:
+              intent: Locate the policy again for the confirmed flight.
+              perform: flightConditions
+        checks:
+          flight:
+            expect: The airline's terms govern cancellation and remain available from Manage Booking following
+              confirmation.
+            basis: documented
+      acknowledge-reservation-change:
+        actor: property
+        story: Acknowledge changed or canceled orders.
+        when: A property already processes reservations and a booked guest modifies or cancels a stay.
+        steps:
+          - retrieve: Retrieve the changed or canceled reservation.
+          - acknowledge:
+              intent: Acknowledge that it was processed.
+              perform: acknowledgeChange
+        checks:
+          delivery:
+            expect: The provider receives Booking.com's success acknowledgement for the modification or
+              cancellation message.
+            basis: documented
+      cancel-rental-car:
+        actor: traveler
+        story: Review the refund for a car rental and confirm that the car booking was canceled.
+        steps:
+          - start: Open rental cancellation and inspect its refund terms.
+          - finish: Read the canceled rental booking.
+
+platforms:
+  web:
+    file: web.yaml
+    view_format: html
+  ios:
+    file: ios.yaml
+    view_format: swiftui
+
+includes:
+  model:
+    file: model.yaml
+  examples:
+    file: examples.yaml

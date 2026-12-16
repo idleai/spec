@@ -1,0 +1,203 @@
+format: spec/product
+
+product:
+  name: Fresha
+  purpose: Keep the appointment, its availability and the client's records consistent when a service booking
+    changes.
+  scope: Follow a treatment from the venue’s available slots through checkout, staff calendar changes
+    and any separate deposit refund.
+  people:
+    client: The person booking, paying for or changing a treatment.
+    scheduler: A team member who manages appointments, calendars and payment adjustments for a venue.
+    administrator: The person assigning workspace roles and access.
+
+features:
+  find-a-slot:
+    goal: Offer a time the business can deliver.
+    flows:
+      arrange-a-treatment:
+        actor: client
+        story: Find a time the venue can deliver, meet its payment requirements and secure the appointment.
+        steps:
+          - find-available-time:
+              use: find-available-time
+              actor: scheduler
+          - secure-booking:
+              use: secure-booking
+          - book-appointment:
+              use: book-appointment
+      book-appointment:
+        actor: client
+        story: Book an available appointment.
+        when: A client has selected an online service at a business with open appointment times.
+        steps:
+          - choose: Choose the service, professional if offered, and time.
+          - confirm:
+              intent: Confirm the appointment.
+              perform: bookSlot
+        checks:
+          book:
+            expect: The client receives a booking confirmation identifying the appointment.
+            basis: documented
+          bookSlot-slot-taken:
+            expect: Competing bookings cannot occupy the same slot.
+            basis: proposed
+      find-available-time:
+        actor: scheduler
+        story: Intersect service and staff availability.
+        when: A service can start at 08:00 but its assigned professional's shift begins at 09:00. The
+          location and resource are available.
+        steps:
+          - service: View the service as an online client.
+          - openings:
+              intent: Inspect the earliest slot.
+              perform: findOpenSlots
+        checks:
+          availability:
+            expect: No 08:00 slot is offered. The first possible start is 09:00 within the shared availability.
+            basis: documented
+      join-as-client:
+        actor: client
+        story: Create an account and discover salons I can book.
+        steps:
+          - start: Open the account form.
+          - finish: Reach the venue discovery feed.
+    uses: [secure-booking]
+
+  manage-appointments:
+    goal: Change bookings while preserving records and access.
+    flows:
+      move-appointment:
+        actor: scheduler
+        story: Keep the same appointment's linked records.
+        when: An existing appointment has attached notes and a completed form, and a new time is free
+          at the same location.
+        steps:
+          - move:
+              intent: Reschedule the appointment to that time.
+              perform: moveBooking
+          - inspect:
+              intent: Inspect the appointment at the new time.
+              perform: readBooking
+        checks:
+          reschedule:
+            expect: The booking has the new time and the existing notes and forms still belong to it.
+            basis: documented
+          moveBooking-slot-taken:
+            expect: A failed move preserves the original slot and linked records.
+            basis: proposed
+      cancel-appointment:
+        actor: scheduler
+        story: Free a canceled appointment slot.
+        when: The business has a confirmed booking occupying a calendar slot.
+        steps:
+          - cancel:
+              intent: Cancel it from the calendar.
+              perform: cancelBooking
+          - calendar: Check the team calendar for the cancellation result.
+          - history:
+              intent: Check the calendar and appointment history.
+              perform: readBooking
+        checks:
+          cancel:
+            expect: The slot is freed and the cancellation remains in the appointment list and the client's
+              profile.
+            basis: documented
+      assign-team-access:
+        actor: administrator
+        story: Give named roles different access.
+        when: Two team roles need different access to catalog management and payment settings.
+        steps:
+          - configure:
+              intent: Configure role permissions.
+              perform: setRoleAccess
+          - inspect:
+              intent: Compare the areas available to each assigned team member.
+              perform: roleAccess
+        checks:
+          permission:
+            expect: Access to managing the catalog and to payments is governed by the permissions assigned
+              to each role.
+            basis: documented
+      inspect-calendar:
+        actor: scheduler
+        story: See the schedule across staff and open one appointment in context.
+        steps:
+          - start: Open the team calendar.
+          - finish: Inspect an appointment in the week view.
+      mark-no-show:
+        actor: scheduler
+        story: Record a missed visit so the team can see what happened to that appointment.
+        steps:
+          - start: Select a booked appointment.
+          - finish: Read the calendar's no-show confirmation.
+      change-my-visit:
+        actor: client
+        story: Choose a new time for an existing visit and find its updated appointment details.
+        steps:
+          - start: Open the appointment's rescheduling options.
+          - finish: Read the appointment after confirming the new time.
+      cancel-my-visit:
+        actor: client
+        story: Release a prepaid booking and track the separate refund status.
+        steps:
+          - start: Open the prepaid booking's cancellation terms.
+          - finish: Read the canceled appointment and pending refund.
+
+  protect-payments:
+    goal: Honor booking protection and deposit terms.
+    flows:
+      secure-booking:
+        actor: client
+        story: Enforce appointment protection at checkout.
+        when: The business requires a card or upfront payment to secure an online appointment.
+        steps:
+          - slot: Choose an eligible slot.
+          - payment:
+              intent: Inspect the final booking requirements.
+              perform: bookingRequirements
+        checks:
+          protect:
+            expect: The client must supply the required payment or card details to secure the appointment.
+            basis: documented
+      price-late-cancellation:
+        actor: scheduler
+        story: Limit the late cancellation charge.
+        when: A client agreed to a late cancellation fee under an appointment protection policy.
+        steps:
+          - cancel: Cancel late.
+          - fee:
+              intent: Select the fee and inspect the charge amount.
+              perform: cancellationCharge
+        checks:
+          fee:
+            expect: The amount the business may charge is bounded by the fee the client agreed to.
+            basis: documented
+      refund-deposit:
+        actor: scheduler
+        story: Return a deposit while retaining the booking.
+        when: A scheduled appointment holds an upfront deposit.
+        steps:
+          - refund:
+              intent: Refund the deposit from the appointment's payment actions.
+              perform: refundDeposit
+          - reopen: Reopen the calendar.
+        checks:
+          deposit:
+            expect: The refund goes back to the original payment method and the appointment stays in the
+              calendar.
+            basis: documented
+
+platforms:
+  web:
+    file: web.yaml
+    view_format: html
+  ios:
+    file: ios.yaml
+    view_format: swiftui
+
+includes:
+  model:
+    file: model.yaml
+  examples:
+    file: examples.yaml

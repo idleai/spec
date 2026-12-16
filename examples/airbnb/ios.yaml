@@ -1,0 +1,282 @@
+platform: ios
+coverage: {status: partial}
+
+flows:
+  cancel-stay:
+    title: Cancelling a reservation
+    visits:
+      - screen: manage-reservation
+      - screen: cancellation-reason
+        via: {kind: control, control: cancel-reservation}
+      - screen: refund-review
+        via: {kind: sequence-only}
+      - screen: canceled-reservation
+        via: {kind: control, control: cancel-reservation-button}
+    implements:
+      cancel-stay: {open: 1, reason: 2, refund: 3, confirm: 3, result: 4}
+
+  request-stay:
+    title: Booking a home
+    visits:
+      - screen: room-listing
+      - screen: stay-summary
+        via: {kind: control, control: reserve-button}
+      - screen: payment-methods
+        via: {kind: sequence-only}
+      - screen: review-booking-request
+        via: {kind: sequence-only}
+      - screen: request-pending
+        via: {kind: sequence-only}
+    implements:
+      request-stay: {select: 1, price: 2, payment: 3, submit: 4, pending: 5}
+
+  message-host:
+    title: Message a host
+    visits:
+      - screen: contact-host
+      - screen: booking-conversation
+        via: {kind: control, control: message-host-row}
+    implements:
+      message-host: {context: 1, open: 2}
+
+  onboard-2026:
+    title: Onboarding
+    visits:
+      - screen: enter-email
+      - screen: account-details
+        via: {kind: sequence-only}
+      - screen: community-commitment
+        via: {kind: control, control: agree-continue}
+      - screen: explore
+        via: {kind: sequence-only}
+    implements:
+      open-account: {identify: 1, details: 2, commitment: 3, explore: 4}
+
+  onboard-2025:
+    title: Onboarding
+    visits:
+      - screen: email-sign-in
+      - screen: finish-registration
+        via: {kind: sequence-only}
+      - screen: accept-commitment
+        via: {kind: sequence-only}
+      - screen: explore-homes
+        via: {kind: sequence-only}
+    implements:
+      open-account: {identify: 1, details: 2, commitment: 3, explore: 4}
+
+  onboard-2023:
+    title: Onboarding
+    visits:
+      - screen: email-login
+      - screen: marketing-preferences
+        via: {kind: sequence-only}
+      - screen: confirm-commitment
+        via: {kind: control, control: marketing-opt-out-checkbox}
+      - screen: explore-cabins
+        via: {kind: sequence-only}
+    implements:
+      open-account: {identify: 1, details: 2, commitment: 3, explore: 4}
+
+screens:
+  manage-reservation:
+    title: Manage reservation
+    regions:
+      - {id: reservation-actions, name: Reservation actions, parent: viewport}
+    controls:
+      - {id: cancel-reservation, role: button, region: reservation-actions, label: Cancel reservation}
+    checks: []
+
+  cancellation-reason:
+    title: Cancellation reason
+    regions:
+      - {id: reason-options, name: Reason options list, parent: viewport}
+    controls:
+      - {id: reason-no-longer, role: list item, region: reason-options, label: I no longer need accommodations}
+    checks: []
+
+  refund-review:
+    title: Refund review
+    regions:
+      - {id: action-footer, name: Action footer, parent: viewport}
+    controls:
+      - {id: cancel-reservation-button, role: button, region: action-footer, label: Cancel Reservation}
+    checks:
+      - ref: viewport
+        given: The guest opened cancellation for a refundable stay.
+        probe: Read the amount above the cancellation action.
+        expect: The refund amount is visible before the guest confirms.
+    bindings:
+      - action: previewCancellation
+        inputs: {reservationId: currentReservation, at: now}
+      - control: cancel-reservation-button
+        action: cancelStay
+        inputs: {reservationId: currentReservation, at: now}
+
+  canceled-reservation:
+    title: Canceled reservation
+    regions: []
+    controls: []
+    checks: []
+    bindings:
+      - action: readBooking
+        inputs: {id: currentBooking, at: now}
+
+  room-listing:
+    title: Room listing
+    regions:
+      - {id: booking-bar, name: Sticky booking bar, parent: viewport}
+    controls:
+      - {id: reserve-button, role: primary button, region: booking-bar, label: Reserve}
+    checks: []
+
+  stay-summary:
+    title: Stay summary
+    regions: []
+    controls: []
+    checks: []
+    bindings:
+      - action: quoteStay
+        inputs: {stay: selectedStay}
+
+  payment-methods:
+    title: Payment methods
+    regions:
+      - {id: payment-method-card, name: Payment method card, parent: viewport}
+    controls:
+      - {id: credit-debit-option, role: radio, region: payment-method-card, label: Credit or debit card}
+    checks: []
+
+  review-booking-request:
+    title: Review booking request
+    regions:
+      - {id: booking-footer, name: Booking footer, parent: viewport}
+    controls:
+      - {id: request-to-book-cta, role: button, region: booking-footer, label: Request to book}
+    checks: []
+    bindings:
+      - control: request-to-book-cta
+        action: requestStay
+        inputs: {stay: selectedStay, at: now}
+
+  request-pending:
+    title: Request pending
+    regions: []
+    controls: []
+    checks: []
+    bindings:
+      - action: readBooking
+        inputs: {id: currentBooking, at: now}
+
+  contact-host:
+    title: Contact host
+    regions:
+      - {id: action-list, name: Reservation action list, parent: viewport}
+    controls:
+      - {id: message-host-row, role: button, region: action-list, label: Message Host}
+    checks: []
+
+  booking-conversation:
+    title: Booking conversation
+    regions:
+      - {id: composer-panel, name: Composer panel, parent: viewport}
+    controls:
+      - {id: send-message, role: button, region: composer-panel, label: Send message}
+    checks: []
+    bindings:
+      - action: openThread
+        inputs: {context: conversation}
+      - control: send-message
+        action: sendMessage
+        inputs: {context: conversation, body: draftMessage}
+
+  enter-email:
+    title: Enter email
+    regions:
+      - {id: form-pane, name: Form pane, parent: viewport}
+    controls:
+      - {id: continue-button, role: button, region: form-pane, label: Continue}
+    checks: []
+
+  account-details:
+    title: Account details
+    regions:
+      - {id: form-pane, name: Account details form, parent: viewport}
+    controls:
+      - {id: agree-continue, role: button, region: form-pane, label: Agree and continue}
+    checks: []
+
+  community-commitment:
+    title: Community commitment
+    regions:
+      - {id: action-footer, name: Action footer, parent: viewport}
+    controls:
+      - {id: agree-continue, role: button, region: action-footer, label: Agree and continue}
+    checks: []
+
+  explore:
+    title: Explore
+    regions: []
+    controls: []
+    checks: []
+
+  email-sign-in:
+    title: Email sign in
+    regions:
+      - {id: primary-action-section, name: Primary action, parent: viewport}
+    controls:
+      - {id: continue-button, role: button, region: primary-action-section, label: Continue}
+    checks: []
+
+  finish-registration:
+    title: Finish registration
+    regions:
+      - {id: action-area, name: Primary action area, parent: viewport}
+    controls:
+      - {id: agree-and-continue, role: button (primary), region: action-area, label: Agree and continue}
+    checks: []
+
+  accept-commitment:
+    title: Accept commitment
+    regions:
+      - {id: action-stack, name: Action stack, parent: viewport}
+    controls:
+      - {id: agree-and-continue, role: button, region: action-stack, label: Agree and continue}
+    checks: []
+
+  explore-homes:
+    title: Explore homes
+    regions: []
+    controls: []
+    checks: []
+
+  email-login:
+    title: Email login
+    regions:
+      - {id: email-form, name: Email sign-in form, parent: viewport}
+    controls:
+      - {id: continue-email, role: button, region: email-form, label: Continue}
+    checks: []
+
+  marketing-preferences:
+    title: Marketing preferences
+    regions:
+      - {id: marketing-consent, name: Marketing consent, parent: viewport}
+    controls:
+      - {id: marketing-opt-out-checkbox, role: checkbox, region: marketing-consent, label: I don't want to receive marketing messages
+            from the service}
+    checks: []
+
+  confirm-commitment:
+    title: Confirm commitment
+    regions:
+      - {id: action-footer, name: Action footer, parent: viewport}
+    controls:
+      - {id: agree-and-continue, role: button, region: action-footer, label: Agree and continue}
+    checks: []
+
+  explore-cabins:
+    title: Explore cabins
+    regions: []
+    controls: []
+    checks: []

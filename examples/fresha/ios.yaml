@@ -1,0 +1,138 @@
+platform: ios
+coverage: {status: partial}
+
+flows:
+  join-as-client:
+    title: Onboarding
+    visits:
+      - screen: email-sign-in
+      - screen: recommended-salons
+        via: {kind: sequence-only}
+    implements:
+      join-as-client: {start: 1, finish: 2}
+
+  cancel-my-visit:
+    title: Canceling an appointment
+    visits:
+      - screen: confirm-cancellation
+      - screen: pending-refund
+        via: {kind: sequence-only}
+    implements:
+      cancel-my-visit: {start: 1, finish: 2}
+
+  join-as-client-2:
+    title: Onboarding
+    visits:
+      - screen: phone-sign-in
+      - screen: nearby-salons
+        via: {kind: sequence-only}
+    implements:
+      join-as-client: {start: 1, finish: 2}
+
+  book-appointment:
+    title: Booking an appointment
+    visits:
+      - screen: choose-a-time
+      - screen: booking-checkout
+        via: {kind: sequence-only}
+      - screen: appointment-confirmed
+        via: {kind: sequence-only}
+    implements:
+      book-appointment: {choose: 1, confirm: 3}
+      secure-booking: {slot: 1, payment: 2}
+
+  change-my-visit:
+    title: Rescheduling an appointment
+    visits:
+      - screen: confirm-reschedule
+      - screen: updated-appointment
+        via: {kind: sequence-only}
+    implements:
+      change-my-visit: {start: 1, finish: 2}
+
+screens:
+  email-sign-in:
+    title: Email sign in
+    regions:
+      - {id: email-form, name: Email entry form, parent: viewport}
+    controls:
+      - {id: email-field, role: field, region: email-form, label: Email address}
+    checks: []
+
+  recommended-salons:
+    title: Recommended salons
+    regions: []
+    controls: []
+    checks: []
+
+  confirm-cancellation:
+    title: Confirm cancellation
+    regions:
+      - {id: action-bar, name: Bottom action bar, parent: viewport}
+    controls:
+      - {id: yes-cancel, role: button, region: action-bar, label: 'Yes, cancel'}
+    checks: []
+
+  pending-refund:
+    title: Pending refund
+    regions: []
+    controls: []
+    checks:
+      - ref: viewport
+        given: The client canceled a prepaid appointment.
+        probe: Read the refund status on the appointment.
+        expect: A pending refund is distinguishable from a completed refund.
+
+  phone-sign-in:
+    title: Phone sign in
+    regions:
+      - {id: alternate-methods, name: Alternate sign-in methods, parent: viewport}
+    controls:
+      - {id: continue-email, role: button, region: alternate-methods, label: Continue with email}
+    checks: []
+
+  nearby-salons:
+    title: Nearby salons
+    regions: []
+    controls: []
+    checks: []
+
+  choose-a-time:
+    title: Choose a time
+    regions:
+      - {id: footer-bar, name: Price and continue footer, parent: viewport}
+    controls:
+      - {id: continue-button, role: button, region: footer-bar, label: Continue}
+    checks: []
+
+  booking-checkout:
+    title: Booking checkout
+    regions: []
+    controls: []
+    checks: []
+    bindings:
+      - action: bookingRequirements
+        inputs: {requiresCard: bookingRequirementsRequiresCard, deposit: bookingRequirementsDeposit}
+
+  appointment-confirmed:
+    title: Appointment confirmed
+    regions: []
+    controls: []
+    checks: []
+
+  confirm-reschedule:
+    title: Confirm reschedule
+    regions:
+      - {id: action-row, name: Bottom action row, parent: viewport}
+    controls:
+      - {id: continue, role: button, region: action-row, label: Continue}
+    checks: []
+
+  updated-appointment:
+    title: Updated appointment
+    regions: []
+    controls: []
+    checks: []
+    bindings:
+      - action: readBooking
+        inputs: {appointment: readBookingAppointment}

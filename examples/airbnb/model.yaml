@@ -1,0 +1,1011 @@
+types:
+  Id:
+    type: string
+    minLength: 1
+  Text:
+    type: string
+    minLength: 1
+  Date:
+    type: string
+    format: date
+  Instant:
+    type: string
+    format: date-time
+  Count:
+    type: integer
+    minimum: 0
+  PartySize:
+    type: integer
+    minimum: 1
+  Cents:
+    type: integer
+    minimum: 0
+  SignedCents:
+    type: integer
+  Currency:
+    type: string
+    pattern: ^[A-Z]{3}$
+  Flag:
+    type: boolean
+  Decision:
+    type: string
+    enum: [accept, decline]
+  MessageContext:
+    type: string
+    enum: [listing, request, reservation]
+  Home:
+    description: Listing identity persists across searches and reservations. Alder Loft is H17 and Birch
+      Studio is H23.
+    type: object
+    required: [id, host, title, city, capacity, amenities, bookingMode, timeZone, currency, nightCents,
+      cleaningCents, taxByNights, arrivalTime, entry, checkoutTime, departure]
+    properties:
+      id:
+        $ref: '#/$defs/Id'
+      host:
+        $ref: '#/$defs/Id'
+      title:
+        $ref: '#/$defs/Text'
+      city:
+        $ref: '#/$defs/Text'
+      capacity:
+        $ref: '#/$defs/PartySize'
+      amenities:
+        type: array
+        items:
+          $ref: '#/$defs/Text'
+      bookingMode:
+        type: string
+        enum: [host-approval, instant]
+      timeZone:
+        $ref: '#/$defs/Text'
+      currency:
+        $ref: '#/$defs/Currency'
+      nightCents:
+        $ref: '#/$defs/Cents'
+      cleaningCents:
+        $ref: '#/$defs/Cents'
+      taxByNights:
+        type: object
+        additionalProperties:
+          $ref: '#/$defs/Cents'
+      arrivalTime:
+        $ref: '#/$defs/Text'
+      entry:
+        $ref: '#/$defs/Text'
+      checkoutTime:
+        $ref: '#/$defs/Text'
+      departure:
+        $ref: '#/$defs/Text'
+    additionalProperties: false
+  StaySelection:
+    type: object
+    required: [homeId, checkIn, checkOut, guests]
+    properties:
+      homeId:
+        $ref: '#/$defs/Id'
+      checkIn:
+        $ref: '#/$defs/Date'
+      checkOut:
+        $ref: '#/$defs/Date'
+      guests:
+        $ref: '#/$defs/PartySize'
+    additionalProperties: false
+  SearchCriteria:
+    type: object
+    required: [city, checkIn, checkOut, guests, amenities]
+    properties:
+      city:
+        $ref: '#/$defs/Text'
+      checkIn:
+        $ref: '#/$defs/Date'
+      checkOut:
+        $ref: '#/$defs/Date'
+      guests:
+        $ref: '#/$defs/PartySize'
+      amenities:
+        type: array
+        items:
+          $ref: '#/$defs/Text'
+    additionalProperties: false
+  Quote:
+    description: One quoted set of terms binds listing, dates, party, currency and a price breakdown.
+      A proposed change has a separate quote from the confirmed terms.
+    type: object
+    required: [homeId, checkIn, checkOut, guests, currency, totalCents, nights, nightsCents, cleaningCents,
+      taxCents]
+    properties:
+      homeId:
+        $ref: '#/$defs/Id'
+      checkIn:
+        $ref: '#/$defs/Date'
+      checkOut:
+        $ref: '#/$defs/Date'
+      guests:
+        $ref: '#/$defs/PartySize'
+      currency:
+        $ref: '#/$defs/Currency'
+      totalCents:
+        $ref: '#/$defs/Cents'
+      nights:
+        $ref: '#/$defs/Count'
+      nightsCents:
+        $ref: '#/$defs/Cents'
+      cleaningCents:
+        $ref: '#/$defs/Cents'
+      taxCents:
+        $ref: '#/$defs/Cents'
+    additionalProperties: false
+  Night:
+    description: One listing ID plus one local calendar date denotes the night beginning on that date.
+      The checkout date is outside the booked interval.
+    type: object
+    required: [homeId, date, state]
+    properties:
+      homeId:
+        $ref: '#/$defs/Id'
+      date:
+        $ref: '#/$defs/Date'
+      state:
+        type: string
+        enum: [open, manually-blocked, held, reserved]
+    additionalProperties: false
+  ThreadRef:
+    type: object
+    required: [kind, id]
+    properties:
+      kind:
+        $ref: '#/$defs/MessageContext'
+      id:
+        $ref: '#/$defs/Id'
+      stay:
+        $ref: '#/$defs/StaySelection'
+    additionalProperties: false
+    if:
+      properties:
+        kind:
+          const: listing
+    then:
+      required: [stay]
+  Message:
+    type: object
+    required: [author, body]
+    properties:
+      author:
+        $ref: '#/$defs/Id'
+      body:
+        $ref: '#/$defs/Text'
+    additionalProperties: false
+  Thread:
+    description: The guest, the host and the listing identify the inquiry context in this example. Booking
+      and change requests have their own identities.
+    type: object
+    required: [id, context, homeId, guest, host, messages]
+    properties:
+      id:
+        $ref: '#/$defs/Id'
+      context:
+        $ref: '#/$defs/ThreadRef'
+      homeId:
+        $ref: '#/$defs/Id'
+      guest:
+        $ref: '#/$defs/Id'
+      host:
+        $ref: '#/$defs/Id'
+      messages:
+        type: array
+        items:
+          $ref: '#/$defs/Message'
+    additionalProperties: false
+  Request:
+    description: A request has its own identity and refers to one listing, date interval and booking guest.
+      BR7 is the example request.
+    type: object
+    required: [id, guest, state, selection, submittedAt, hostDeadline]
+    properties:
+      id:
+        $ref: '#/$defs/Id'
+      guest:
+        $ref: '#/$defs/Id'
+      state:
+        type: string
+        enum: [pending, accepted, declined, expired, withdrawn, awaiting-payment]
+      selection:
+        $ref: '#/$defs/StaySelection'
+      submittedAt:
+        $ref: '#/$defs/Instant'
+      hostDeadline:
+        $ref: '#/$defs/Instant'
+      paymentDeadline:
+        $ref: '#/$defs/Instant'
+      reservationId:
+        $ref: '#/$defs/Id'
+    additionalProperties: false
+  Reservation:
+    description: One confirmation identifier follows the same stay across guest and host views and approved
+      date changes. R7 is the example stay.
+    type: object
+    required: [id, guest, invited, state, homeId, checkIn, checkOut, guests, currency, totalCents, paidCents]
+    properties:
+      id:
+        $ref: '#/$defs/Id'
+      guest:
+        $ref: '#/$defs/Id'
+      invited:
+        type: array
+        items:
+          $ref: '#/$defs/Id'
+      state:
+        type: string
+        enum: [confirmed, canceled, completed]
+      homeId:
+        $ref: '#/$defs/Id'
+      checkIn:
+        $ref: '#/$defs/Date'
+      checkOut:
+        $ref: '#/$defs/Date'
+      guests:
+        $ref: '#/$defs/PartySize'
+      currency:
+        $ref: '#/$defs/Currency'
+      totalCents:
+        $ref: '#/$defs/Cents'
+      paidCents:
+        $ref: '#/$defs/Cents'
+    additionalProperties: false
+  BookingView:
+    type: object
+    required: [id, state, homeId, checkIn, checkOut, guests, currency, totalCents]
+    properties:
+      id:
+        $ref: '#/$defs/Id'
+      state:
+        type: string
+        enum: [pending, accepted, declined, expired, withdrawn, awaiting-payment, confirmed, canceled,
+          completed]
+      homeId:
+        $ref: '#/$defs/Id'
+      checkIn:
+        $ref: '#/$defs/Date'
+      checkOut:
+        $ref: '#/$defs/Date'
+      guests:
+        $ref: '#/$defs/PartySize'
+      currency:
+        $ref: '#/$defs/Currency'
+      totalCents:
+        $ref: '#/$defs/Cents'
+      requestId:
+        $ref: '#/$defs/Id'
+      reservationId:
+        $ref: '#/$defs/Id'
+      changeCount:
+        $ref: '#/$defs/Count'
+      changeState:
+        type: string
+        enum: [pending, accepted, declined]
+      hostDeadline:
+        $ref: '#/$defs/Instant'
+      paymentDeadline:
+        $ref: '#/$defs/Instant'
+      held:
+        $ref: '#/$defs/Flag'
+    additionalProperties: false
+  ChangeQuote:
+    type: object
+    required: [reservationId, selection, currency, oldTotalCents, newTotalCents, deltaCents]
+    properties:
+      reservationId:
+        $ref: '#/$defs/Id'
+      selection:
+        $ref: '#/$defs/StaySelection'
+      currency:
+        $ref: '#/$defs/Currency'
+      oldTotalCents:
+        $ref: '#/$defs/Cents'
+      newTotalCents:
+        $ref: '#/$defs/Cents'
+      deltaCents:
+        $ref: '#/$defs/SignedCents'
+    additionalProperties: false
+  Change:
+    description: Each proposed revision has its own identity and points to one existing reservation. C1
+      proposes different dates for R7.
+    type: object
+    required: [id, state, quote]
+    properties:
+      id:
+        $ref: '#/$defs/Id'
+      state:
+        type: string
+        enum: [pending, accepted, declined]
+      quote:
+        $ref: '#/$defs/ChangeQuote'
+    additionalProperties: false
+  Adjustment:
+    description: An adjustment refers to its reservation and its accepted change or cancellation. It carries
+      an amount, currency and direction. Bank posting is a separate event.
+    type: object
+    required: [id, reservationId, causeId, currency, deltaCents, destination]
+    properties:
+      id:
+        $ref: '#/$defs/Id'
+      reservationId:
+        $ref: '#/$defs/Id'
+      causeId:
+        $ref: '#/$defs/Id'
+      currency:
+        $ref: '#/$defs/Currency'
+      deltaCents:
+        $ref: '#/$defs/SignedCents'
+      destination:
+        type: string
+        enum: [original-payment-method, original-card]
+    additionalProperties: false
+  Balance:
+    type: object
+    required: [reservationId, currency, paidCents, adjustments, netCents]
+    properties:
+      reservationId:
+        $ref: '#/$defs/Id'
+      currency:
+        $ref: '#/$defs/Currency'
+      paidCents:
+        $ref: '#/$defs/Cents'
+      adjustments:
+        type: array
+        items:
+          $ref: '#/$defs/Adjustment'
+      netCents:
+        $ref: '#/$defs/Cents'
+    additionalProperties: false
+  CancellationQuote:
+    type: object
+    required: [reservationId, currency, paidCents, refundCents]
+    properties:
+      reservationId:
+        $ref: '#/$defs/Id'
+      currency:
+        $ref: '#/$defs/Currency'
+      paidCents:
+        $ref: '#/$defs/Cents'
+      refundCents:
+        $ref: '#/$defs/Cents'
+    additionalProperties: false
+  ArrivalDetails:
+    type: object
+    required: [reservationId, homeId, checkIn, localTime, timeZone, instructions]
+    properties:
+      reservationId:
+        $ref: '#/$defs/Id'
+      homeId:
+        $ref: '#/$defs/Id'
+      checkIn:
+        $ref: '#/$defs/Date'
+      localTime:
+        $ref: '#/$defs/Text'
+      timeZone:
+        $ref: '#/$defs/Text'
+      instructions:
+        $ref: '#/$defs/Text'
+    additionalProperties: false
+  CheckoutDetails:
+    type: object
+    required: [reservationId, homeId, checkOut, localTime, timeZone, instructions]
+    properties:
+      reservationId:
+        $ref: '#/$defs/Id'
+      homeId:
+        $ref: '#/$defs/Id'
+      checkOut:
+        $ref: '#/$defs/Date'
+      localTime:
+        $ref: '#/$defs/Text'
+      timeZone:
+        $ref: '#/$defs/Text'
+      instructions:
+        $ref: '#/$defs/Text'
+    additionalProperties: false
+  Review:
+    description: One review is identified here by reservation and author role. The guest and host each
+      own a separate submission.
+    type: object
+    required: [reservationId, author, body, state]
+    properties:
+      reservationId:
+        $ref: '#/$defs/Id'
+      author:
+        $ref: '#/$defs/Id'
+      body:
+        $ref: '#/$defs/Text'
+      state:
+        type: string
+        enum: [unpublished, published]
+    additionalProperties: false
+  MoneyResponse:
+    type: string
+    enum: [pay, counter, decline]
+  MoneyRequest:
+    type: object
+    properties:
+      id:
+        $ref: '#/$defs/Id'
+      recipient:
+        $ref: '#/$defs/Id'
+      currency:
+        $ref: '#/$defs/Currency'
+      requestedCents:
+        $ref: '#/$defs/Cents'
+      response:
+        enum: [open, pay, counter, decline]
+      offeredCents:
+        $ref: '#/$defs/Cents'
+    required: [id, recipient, currency, requestedCents, response, offeredCents]
+    additionalProperties: false
+  RequestCharge:
+    type: object
+    required: [id, request, cents, currency, method, state]
+    additionalProperties: false
+    properties:
+      id:
+        $ref: '#/$defs/Id'
+      request:
+        $ref: '#/$defs/Id'
+      cents:
+        $ref: '#/$defs/Cents'
+      currency:
+        $ref: '#/$defs/Currency'
+      method:
+        $ref: '#/$defs/Id'
+      state:
+        enum: [collected, refunded]
+actions:
+  searchHomes:
+    flow: find-home
+    kind: query
+    inputs:
+      criteria: SearchCriteria
+      at: Instant
+    result: Id[]
+    checks: [filter, documented-discover]
+  quoteStay:
+    flow: price-stay
+    kind: query
+    inputs:
+      stay: StaySelection
+    result: Quote
+    checks: [price]
+  openThread:
+    flow: message-host
+    kind: query
+    inputs:
+      context: ThreadRef
+    result: Thread
+    checks: [thread-context, documented-contact]
+  sendMessage:
+    flow: message-host
+    kind: command
+    inputs:
+      context: ThreadRef
+      body: Text
+    result: Thread
+    checks: [inquiry, thread-context, documented-contact]
+  blockNight:
+    flow: manage-calendar
+    kind: command
+    inputs:
+      homeId: Id
+      date: Date
+    result: Night
+    checks: [block]
+  bookInstantly:
+    flow: instant-book
+    kind: command
+    inputs:
+      stay: StaySelection
+      at: Instant
+    result: BookingView
+    checks: [instant, documented-instant]
+  requestStay:
+    flow: request-stay
+    kind: command
+    inputs:
+      stay: StaySelection
+      at: Instant
+    result: BookingView
+    checks: [pending, decision]
+  withdrawRequest:
+    flow: withdraw-request
+    kind: command
+    inputs:
+      requestId: Id
+      at: Instant
+    result: BookingView
+    checks: [withdraw, decision]
+    changes:
+      - entity: Request
+        field: state
+        from: pending
+        to: withdrawn
+        when: Guest withdraws before acceptance.
+  decideBooking:
+    flow: decide-request
+    kind: command
+    inputs:
+      requestId: Id
+      decision: Decision
+      at: Instant
+    result: BookingView
+    checks: [accept, decline, hold, decision, payment]
+    changes:
+      - entity: Request
+        field: state
+        from: pending
+        to: accepted
+        when: Host accepts and payment succeeds.
+      - entity: Request
+        field: state
+        from: pending
+        to: declined
+        when: Host declines.
+      - entity: Request
+        field: state
+        from: pending
+        to: awaiting-payment
+        when: Host accepts and payment fails.
+  expireRequest:
+    flow: decide-request
+    kind: command
+    inputs:
+      requestId: Id
+      at: Instant
+    result: BookingView
+    checks: [expire-request, decision]
+    changes:
+      - entity: Request
+        field: state
+        from: pending
+        to: expired
+        when: The host-response window closes.
+  retryPayment:
+    flow: recover-payment
+    kind: command
+    inputs:
+      requestId: Id
+      at: Instant
+    result: BookingView
+    service: payments
+    checks: [recover, decision, payment]
+    changes:
+      - entity: Request
+        field: state
+        from: awaiting-payment
+        to: accepted
+        when: A replacement payment succeeds in time.
+  expirePayment:
+    flow: recover-payment
+    kind: command
+    inputs:
+      requestId: Id
+      at: Instant
+    result: BookingView
+    service: payments
+    checks: [release, documented-payment, decision, payment]
+    changes:
+      - entity: Request
+        field: state
+        from: awaiting-payment
+        to: withdrawn
+        when: The separate payment window closes.
+  readBooking:
+    flow: read-trip
+    kind: query
+    inputs:
+      id: Id
+      at: Instant
+    result: BookingView
+    checks: [pending, change-pending, booking-lookup, terms]
+    errors:
+      booking_unavailable: booking-lookup
+  quoteChange:
+    flow: propose-change
+    kind: query
+    inputs:
+      reservationId: Id
+      proposed: StaySelection
+    result: ChangeQuote
+    checks: [change-quote]
+  proposeChange:
+    flow: propose-change
+    kind: command
+    inputs:
+      reservationId: Id
+      proposed: StaySelection
+      at: Instant
+    result: Change
+    checks: [booker-only, change-pending, terms]
+    errors:
+      booking_guest_required: booker-only
+  decideChange:
+    flow: decide-change
+    kind: command
+    inputs:
+      changeId: Id
+      decision: Decision
+    result: Change
+    checks: [amend, decline-change, documented-change, terms]
+    changes:
+      - entity: Change
+        field: state
+        from: pending
+        to: accepted
+        when: The host accepts the proposal.
+      - entity: Change
+        field: state
+        from: pending
+        to: declined
+        when: The host declines the proposal.
+  reconcileChange:
+    flow: reconcile-change
+    kind: command
+    inputs:
+      changeId: Id
+    result: Adjustment
+    service: payments
+    checks: [settle, reconcile-once, documented-change, net-error]
+  readBalance:
+    flow: reconcile-change
+    kind: query
+    inputs:
+      reservationId: Id
+    result: Balance
+    service: payments
+    checks: [documented-change, net-error]
+  previewCancellation:
+    flow: cancel-stay
+    kind: query
+    inputs:
+      reservationId: Id
+      at: Instant
+    result: CancellationQuote
+    checks: [preview]
+  cancelStay:
+    flow: cancel-stay
+    kind: command
+    inputs:
+      reservationId: Id
+      at: Instant
+    result: BookingView
+    checks: [cancel, documented-cancel]
+    changes:
+      - entity: Reservation
+        field: state
+        from: confirmed
+        to: canceled
+        when: The guest explicitly confirms cancellation.
+  getArrival:
+    flow: arrive
+    kind: query
+    inputs:
+      reservationId: Id
+      at: Instant
+    result: ArrivalDetails
+    checks: [arrival, arrival-window]
+    errors:
+      arrival_not_released: arrival-window
+  getCheckout:
+    flow: check-out
+    kind: query
+    inputs:
+      reservationId: Id
+    result: CheckoutDetails
+    checks: [checkout]
+  submitReview:
+    flow: exchange-reviews
+    kind: command
+    inputs:
+      reservationId: Id
+      body: Text
+      at: Instant
+    result: Review
+    checks: [blind, ineligible, reviews]
+    errors:
+      ineligible_review: ineligible
+  publishReviews:
+    flow: exchange-reviews
+    kind: command
+    inputs:
+      reservationId: Id
+      at: Instant
+    result: Review[]
+    checks: [publish, reviews]
+    changes:
+      - entity: Review
+        field: state
+        from: unpublished
+        to: published
+        when: Both parties submit or the review window closes.
+  respondToMoneyRequest:
+    flow: resolve-money-request
+    kind: command
+    inputs:
+      requestId: Id
+      response: MoneyResponse
+      counterCents: Cents
+    result: MoneyRequest
+    checks: [documented-resolution]
+    changes:
+      - entity: MoneyRequest
+        field: response
+        from: open
+        to: pay
+        when: The recipient selects pay.
+      - entity: MoneyRequest
+        field: response
+        from: open
+        to: counter
+        when: The recipient selects counter.
+      - entity: MoneyRequest
+        field: response
+        from: open
+        to: decline
+        when: The recipient selects decline.
+  refundExpiredRequest:
+    flow: decide-request
+    kind: command
+    inputs:
+      requestId: Id
+    result: RequestCharge
+    checks: [documented-expiry]
+    changes:
+      - entity: RequestCharge
+        field: state
+        from: collected
+        to: refunded
+storage:
+  partition: Listings and local nights are public availability inputs. Booking, messages and stay records
+    are visible to their authorized participants. Payment and deadline workers act on the same booking
+    identities.
+  resources: [Home, Night, Quote, Thread, Request, Reservation, Change, Adjustment, Review, MoneyRequest,
+    RequestCharge]
+  keys:
+    Home: [id]
+    Night: [homeId, date]
+    Quote: [homeId, checkIn, checkOut, guests, currency, totalCents]
+    Thread: [id]
+    Request: [id]
+    Reservation: [id]
+    Change: [id]
+    Adjustment: [reservationId, causeId]
+    Review: [reservationId, author]
+  relationships:
+    - child: Night
+      field: homeId
+      parent: Home
+      key: id
+    - child: Reservation
+      field: homeId
+      parent: Home
+      key: id
+    - child: Change
+      field: quote.reservationId
+      parent: Reservation
+      key: id
+    - child: Adjustment
+      field: reservationId
+      parent: Reservation
+      key: id
+    - child: Review
+      field: reservationId
+      parent: Reservation
+      key: id
+services:
+  identity: Verifies account details and identifies the signed-in guest, host or invited traveler.
+  payments: Records authorization, card collection and refund instructions. The cases exercise the instruction
+    ledger. Bank posting is outside the example.
+  clock: Supplies real time for host decisions, payment holds, arrival and review publication. Fixtures
+    use Portland timestamps with explicit offsets.
+context:
+  selectedStay:
+    type: StaySelection
+    supplied_by: The chosen listing, dates and party size.
+  proposal:
+    type: StaySelection
+    supplied_by: The guest’s edited dates and guests for the same home.
+  currentBooking:
+    type: Id
+    supplied_by: The request or reservation opened from Trips.
+  currentReservation:
+    type: Id
+    supplied_by: The confirmed stay opened by its booking guest.
+  conversation:
+    type: ThreadRef
+    supplied_by: The listing, booking request or reservation the person opened.
+  draftMessage:
+    type: Text
+    supplied_by: The message in the composer.
+  now:
+    type: Instant
+    supplied_by: The clock at the time of this interaction.
+sources:
+  find:
+    title: Search for a place to stay
+    url: https://www.airbnb.com/help/article/3117
+    publisher: Airbnb Help Center
+    checked: '2026-12-12'
+    basis: documented
+    supports: [filter]
+  filters:
+    title: Using search filters
+    url: https://www.airbnb.com/help/article/479
+    publisher: Airbnb Help Center
+    checked: '2026-12-12'
+    basis: documented
+    supports: [filter]
+  price:
+    title: How pricing works for homes
+    url: https://www.airbnb.com/help/article/125
+    publisher: Airbnb Help Center
+    checked: '2026-12-12'
+    basis: documented
+    supports: [price]
+  contact:
+    title: Contacting hosts
+    url: https://www.airbnb.com/help/article/147
+    publisher: Airbnb Help Center
+    checked: '2026-12-12'
+    basis: documented
+    supports: [inquiry, pending]
+  calendar:
+    title: Updating your host calendar
+    url: https://www.airbnb.com/help/article/447
+    publisher: Airbnb Help Center
+    checked: '2026-12-12'
+    basis: documented
+    supports: [block]
+  booking:
+    title: Instant Book and reservation requests
+    url: https://www.airbnb.com/help/article/85
+    publisher: Airbnb Help Center
+    checked: '2026-12-12'
+    basis: documented
+    supports: [instant, pending, accept, decline, expire-request]
+  withdraw:
+    title: Cancel or withdraw a trip request
+    url: https://www.airbnb.com/help/article/90
+    publisher: Airbnb Help Center
+    checked: '2026-12-12'
+    basis: documented
+    supports: [withdraw, expire-request]
+  payment:
+    title: Awaiting payment on a home reservation
+    url: https://www.airbnb.com/help/article/2411
+    publisher: Airbnb Help Center
+    checked: '2026-12-12'
+    basis: documented
+    supports: [accept, hold, recover, release]
+  dates:
+    title: Change the dates of your home reservation
+    url: https://www.airbnb.com/help/article/913
+    publisher: Airbnb Help Center
+    checked: '2026-12-12'
+    basis: documented
+    supports: [change-quote, booker-only, change-pending, amend, decline-change, settle]
+  host-change:
+    title: Responding to a guest’s trip change request
+    url: https://www.airbnb.com/help/article/1504
+    publisher: Airbnb Help Center
+    checked: '2026-12-12'
+    basis: documented
+    supports: [change-pending, amend, decline-change, settle]
+  cancel-policy:
+    title: Understanding home cancellation policies as a guest
+    url: https://www.airbnb.com/help/article/4052
+    publisher: Airbnb Help Center
+    checked: '2026-12-12'
+    basis: documented
+    supports: [preview, cancel]
+  cancel:
+    title: Cancel your home reservation as a guest
+    url: https://www.airbnb.com/help/article/169
+    publisher: Airbnb Help Center
+    checked: '2026-12-12'
+    basis: documented
+    supports: [preview, cancel]
+  arrival:
+    title: How to check in to your home reservation
+    url: https://www.airbnb.com/help/article/41
+    publisher: Airbnb Help Center
+    checked: '2026-12-12'
+    basis: documented
+    supports: [arrival, checkout, arrival-window]
+  checkout:
+    title: How Airbnb checkout works
+    url: https://www.airbnb.com/help/article/3501
+    publisher: Airbnb Help Center
+    checked: '2026-12-12'
+    basis: documented
+    supports: [checkout]
+  reviews:
+    title: Reviews for homes
+    url: https://www.airbnb.com/help/article/13
+    publisher: Airbnb Help Center
+    checked: '2026-12-12'
+    basis: documented
+    supports: [blind, publish, ineligible]
+  fixture:
+    title: Portland stay acceptance fixtures
+    basis: proposed
+    scope: Named people, access, example fees, tax amounts, refund policy and payment outcomes are specified
+      in this bundle.
+    supports: [reconcile-once, thread-context, booking-lookup, arrival-window]
+  airbnb.search:
+    kind: product-doc
+    publisher: Airbnb
+    title: How search works
+    url: https://www.airbnb.com/help/article/39
+    locator: Factors affecting results and guest-specified criteria
+    checked: '2026-12-12'
+    supports: [documented-discover]
+  airbnb.contact:
+    kind: product-doc
+    publisher: Airbnb
+    title: Contacting hosts
+    url: https://www.airbnb.com/help/article/147
+    locator: Messaging about a reservation before booking
+    checked: '2026-12-12'
+    supports: [documented-contact]
+  airbnb.instant:
+    kind: product-doc
+    publisher: Airbnb
+    title: Instant Book for guests and hosts
+    url: https://www.airbnb.com/help/article/523
+    locator: Guest eligibility for immediate booking
+    checked: '2026-12-12'
+    supports: [documented-instant]
+  airbnb.request:
+    kind: product-doc
+    publisher: Airbnb
+    title: Pending reservation status
+    url: https://www.airbnb.com/help/article/2810
+    locator: Host response, expiration and refund
+    checked: '2026-12-12'
+    supports: [documented-expiry]
+  airbnb.cancel:
+    kind: product-doc
+    publisher: Airbnb
+    title: Cancellation policies for homes
+    url: https://www.airbnb.com/help/article/4052
+    locator: Fully refundable cutoffs and policy display
+    checked: '2026-12-12'
+    supports: [documented-cancel]
+  airbnb.change:
+    kind: product-doc
+    publisher: Airbnb
+    title: Responding to a guest's change request
+    url: https://www.airbnb.com/help/article/1504
+    locator: Accepting or declining a reservation change
+    checked: '2026-12-12'
+    supports: [documented-change]
+  airbnb.payment:
+    kind: product-doc
+    publisher: Airbnb
+    title: Awaiting payment
+    url: https://www.airbnb.com/help/article/2411
+    locator: Payment update window and calendar availability
+    checked: '2026-12-12'
+    supports: [documented-payment]
+  airbnb.claims:
+    kind: product-doc
+    publisher: Airbnb
+    title: Responding to a Resolution Center request
+    url: https://www.airbnb.com/help/article/4291
+    locator: Recipient options after a money request
+    checked: '2026-12-12'
+    supports: [documented-resolution]
+
+notes:
+  scenarios: All named guests, the invitation, payment responses, ID allocation, and USD-cent amounts
+    belong to the proposed fixtures. Screen evidence describes other stays.
+  platform_steps: A step's platform identifies where the action should occur. The guest-to-host handoff in
+    cross-channel specifies the host’s iOS behavior as an acceptance requirement.

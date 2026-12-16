@@ -1,0 +1,304 @@
+fixtures:
+  example:
+    principals: [guest, host]
+    records:
+      - type: Vehicle
+        owner: host
+        value:
+          id: v1
+          pickup: airport-terminal
+          near: city
+      - type: Vehicle
+        owner: host
+        value:
+          id: v2
+          pickup: city-center
+          near: airport-terminal
+      - type: Trip
+        owner: guest
+        value:
+          id: trip1
+          state: booked
+          paid: 7029
+          bookedHour: 100
+          startHour: 118
+          endHour: 142
+          pickup: airport-terminal
+          returnPlace: airport-terminal
+          driverLicense: false
+          driverSelfie: false
+          verified: false
+cases:
+  - id: exact-pickup
+    title: Switch between terminal pickup and cars available nearby
+    given: example
+    covers: [search]
+    steps:
+      - as: guest
+        perform: findPickupCars
+        with:
+          location: airport-terminal
+          exact: true
+        expect:
+          value:
+            - id: v1
+              pickup: airport-terminal
+              near: city
+      - as: guest
+        perform: findPickupCars
+        with:
+          location: airport-terminal
+          exact: false
+        expect:
+          value:
+            - id: v1
+              pickup: airport-terminal
+              near: city
+            - id: v2
+              pickup: city-center
+              near: airport-terminal
+  - id: price-before-booking
+    title: The guest’s quoted total includes the rental, protection and trip fee
+    given: example
+    covers: [checkout]
+    steps:
+      - as: guest
+        perform: tripCharges
+        with:
+          rental: 5500
+          protection: 1000
+          fee: 529
+        expect:
+          value:
+            rental: 5500
+            protection: 1000
+            fee: 529
+            total: 7029
+  - id: late-booking-window
+    title: A standard refundable trip starting in eighteen hours qualifies forty-five minutes after booking
+    given: example
+    covers: [cancel]
+    steps:
+      - as: guest
+        perform: cancelRefundableTrip
+        with:
+          trip: trip1
+          atMinute: 6045
+        expect:
+          value:
+            trip: trip1
+            state: canceled
+            refund: 7029
+  - id: outside-window
+    title: Refer the same rate to its remaining policy after the one-hour window
+    given: example
+    covers: [cancelRefundableTrip-outside-example-window]
+    steps:
+      - as: guest
+        perform: cancelRefundableTrip
+        with:
+          trip: trip1
+          atMinute: 6061
+        expect:
+          error: outside_example_window
+  - id: driver-handoff
+    title: The host verifies the same trip only after the guest supplies both photos
+    given: example
+    covers: [checkin, verifyDriver-missing-photos]
+    steps:
+      - as: host
+        perform: verifyDriver
+        with:
+          trip: trip1
+        expect:
+          error: missing_photos
+        platform: ios
+      - as: guest
+        perform: submitDriverPhotos
+        with:
+          trip: trip1
+          license: true
+          selfie: true
+        expect:
+          value:
+            id: trip1
+            state: booked
+            paid: 7029
+            bookedHour: 100
+            startHour: 118
+            endHour: 142
+            pickup: airport-terminal
+            returnPlace: airport-terminal
+            driverLicense: true
+            driverSelfie: true
+            verified: false
+        platform: ios
+      - as: host
+        perform: verifyDriver
+        with:
+          trip: trip1
+        expect:
+          value:
+            id: trip1
+            state: booked
+            paid: 7029
+            bookedHour: 100
+            startHour: 118
+            endHour: 142
+            pickup: airport-terminal
+            returnPlace: airport-terminal
+            driverLicense: true
+            driverSelfie: true
+            verified: true
+        platform: ios
+  - id: extension-paths
+    title: An ineligible automatic extension stays pending and an eligible one applies
+    given: example
+    covers: [extend]
+    steps:
+      - as: guest
+        perform: extendTrip
+        with:
+          trip: trip1
+          untilHour: 168
+          autoEligible: false
+        expect:
+          value:
+            trip: trip1
+            requestedEnd: 168
+            outcome: pending
+      - as: guest
+        perform: extendTrip
+        with:
+          trip: trip1
+          untilHour: 168
+          autoEligible: true
+        expect:
+          value:
+            trip: trip1
+            requestedEnd: 168
+            outcome: applied
+  - id: us-host-eligibility
+    title: Check the US host age, account, car and insurance conditions independently
+    given: example
+    covers: [list]
+    steps:
+      - as: host
+        perform: eligibility
+        with:
+          hasAccount: true
+          age: 20
+          eligibleCar: true
+          insured: true
+        expect:
+          value:
+            account: true
+            ageOk: false
+            carOk: true
+            insured: true
+            eligible: false
+      - as: host
+        perform: eligibility
+        with:
+          hasAccount: true
+          age: 21
+          eligibleCar: true
+          insured: false
+        expect:
+          value:
+            account: true
+            ageOk: true
+            carOk: true
+            insured: false
+            eligible: false
+      - as: host
+        perform: eligibility
+        with:
+          hasAccount: true
+          age: 21
+          eligibleCar: true
+          insured: true
+        expect:
+          value:
+            account: true
+            ageOk: true
+            carOk: true
+            insured: true
+            eligible: true
+      - as: host
+        perform: eligibility
+        with:
+          hasAccount: false
+          age: 21
+          eligibleCar: true
+          insured: true
+        expect:
+          value:
+            account: false
+            ageOk: true
+            carOk: true
+            insured: true
+            eligible: false
+      - as: host
+        perform: eligibility
+        with:
+          hasAccount: true
+          age: 21
+          eligibleCar: false
+          insured: true
+        expect:
+          value:
+            account: true
+            ageOk: true
+            carOk: false
+            insured: true
+            eligible: false
+  - id: damage-report-deadline
+    title: Separate reports filed 24 and 25 hours after trip end
+    given: example
+    covers: [damage]
+    steps:
+      - as: host
+        perform: fileDamageReport
+        with:
+          trip: trip1
+          reportHour: 166
+        expect:
+          value:
+            trip: trip1
+            elapsedHours: 24
+            withinWindow: true
+      - as: host
+        perform: fileDamageReport
+        with:
+          trip: trip1
+          reportHour: 167
+        expect:
+          value:
+            trip: trip1
+            elapsedHours: 25
+            withinWindow: false
+  - id: new-return-location
+    title: Request a supported change to a trip originally booked for a same-location return
+    given: example
+    covers: [handover, requestReturnPlace-unsupported]
+    steps:
+      - as: guest
+        perform: requestReturnPlace
+        with:
+          trip: trip1
+          place: far-garage
+          supported: false
+        expect:
+          error: unsupported
+      - as: guest
+        perform: requestReturnPlace
+        with:
+          trip: trip1
+          place: host-garage
+          supported: true
+        expect:
+          value:
+            trip: trip1
+            requested: host-garage
+            outcome: pending

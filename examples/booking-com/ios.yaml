@@ -1,0 +1,146 @@
+platform: ios
+coverage: {status: partial}
+
+flows:
+  cancel-rental-car:
+    title: Cancelling a booking
+    visits:
+      - screen: confirm-rental-cancellation
+      - screen: canceled-car-rental
+        via: {kind: sequence-only}
+    implements:
+      cancel-rental-car: {start: 1, finish: 2}
+
+  explore-travel-card:
+    title: Apply for a card
+    visits:
+      - screen: travel-card-benefits
+      - screen: card-application
+        via: {kind: control, control: apply-now}
+    implements:
+      explore-travel-card: {start: 1, finish: 2}
+
+  start-traveler-account:
+    title: Onboarding
+    visits:
+      - screen: sign-in
+      - screen: stay-search
+        via: {kind: sequence-only}
+    implements:
+      start-traveler-account: {start: 1, finish: 2}
+
+  reserve-room:
+    title: Booking a property
+    visits:
+      - screen: price-breakdown
+      - screen: review-booking
+        via: {kind: sequence-only}
+      - screen: confirm-payment-method
+        via: {kind: sequence-only}
+      - screen: booking-confirmation
+        via: {kind: sequence-only}
+    implements:
+      reserve-room: {terms: 2, confirm: 4}
+
+  find-flights:
+    title: Book a flight
+    visits:
+      - screen: outbound-flights
+      - screen: traveler-details
+        via: {kind: sequence-only}
+    implements:
+      find-flights: {start: 1, finish: 2}
+
+screens:
+  confirm-rental-cancellation:
+    title: Confirm rental cancellation
+    regions:
+      - {id: header, name: App header, parent: viewport}
+    controls:
+      - {id: close-button, role: button, region: header, label: Close}
+    checks: []
+
+  canceled-car-rental:
+    title: Canceled car rental
+    regions: []
+    controls: []
+    checks: []
+
+  travel-card-benefits:
+    title: Travel card benefits
+    regions:
+      - {id: sticky-action, name: Sticky apply action, parent: viewport}
+    controls:
+      - {id: apply-now, role: button, region: sticky-action, label: Apply now}
+    checks: []
+
+  card-application:
+    title: Card application
+    regions: []
+    controls: []
+    checks: []
+
+  sign-in:
+    title: Sign in
+    regions:
+      - {id: auth-options, name: Sign-in method options, parent: viewport}
+    controls:
+      - {id: email-button, role: button, region: auth-options, label: Continue with email}
+    checks: []
+
+  stay-search:
+    title: Stay search
+    regions: []
+    controls: []
+    checks: []
+
+  price-breakdown:
+    title: Price breakdown
+    regions: []
+    controls: []
+    checks: []
+    bindings:
+      - action: roomAmounts
+        inputs: {room: roomAmountsRoom}
+
+  review-booking:
+    title: Review booking
+    regions: []
+    controls: []
+    checks: []
+
+  confirm-payment-method:
+    title: Confirm payment method
+    regions:
+      - {id: action-bar, name: Sticky action bar, parent: viewport}
+    controls:
+      - {id: use-card, role: button, region: action-bar, label: Use this card}
+    checks: []
+    bindings:
+      - action: confirmRoom
+        control: use-card
+        inputs: {token: confirmRoomToken, guest: confirmRoomGuest}
+
+  booking-confirmation:
+    title: Booking confirmation
+    regions: []
+    controls: []
+    checks:
+      - ref: viewport
+        given: The traveler completed checkout.
+        probe: Read the booking status and reference.
+        expect: A confirmed booking has a reference the traveler can use later.
+
+  outbound-flights:
+    title: Outbound flights
+    regions:
+      - {id: first-result, name: First flight result card, parent: viewport}
+    controls:
+      - {id: first-result-row, role: button, region: first-result, label: Outbound flight}
+    checks: []
+
+  traveler-details:
+    title: Traveler details
+    regions: []
+    controls: []
+    checks: []
