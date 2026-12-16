@@ -4,7 +4,7 @@
 
 Each blueprint should capture as much product behavior as possible in files you can review without running the application. `main.yaml` describes who the product is for, what they can do and what each flow should achieve. An optional `model.yaml` defines the data types, actions and state changes behind those flows.
 
-The current tools validate blueprints, trace dependencies and export self-contained specifications. We plan to explore automated refinement in a separate meta-harness that lets agents repeatedly find gaps, add detail and validate each revision.
+The CLI validates blueprints. The [Rust library](src/lib.rs) also supports dependency analysis and self-contained exports.
 
 In this Eventbrite flow, an attendee opens an order to retrieve a ticket. The admission code must match the selected event and ticket type.
 
@@ -29,19 +29,18 @@ features:
           matching-ticket: The code belongs to the selected event and ticket type.
 ```
 
-## Validate the examples and export Eventbrite
+## Check a specification
 
-Use stable Rust 1.89 or later and a native linker. Run the commands from the repository root with a fresh output path for `--out`. Once Cargo has fetched the locked dependencies, you can work offline.
+`spec check <path>` takes one YAML entry or directory. For a directory it looks for `main.yaml` files recursively. Each valid package gets a summary of its features, flows, actions and cases.
+
+Use stable Rust 1.89 or later and a native linker. From the repository root, check [Eventbrite](examples/eventbrite/main.yaml) or [all ten products](examples/README.md).
 
 ```sh
-cargo run --locked -- check --pairs
-cargo run --locked -- project examples/eventbrite/main.yaml --out build/eventbrite
-cargo run --locked -- check build/eventbrite/state.yaml
+cargo run --locked -- check examples/eventbrite/main.yaml
+cargo run --locked -- check examples
 ```
 
-`check --pairs` validates [all ten product packages](examples/README.md) and verifies that each Markdown entry agrees with its YAML counterpart. `project` combines the [Eventbrite spec](examples/eventbrite/main.yaml) and its referenced files into standalone `state.yaml` and `state.json` documents. The last command validates the exported YAML on its own.
-
-Open `build/eventbrite/acceptance/cases.json` to inspect the six scenarios. The [first case](examples/eventbrite/examples.yaml) specifies that the first scan admits the ticket holder and a second scan of the same ticket returns `already_used`.
+Eventbrite has [six acceptance cases](examples/eventbrite/examples.yaml). The first specifies that one scan admits the ticket holder and a second scan of the same ticket returns `already_used`.
 
 ## Author a product
 
@@ -100,34 +99,17 @@ includes:
             - {as: barista, perform: stampOrder, with: {order: B}, expect: {value: 2}}
 ```
 
-**Validate the blueprint.** From the repository root, generate `coffee/main.md`, check that both versions agree and inspect the references to `earn-stamp`.
+**Validate the blueprint.** Check the package from the repository root.
 
 ```sh
-cargo run --locked -- convert coffee/main.yaml --write
-cargo run --locked -- check coffee --pairs
-cargo run --locked -- impact coffee/main.yaml earn-stamp
+cargo run --locked -- check coffee
 ```
 
-The impact report should list the `loyalty` feature and the `retry-order` case. If you change how stamps accrue, this tells you which scenario to review.
+The summary should report one feature, one flow, one action and one case. See the [format guide](FORMAT.md) for separate model files, platform mappings and more cases.
 
-You can edit either `main.yaml` or `main.md`. Run `convert` on the file you edited with `--write` to replace its sibling. See the [format guide](FORMAT.md) for separate model files, platform mappings and more cases.
+## Capture from Mobbin
 
-## Query the specification
-
-The [Rust library](src/lib.rs) and CLI share the same resolver. The graph has one node per shared flow. Changing `retrieve-ticket` affects both `buy-ticket` and its caller `run-admission`. The impact report lists their two features, related cases and mapped platforms. The optional `rules` feature adds a Datalog review of missing evidence.
-
-```sh
-cargo run --locked -- impact examples/eventbrite/main.yaml retrieve-ticket
-cargo run --locked --features rules -- review examples/duolingo/main.yaml examples/eventbrite/main.md
-```
-
-For just the compiler and graph, build with `cargo build --locked --no-default-features`.
-
-## Work from evidence
-
-The [authoring prompt](prompts/product.md) guides product synthesis. The [audit prompt](prompts/audit.md) separates the stated outcome, visible evidence and what each case specifies.
-
-The [capture runner](src/capture/mod.rs) is enabled by default. To turn an authorized Mobbin release into an editable product package, point `SPEC_INFERENCE_URL` at a local OpenAI-compatible vision endpoint and run `cargo run --locked -- capture --inventory data/inventory.json`. The runner saves the package, observations and reference IDs under `data/productfronts/`, which Git ignores.
+The separate [spec-mobbin crate](crates/mobbin/README.md) turns authorized Mobbin releases into editable product packages.
 
 ## Change the grammar
 
@@ -135,11 +117,7 @@ Edit [schema/spec.cddl](schema/spec.cddl) to change the product structure. Cargo
 
 The generator supports the CDDL constructs used here, including named group choices, typed maps, arrays with a repeated final element, string patterns and integer bounds. It reports unsupported constructs during the build. Cross-references and domain type checks stay in the [Rust compiler](src/lib.rs).
 
-```sh
-cargo run --locked -- grammar          # Print the Swift-style rules
-cargo run --locked -- grammar --write  # Refresh both generated files
-cargo run --locked -- grammar --check  # Detect stale copies
-```
+`cargo test --locked` compares the checked-in copies with the build outputs. If they differ, copy `spec.grammar` and `spec.schema.json` from the directory shown in the test failure into `schema/`.
 
 ## Library choices
 
@@ -148,22 +126,16 @@ cargo run --locked -- grammar --check  # Detect stale copies
 | [cddl-cat](https://docs.rs/cddl-cat/latest/cddl_cat/ast/) | Build time | Parses the CDDL once for both the [JSON Schema](codegen/schema.rs) and [Swift-style grammar](codegen/swift.rs) generators. |
 | [jsonschema](https://docs.rs/jsonschema/latest/jsonschema/) | Compiler | Validates documents against the generated Draft 2020-12 schema and values against product-defined schemas. Format checks are enabled. External file and network resolution are disabled. |
 | [petgraph](https://docs.rs/petgraph/latest/petgraph/algo/fn.toposort.html) | Compiler | The [flow graph](src/graph.rs) uses topological sorting to detect cycles and order case propagation, and depth-first search to find callers and dependencies. |
-| [Ascent](https://docs.rs/ascent/latest/ascent/macro.ascent.html) | Optional `rules` feature | [Datalog rules](src/rules.rs) combine recursive action reachability with checks for missing evidence. |
 | [Salsa](https://docs.rs/salsa/latest/salsa/) | Revisit for an editor or watch mode | Incremental queries can reuse results across edits. A single CLI run offers little reuse. |
 | [Oxigraph](https://docs.rs/oxigraph/latest/oxigraph/) | Revisit for a shared RDF catalog | SPARQL could join products and external vocabularies once packages have stable identities and an RDF mapping. |
 | [Rudof](https://rudof-project.github.io/rudof/) | Revisit for RDF export | SHACL and ShEx could validate exported graphs. JSON Schema already covers the product document. |
 
-Keep reference checks in the compiler. Use rules for review questions that combine several kinds of evidence.
-
 ## Tests
 
-The [compiler tests](tests/compiler.rs) validate the [example specifications](examples/README.md) without running the products. `--all-features` adds review and capture tests.
+`cargo test --locked` runs the [compiler tests](tests/compiler.rs) against the [examples](examples/README.md). Use `--workspace` to include Mobbin capture.
 
 ```sh
-cargo test --locked --no-default-features
-cargo test --locked --all-features
-cargo fmt --check
-cargo clippy --locked --all-targets --all-features -- -D warnings
+cargo test --locked --workspace
+cargo fmt --all --check
+cargo clippy --locked --workspace --all-targets -- -D warnings
 ```
-
-The [Chromium pagination test](src/capture/browser.rs) is skipped by default and requires `SPEC_TEST_CDP` to point to a local Chromium debugger.

@@ -10,7 +10,7 @@ use reqwest::{blocking::Client, redirect::Policy};
 use serde_json::{Value, json};
 use std::{sync::LazyLock, time::Duration};
 
-pub const PROMPT: &str = include_str!("../../prompts/screen.md");
+pub const PROMPT: &str = include_str!("screen.txt");
 pub fn revision() -> String {
     format!("screen-3.{}", &super::hash(PROMPT.trim().as_bytes())[..12])
 }
@@ -120,7 +120,7 @@ pub fn contract(mut view: Value, targets: &Targets) -> Result<Value> {
             }
         }
     }
-    crate::surface::screen("observation", &view)
+    spec::validate_screen_references("observation", &view)
         .map_err(|_| anyhow::anyhow!("Invalid region hierarchy, bounds or check reference"))?;
     ensure!(
         !view["controls"]

@@ -164,7 +164,8 @@ fn partial_run_resumes_and_publishes_without_media() -> Result<()> {
     assert_eq!(r["triggers"]["identified_controls"], 3);
     assert_eq!(r["status"], "complete");
     assert_eq!(vision.usage.snapshot()["reasoning_tokens"], 12);
-    let state = crate::Spec::load(&dir.join("main.md"))?;
+    let state = spec::Spec::load(&dir.join("main.yaml"))?;
+    assert!(!dir.join("main.md").exists());
     assert_eq!(state.view()["flows"].obj().len(), 2);
     assert_eq!(
         read_json(&dir.join("run-metrics.json"))?["reused_screen_analyses"],
@@ -211,7 +212,7 @@ fn no_order_is_invented_for_standalone_screens() -> Result<()> {
     thread.join().unwrap();
     assert_eq!(r["status"], "partial");
     assert_eq!(r["flow_count"], 0);
-    let p = crate::Spec::load(&dir.join("main.yaml"))?;
+    let p = spec::Spec::load(&dir.join("main.yaml"))?;
     assert_eq!(
         p.state()["platforms"]["web"]["document"]["flows"],
         json!({})

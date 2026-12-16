@@ -3,7 +3,8 @@ use anyhow::{Result, bail, ensure};
 use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet};
 
-pub(crate) fn screen(id: &str, screen: &Value) -> Result<()> {
+/// Check region hierarchy, bounds and local references on a structurally valid screen.
+pub fn screen(id: &str, screen: &Value) -> Result<()> {
     let regions = unique(&screen["regions"], "region")?;
     let controls = unique(&screen["controls"], "control")?;
     ensure!(

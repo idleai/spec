@@ -1,0 +1,31 @@
+[package]
+name = "spec-mobbin"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.89"
+publish = false
+description = "Turn authorized Mobbin releases into product specifications"
+
+[dependencies]
+anyhow.workspace = true
+base64 = "0.22"
+chrono = "0.4"
+clap.workspace = true
+csv = "1"
+image = { version = "0.25", default-features = false, features = ["png", "webp", "jpeg"] }
+indexmap = { workspace = true, features = ["serde"] }
+pathdiff = "0.2"
+rayon = "1"
+regex = "1"
+reqwest = { version = "0.12", default-features = false, features = ["blocking", "json", "rustls-tls"] }
+robotstxt = "0.3"
+serde_json.workspace = true
+serde_yaml_ng.workspace = true
+sha2 = "0.10"
+spec = { path = "../.." }
+tempfile.workspace = true
+tungstenite = { version = "0.28", features = ["rustls-tls-webpki-roots"] }
+url = "2"
+
+[dev-dependencies]
+walkdir.workspace = true

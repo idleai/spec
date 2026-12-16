@@ -1,12 +1,7 @@
 //! Compile an ordered product specification. File resolution is local to the package.
-#[cfg(feature = "capture")]
-pub mod capture;
 mod domain;
 mod graph;
-mod markdown;
 mod project;
-#[cfg(feature = "rules")]
-pub mod rules;
 mod surface;
 
 use anyhow::{Context, Result, bail, ensure};
@@ -20,6 +15,7 @@ use std::{
 };
 
 pub use graph::Impact;
+pub use surface::screen as validate_screen_references;
 type Object = Map<String, Value>;
 
 /// The portable document and its derived indexes. All references are checked at construction.
@@ -51,19 +47,14 @@ impl Spec {
         &self.actions
     }
 
-    /// Read a YAML or typed Markdown entry and check its peer when present.
+    /// Load a YAML entry and resolve its package files.
     pub fn load(path: &Path) -> Result<Self> {
-        let root = read_entry(path)?;
-        let other = peer(path)?;
-        if other.is_file() {
-            let mirror = read_entry(&other)?;
-            ensure!(
-                same_product(&root, &mirror),
-                "Entry spellings disagree with {}",
-                other.display()
-            );
-        }
-        Self::resolve(root, parent(path))
+        ensure!(
+            path.extension().is_some_and(|ext| ext == "yaml"),
+            "Expected a .yaml entry at {}",
+            path.display()
+        );
+        Self::resolve(read_yaml(path)?, parent(path))
     }
 
     /// Resolve a parsed entry relative to a package directory.
@@ -169,8 +160,8 @@ fn validation_error(err: jsonschema::ValidationError<'_>) -> anyhow::Error {
     )
 }
 
-// The schema checks required fields before indexing. Absent optional collections are empty.
-trait Fields {
+/// Read JSON fields after checking their shape. Missing collections and strings read as empty.
+pub trait Fields {
     fn obj(&self) -> &Object;
     fn items(&self) -> &[Value];
     fn text(&self) -> &str;
@@ -246,59 +237,6 @@ pub fn parse_yaml(text: &str) -> Result<Value> {
 
 pub fn read_yaml(path: &Path) -> Result<Value> {
     parse_yaml(&fs::read_to_string(path)?).with_context(|| path.display().to_string())
-}
-
-fn read_entry(path: &Path) -> Result<Value> {
-    match path.extension().and_then(|s| s.to_str()) {
-        Some("yaml") => read_yaml(path),
-        Some("md") => markdown::parse(&fs::read_to_string(path)?),
-        _ => bail!("Expected a .yaml or .md entry at {}", path.display()),
-    }
-}
-
-fn same_product(a: &Value, b: &Value) -> bool {
-    let left = a["features"].obj();
-    let right = b["features"].obj();
-    a == b
-        && left.keys().eq(right.keys())
-        && left
-            .iter()
-            .all(|(id, f)| f["flows"].obj().keys().eq(right[id]["flows"].obj().keys()))
-}
-
-fn peer(path: &Path) -> Result<std::path::PathBuf> {
-    Ok(
-        path.with_extension(match path.extension().and_then(|x| x.to_str()) {
-            Some("md") => "yaml",
-            Some("yaml") => "md",
-            _ => bail!("Expected a .yaml or .md entry"),
-        }),
-    )
-}
-
-/// Convert the selected file as authoritative. Reparse before replacing a sibling.
-pub fn convert(path: &Path, write: bool) -> Result<String> {
-    let root = read_entry(path)?;
-    Spec::resolve(root.clone(), parent(path))?;
-    let target = peer(path)?;
-    let (text, parsed) = if target.extension().unwrap() == "md" {
-        let text = markdown::render(&root);
-        let other = markdown::parse(&text)?;
-        (text, other)
-    } else {
-        let text = serde_yaml_ng::to_string(&root)?;
-        let other = parse_yaml(&text)?;
-        (text, other)
-    };
-    ensure!(
-        same_product(&root, &parsed),
-        "Conversion changed the meaning of {}",
-        path.display()
-    );
-    if write {
-        atomic_write(&target, text.as_bytes())?;
-    }
-    Ok(text)
 }
 
 pub fn atomic_write(path: &Path, data: &[u8]) -> Result<()> {

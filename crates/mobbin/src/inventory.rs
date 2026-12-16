@@ -141,8 +141,9 @@ pub fn select(args: &Capture, source: &impl Source) -> Result<Selection> {
         return browser::enumerate(&listing, args.release.as_deref(), &cdp, source);
     }
     if !explicit {
-        let pilot = crate::parent(&args.csv)
-            .join("pilot")
+        let pilot = args
+            .csv
+            .with_file_name("pilot")
             .join(format!("{}-references.json", slug(&listing)));
         if pilot.is_file() {
             let saved = Selection::inventory(read_json(&pilot)?)?;

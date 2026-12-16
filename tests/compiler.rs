@@ -1,6 +1,6 @@
 use anyhow::Result;
 use serde_json::{Value, json};
-use spec::{Spec, convert, parse_yaml, read_yaml};
+use spec::{Spec, parse_yaml, read_yaml};
 use std::{collections::BTreeSet, fs, path::Path, process::Command, sync::LazyLock};
 
 const ENTRY: &str = "tests/fixtures/desk-booking/main.yaml";
@@ -46,40 +46,27 @@ fn cli(args: &[&str], valid: bool) -> String {
 
 #[test]
 fn grammar_outputs_match_the_source() -> Result<()> {
-    cli(&["grammar", "--check"], true);
-    let dir = tempfile::tempdir()?;
-    let schema = dir.path().join("schema");
-    fs::create_dir(&schema)?;
-    fs::copy("schema/spec.cddl", schema.join("spec.cddl"))?;
-    let run = |flag: &str| {
-        Command::new(env!("CARGO_BIN_EXE_spec"))
-            .current_dir(dir.path())
-            .args(["grammar", flag])
-            .output()
-    };
-    assert!(run("--write")?.status.success());
-    assert_eq!(
-        fs::read_to_string(schema.join("spec.grammar"))?,
-        cli(&["grammar"], true)
-    );
-    let json = schema.join("spec.schema.json");
-    assert_eq!(fs::read(&json)?, fs::read("schema/spec.schema.json")?);
-    fs::write(&json, "stale")?;
-    assert!(!run("--check")?.status.success());
-    fs::write(schema.join("spec.cddl"), "spec = {}")?;
-    assert!(!run("--write")?.status.success());
-    assert_eq!(fs::read_to_string(json)?, "stale");
+    let generated = Path::new(env!("OUT_DIR"));
+    for name in ["spec.grammar", "spec.schema.json"] {
+        let path = Path::new("schema").join(name);
+        let expected = fs::read(generated.join(name))?;
+        assert!(
+            fs::read(&path).is_ok_and(|actual| actual == expected),
+            "{} is stale. Copy both generated files from {} into schema/",
+            path.display(),
+            generated.display()
+        );
+    }
     Ok(())
 }
 
 #[test]
-fn examples_work_without_private_data() {
-    let output = cli(&["check", "--pairs"], true);
+fn check_requires_one_file_or_directory() {
+    cli(&["check"], false);
+    cli(&["check", ENTRY, ENTRY], false);
+    assert_eq!(cli(&["check", ENTRY], true).lines().count(), 1);
+    let output = cli(&["check", "examples"], true);
     assert_eq!(output.lines().count(), 10, "{output}");
-    assert_eq!(
-        cli(&["convert", "examples/eventbrite/main.yaml"], true),
-        include_str!("../examples/eventbrite/main.md")
-    );
 }
 
 #[test]
@@ -100,9 +87,8 @@ fn smallest_product_and_reuse() -> Result<()> {
 #[test]
 fn graph_reuse_and_reverse_impact() -> Result<()> {
     let product = desk();
-    let impact = cli(&["impact", ENTRY, "read-booking"], true);
     assert_eq!(
-        serde_json::from_str::<Value>(&impact)?,
+        serde_json::to_value(product.impact("read-booking")?)?,
         json!({
             "flow":"read-booking",
             "features":["reserve","release"],
@@ -368,67 +354,18 @@ fn yaml_is_strict_and_preserves_text() {
 }
 
 #[test]
-fn dotted_filename_and_markdown_literals() -> Result<()> {
+fn check_uses_only_yaml_entries() -> Result<()> {
     let tmp = tempfile::tempdir()?;
-    let entry = tmp.path().join("test.entry.yaml");
-    let mut root = state();
-    let feature = &mut root["features"]["reserve"];
-    feature["goal"] = json!("Return to `D7` and compare **two** dates.");
-    let flow = &mut feature["flows"]["book-desk"];
-    flow["story"] = json!("Find a desk | café Δ");
-    let steps = flow["steps"].as_array_mut().unwrap();
-    for i in 0..11 {
-        steps.push(json!({(format!("item-{i}")):{"intent":"Look at #3."}}));
-    }
-    fs::write(&entry, serde_yaml_ng::to_string(&root)?)?;
-    let text = convert(&entry, true)?;
-    cli(&["check", entry.to_str().unwrap(), "--pairs"], true);
-    let peer = entry.with_extension("md");
-    assert_eq!(Spec::load(&peer)?.state(), &root);
-    for changed in [
-        text.replace("# Daydesk", "# Another"),
-        format!("{text}## Unnamed notes\n"),
-    ] {
-        fs::write(&peer, changed)?;
-        assert!(Spec::load(&peer).is_err());
-    }
-    Ok(())
-}
-
-#[test]
-fn authoritative_peer_update_is_atomic() -> Result<()> {
-    let tmp = tempfile::tempdir()?;
-    let yaml = tmp.path().join("main.yaml");
-    let md = yaml.with_extension("md");
-    fs::copy("tests/fixtures/reading-list/main.yaml", &yaml)?;
     let dir = tmp.path().to_str().unwrap();
-    cli(&["check", dir], true);
-    assert!(cli(&["check", dir, "--pairs"], false).contains("Missing partner"));
-    let text = convert(&yaml, true)?.replace("Later", "Notebook");
-    fs::write(&md, &text)?;
-    assert!(cli(&["check", dir], false).contains("disagree"));
-    convert(&md, true)?;
-    assert_eq!(Spec::load(&yaml)?.state()["product"]["name"], "Notebook");
-    fs::write(&yaml, "format: unknown")?;
-    assert!(convert(&yaml, true).is_err());
-    assert_eq!(fs::read_to_string(md)?, text);
-    Ok(())
-}
-
-#[test]
-fn mapping_order_is_meaningful_only_for_features_and_flows() -> Result<()> {
-    let tmp = tempfile::tempdir()?;
-    let yaml = tmp.path().join("main.yaml");
-    let doc = state();
-    fs::write(&yaml, serde_yaml_ng::to_string(&doc)?)?;
-    convert(&yaml, true)?;
-    for path in ["/product", "/features/reserve/flows", "/features"] {
-        let mut changed = doc.clone();
-        let map = changed.pointer_mut(path).unwrap().as_object_mut().unwrap();
-        *map = std::mem::take(map).into_iter().rev().collect();
-        fs::write(&yaml, serde_yaml_ng::to_string(&changed)?)?;
-        assert_eq!(Spec::load(&yaml).is_ok(), path == "/product", "{path}");
-    }
+    let notes = tmp.path().join("main.md");
+    fs::write(&notes, "# Notes")?;
+    assert!(cli(&["check", dir], false).contains("No main.yaml"));
+    fs::copy(
+        "tests/fixtures/reading-list/main.yaml",
+        tmp.path().join("main.yaml"),
+    )?;
+    assert_eq!(cli(&["check", dir], true).lines().count(), 1);
+    assert!(cli(&["check", notes.to_str().unwrap()], false).contains("Expected a .yaml"));
     Ok(())
 }
 
@@ -451,9 +388,14 @@ fn local_files_cannot_escape_via_symlink() -> Result<()> {
 fn projection_preserves_portable_state_and_acceptance_cases() -> Result<()> {
     let temp = tempfile::tempdir()?;
     let out = temp.path().join("starter");
-    let path = out.to_str().unwrap();
-    cli(&["project", ENTRY, "--out", path], true);
-    assert!(cli(&["project", ENTRY, "--out", path], false).contains("already exists"));
+    desk().project(&out)?;
+    assert!(
+        desk()
+            .project(&out)
+            .unwrap_err()
+            .to_string()
+            .contains("already exists")
+    );
     assert!(out.join("platforms/web/map.html").is_file());
     assert!(out.join("platforms/ios/detail.swift").is_file());
     let entry = temp.path().join("state.yaml");
@@ -462,25 +404,5 @@ fn projection_preserves_portable_state_and_acceptance_cases() -> Result<()> {
 
     let cases: Value = serde_json::from_slice(&fs::read(out.join("acceptance/cases.json"))?)?;
     assert_eq!(cases, desk().state()["includes"]["examples"]["document"]);
-    Ok(())
-}
-
-#[cfg(feature = "capture")]
-#[test]
-fn capture_rejects_bad_arguments_before_any_network_call() -> Result<()> {
-    let temp = tempfile::tempdir()?;
-    let path = temp.path().join("inventory.json");
-    fs::write(&path, "{}")?;
-    let file = path.to_str().unwrap();
-    for jobs in ["0", "9"] {
-        cli(&["capture", "--inventory", file, "--jobs", jobs], false);
-    }
-    cli(
-        &["capture", "--listing", "invalid", "--inventory", file],
-        false,
-    );
-    let capture = |url| cli(&["capture", "--inventory", file, "--base-url", url], false);
-    assert!(capture("http://127.0.0.1:8000/v1").contains("Release inventory"));
-    assert!(capture("https://example.com/v1").contains("local endpoint"));
     Ok(())
 }

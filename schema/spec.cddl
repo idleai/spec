@@ -1,5 +1,5 @@
-; Source grammar for spec/product, shared by YAML and typed Markdown.
-; Regenerate spec.grammar and spec.schema.json with cargo run --locked -- grammar --write
+; Source grammar for spec/product YAML documents.
+; Cargo generates spec.grammar and spec.schema.json from this file.
 ; Start at spec for an entry or a resolved export. For a separate file,
 ; use the platform, model or examples rule corresponding to its registration.
 ; ? optional    * zero or more    + one or more    / choice    // group choice

@@ -1,10 +1,10 @@
 //! Turn observed visits into provisional stories. A standalone screen never implies navigation.
 use super::{Fields, inventory::Front, read_json, source::reference};
-use crate::Spec;
 use anyhow::{Context, Result, ensure};
 use indexmap::IndexSet;
 use regex::Regex;
 use serde_json::{Value, json};
+use spec::Spec;
 use std::{fs, path::Path, sync::LazyLock};
 
 fn identifier(label: &str, used: &Value) -> String {
@@ -184,7 +184,6 @@ pub fn write(dir: &Path, r: &Value, records: &Value) -> Result<()> {
         "platforms":{(pf):{"file":file,"view_format":if pf=="web"{"html"}else{"swiftui"}}}});
     fs::write(dir.join(file), serde_yaml_ng::to_string(&doc)?)?;
     fs::write(dir.join("main.yaml"), serde_yaml_ng::to_string(&entry)?)?;
-    fs::write(dir.join("main.md"), crate::markdown::render(&entry))?;
     Ok(())
 }
 
@@ -203,7 +202,6 @@ pub fn verify(dir: &Path, expected: &Value, refs: &Value) -> Result<Value> {
         moves.obj().len() == r["flows"].obj().len() && r["triggers"] == trigger_counts(moves),
         "Incorrect trigger counts"
     );
-    ensure!(dir.join("main.md").is_file(), "Missing Markdown partner");
     let spec = Spec::load(&dir.join("main.yaml"))?;
     let root = spec.state();
     let doc = &root["platforms"][r["platform"].text()]["document"];

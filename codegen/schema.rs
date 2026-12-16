@@ -6,7 +6,7 @@ use serde_json::{Map, Value, json};
 pub fn generate(rules: &Rules) -> Result<Value> {
     let mut schema = json!({
         "$schema": "https://json-schema.org/draft/2020-12/schema",
-        "$comment": "Generated from spec.cddl. Run cargo run --locked -- grammar --write.",
+        "$comment": "Generated from spec.cddl.",
         "title": "Product → feature → flow",
     });
     let mut defs = json!({});

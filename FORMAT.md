@@ -1,6 +1,6 @@
 # Product specification
 
-Write a `spec/product` entry in [YAML](examples/eventbrite/main.yaml) or [typed Markdown](examples/eventbrite/main.md). The [CDDL source](schema/spec.cddl) defines both forms and generates the [Swift-style grammar](schema/spec.grammar) and [JSON Schema](schema/spec.schema.json).
+Write the `spec/product` entry in [main.yaml](examples/eventbrite/main.yaml). The [CDDL source](schema/spec.cddl) defines the document structure and generates the [Swift-style grammar](schema/spec.grammar) and [JSON Schema](schema/spec.schema.json).
 
 ## Entry
 
@@ -78,7 +78,7 @@ Each [case](examples/eventbrite/examples.yaml) names a fixture in `given` and ch
 - Under `expect`, choose `value` for a complete result, `fields` for a nonempty subset or `error` for a declared failure.
 - Save a successful result’s ID with `save: {ticket-id: id}`. Reuse it with `with: {ticket: {saved: ticket-id}}`. Add a later read to verify persistence or visibility to another account.
 
-`check` validates the specification. `project` exports fixtures and cases to `acceptance/cases.json`. Neither runs product actions.
+`spec check <path>` validates fixtures, action inputs and expected results without running product actions.
 
 ### Platform mapping
 
@@ -94,9 +94,3 @@ Map observed steps to visit numbers starting at 1. Preserve step order. Several 
 Screen regions nest under `viewport`. Optional bounds give left, top, right and bottom as percentages. Inspection checks can reference the viewport, a region or a control.
 
 Bind a control to a query or command. A binding without a control describes a query on screen load. Inputs must match the types in `model.context`.
-
-## Typed Markdown
-
-Headings retain IDs in backticks. Bold labels name fields, nested lists represent maps and numbered lists preserve order. Use JSON in backticks for typed values and escaped strings.
-
-Edit either entry and run `cargo run --locked -- convert PATH --write` on the edited file. The converter checks the round trip before replacing its sibling. Formatting, comments and YAML anchor names may change.

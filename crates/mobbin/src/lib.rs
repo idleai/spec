@@ -1,4 +1,4 @@
-//! Optional release ingestion. Only validated observations and reference IDs cross the disk boundary.
+//! Capture Mobbin releases and verify the resulting packages with the spec compiler.
 mod batch;
 mod browser;
 mod guide;
@@ -9,7 +9,6 @@ mod source;
 mod tests;
 mod vision;
 
-use crate::{Fields, atomic_write};
 use anyhow::{Context, Result, bail, ensure};
 pub use batch::Batch;
 use clap::{ArgGroup, Args};
@@ -18,6 +17,7 @@ use rayon::prelude::*;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use source::{HttpStatus, PublicSource, Source};
+use spec::{Fields, atomic_write};
 use std::{
     collections::{BTreeMap, HashSet},
     fs,

@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$comment": "Generated from spec.cddl. Run cargo run --locked -- grammar --write.",
+  "$comment": "Generated from spec.cddl.",
   "title": "Product → feature → flow",
   "type": "object",
   "required": [
