@@ -34,8 +34,7 @@ types:
     type: string
     enum: [listing, request, reservation]
   Home:
-    description: Listing identity persists across searches and reservations. Alder Loft is H17 and Birch
-      Studio is H23.
+    description: Listing identity persists across searches and reservations.
     type: object
     required: [id, host, title, city, capacity, amenities, bookingMode, timeZone, currency, nightCents,
       cleaningCents, taxByNights, arrivalTime, entry, checkoutTime, departure]
@@ -177,8 +176,8 @@ types:
         $ref: '#/$defs/Text'
     additionalProperties: false
   Thread:
-    description: The guest, the host and the listing identify the inquiry context in this example. Booking
-      and change requests have their own identities.
+    description: The guest, the host and the listing identify the inquiry. Booking and change requests
+      have their own identities.
     type: object
     required: [id, context, homeId, guest, host, messages]
     properties:
@@ -199,7 +198,6 @@ types:
     additionalProperties: false
   Request:
     description: A request has its own identity and refers to one listing, date interval and booking guest.
-      BR7 is the example request.
     type: object
     required: [id, guest, state, selection, submittedAt, hostDeadline]
     properties:
@@ -223,7 +221,7 @@ types:
     additionalProperties: false
   Reservation:
     description: One confirmation identifier follows the same stay across guest and host views and approved
-      date changes. R7 is the example stay.
+      date changes.
     type: object
     required: [id, guest, invited, state, homeId, checkIn, checkOut, guests, currency, totalCents, paidCents]
     properties:
@@ -309,8 +307,7 @@ types:
         $ref: '#/$defs/SignedCents'
     additionalProperties: false
   Change:
-    description: Each proposed revision has its own identity and points to one existing reservation. C1
-      proposes different dates for R7.
+    description: Each proposed revision has its own identity and points to one existing reservation.
     type: object
     required: [id, state, quote]
     properties:
@@ -459,309 +456,7 @@ types:
         $ref: '#/$defs/Id'
       state:
         enum: [collected, refunded]
-actions:
-  searchHomes:
-    flow: find-home
-    kind: query
-    inputs:
-      criteria: SearchCriteria
-      at: Instant
-    result: Id[]
-    checks: [filter, documented-discover]
-  quoteStay:
-    flow: price-stay
-    kind: query
-    inputs:
-      stay: StaySelection
-    result: Quote
-    checks: [price]
-  openThread:
-    flow: message-host
-    kind: query
-    inputs:
-      context: ThreadRef
-    result: Thread
-    checks: [thread-context, documented-contact]
-  sendMessage:
-    flow: message-host
-    kind: command
-    inputs:
-      context: ThreadRef
-      body: Text
-    result: Thread
-    checks: [inquiry, thread-context, documented-contact]
-  blockNight:
-    flow: manage-calendar
-    kind: command
-    inputs:
-      homeId: Id
-      date: Date
-    result: Night
-    checks: [block]
-  bookInstantly:
-    flow: instant-book
-    kind: command
-    inputs:
-      stay: StaySelection
-      at: Instant
-    result: BookingView
-    checks: [instant, documented-instant]
-  requestStay:
-    flow: request-stay
-    kind: command
-    inputs:
-      stay: StaySelection
-      at: Instant
-    result: BookingView
-    checks: [pending, decision]
-  withdrawRequest:
-    flow: withdraw-request
-    kind: command
-    inputs:
-      requestId: Id
-      at: Instant
-    result: BookingView
-    checks: [withdraw, decision]
-    changes:
-      - entity: Request
-        field: state
-        from: pending
-        to: withdrawn
-        when: Guest withdraws before acceptance.
-  decideBooking:
-    flow: decide-request
-    kind: command
-    inputs:
-      requestId: Id
-      decision: Decision
-      at: Instant
-    result: BookingView
-    checks: [accept, decline, hold, decision, payment]
-    changes:
-      - entity: Request
-        field: state
-        from: pending
-        to: accepted
-        when: Host accepts and payment succeeds.
-      - entity: Request
-        field: state
-        from: pending
-        to: declined
-        when: Host declines.
-      - entity: Request
-        field: state
-        from: pending
-        to: awaiting-payment
-        when: Host accepts and payment fails.
-  expireRequest:
-    flow: decide-request
-    kind: command
-    inputs:
-      requestId: Id
-      at: Instant
-    result: BookingView
-    checks: [expire-request, decision]
-    changes:
-      - entity: Request
-        field: state
-        from: pending
-        to: expired
-        when: The host-response window closes.
-  retryPayment:
-    flow: recover-payment
-    kind: command
-    inputs:
-      requestId: Id
-      at: Instant
-    result: BookingView
-    service: payments
-    checks: [recover, decision, payment]
-    changes:
-      - entity: Request
-        field: state
-        from: awaiting-payment
-        to: accepted
-        when: A replacement payment succeeds in time.
-  expirePayment:
-    flow: recover-payment
-    kind: command
-    inputs:
-      requestId: Id
-      at: Instant
-    result: BookingView
-    service: payments
-    checks: [release, documented-payment, decision, payment]
-    changes:
-      - entity: Request
-        field: state
-        from: awaiting-payment
-        to: withdrawn
-        when: The separate payment window closes.
-  readBooking:
-    flow: read-trip
-    kind: query
-    inputs:
-      id: Id
-      at: Instant
-    result: BookingView
-    checks: [pending, change-pending, booking-lookup, terms]
-    errors:
-      booking_unavailable: booking-lookup
-  quoteChange:
-    flow: propose-change
-    kind: query
-    inputs:
-      reservationId: Id
-      proposed: StaySelection
-    result: ChangeQuote
-    checks: [change-quote]
-  proposeChange:
-    flow: propose-change
-    kind: command
-    inputs:
-      reservationId: Id
-      proposed: StaySelection
-      at: Instant
-    result: Change
-    checks: [booker-only, change-pending, terms]
-    errors:
-      booking_guest_required: booker-only
-  decideChange:
-    flow: decide-change
-    kind: command
-    inputs:
-      changeId: Id
-      decision: Decision
-    result: Change
-    checks: [amend, decline-change, documented-change, terms]
-    changes:
-      - entity: Change
-        field: state
-        from: pending
-        to: accepted
-        when: The host accepts the proposal.
-      - entity: Change
-        field: state
-        from: pending
-        to: declined
-        when: The host declines the proposal.
-  reconcileChange:
-    flow: reconcile-change
-    kind: command
-    inputs:
-      changeId: Id
-    result: Adjustment
-    service: payments
-    checks: [settle, reconcile-once, documented-change, net-error]
-  readBalance:
-    flow: reconcile-change
-    kind: query
-    inputs:
-      reservationId: Id
-    result: Balance
-    service: payments
-    checks: [documented-change, net-error]
-  previewCancellation:
-    flow: cancel-stay
-    kind: query
-    inputs:
-      reservationId: Id
-      at: Instant
-    result: CancellationQuote
-    checks: [preview]
-  cancelStay:
-    flow: cancel-stay
-    kind: command
-    inputs:
-      reservationId: Id
-      at: Instant
-    result: BookingView
-    checks: [cancel, documented-cancel]
-    changes:
-      - entity: Reservation
-        field: state
-        from: confirmed
-        to: canceled
-        when: The guest explicitly confirms cancellation.
-  getArrival:
-    flow: arrive
-    kind: query
-    inputs:
-      reservationId: Id
-      at: Instant
-    result: ArrivalDetails
-    checks: [arrival, arrival-window]
-    errors:
-      arrival_not_released: arrival-window
-  getCheckout:
-    flow: check-out
-    kind: query
-    inputs:
-      reservationId: Id
-    result: CheckoutDetails
-    checks: [checkout]
-  submitReview:
-    flow: exchange-reviews
-    kind: command
-    inputs:
-      reservationId: Id
-      body: Text
-      at: Instant
-    result: Review
-    checks: [blind, ineligible, reviews]
-    errors:
-      ineligible_review: ineligible
-  publishReviews:
-    flow: exchange-reviews
-    kind: command
-    inputs:
-      reservationId: Id
-      at: Instant
-    result: Review[]
-    checks: [publish, reviews]
-    changes:
-      - entity: Review
-        field: state
-        from: unpublished
-        to: published
-        when: Both parties submit or the review window closes.
-  respondToMoneyRequest:
-    flow: resolve-money-request
-    kind: command
-    inputs:
-      requestId: Id
-      response: MoneyResponse
-      counterCents: Cents
-    result: MoneyRequest
-    checks: [documented-resolution]
-    changes:
-      - entity: MoneyRequest
-        field: response
-        from: open
-        to: pay
-        when: The recipient selects pay.
-      - entity: MoneyRequest
-        field: response
-        from: open
-        to: counter
-        when: The recipient selects counter.
-      - entity: MoneyRequest
-        field: response
-        from: open
-        to: decline
-        when: The recipient selects decline.
-  refundExpiredRequest:
-    flow: decide-request
-    kind: command
-    inputs:
-      requestId: Id
-    result: RequestCharge
-    checks: [documented-expiry]
-    changes:
-      - entity: RequestCharge
-        field: state
-        from: collected
-        to: refunded
+
 storage:
   partition: Listings and local nights are public availability inputs. Booking, messages and stay records
     are visible to their authorized participants. Payment and deadline workers act on the same booking
@@ -801,10 +496,9 @@ storage:
       key: id
 services:
   identity: Verifies account details and identifies the signed-in guest, host or invited traveler.
-  payments: Records authorization, card collection and refund instructions. The cases exercise the instruction
-    ledger. Bank posting is outside the example.
-  clock: Supplies real time for host decisions, payment holds, arrival and review publication. Fixtures
-    use Portland timestamps with explicit offsets.
+  payments: Records authorization, card collection and refund instructions in a ledger. Bank posting
+    is outside scope.
+  clock: Supplies real time for host decisions, payment holds, arrival and review publication.
 context:
   selectedStay:
     type: StaySelection
@@ -933,12 +627,6 @@ sources:
     checked: '2026-12-12'
     basis: documented
     supports: [blind, publish, ineligible]
-  fixture:
-    title: Portland stay acceptance fixtures
-    basis: proposed
-    scope: Named people, access, example fees, tax amounts, refund policy and payment outcomes are specified
-      in this bundle.
-    supports: [reconcile-once, thread-context, booking-lookup, arrival-window]
   airbnb.search:
     kind: product-doc
     publisher: Airbnb
@@ -1005,7 +693,5 @@ sources:
     supports: [documented-resolution]
 
 notes:
-  scenarios: All named guests, the invitation, payment responses, ID allocation, and USD-cent amounts
-    belong to the proposed fixtures. Screen evidence describes other stays.
-  platform_steps: A step's platform identifies where the action should occur. The guest-to-host handoff in
-    cross-channel specifies the host’s iOS behavior as an acceptance requirement.
+  platform_steps: The web flow shows a guest sending a date change request. Host approval on iOS is
+    proposed.

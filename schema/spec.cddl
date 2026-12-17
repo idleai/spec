@@ -1,110 +1,349 @@
 ; Source grammar for spec/product YAML documents.
 ; Cargo generates spec.grammar and spec.schema.json from this file.
 ; Start at spec for an entry or a resolved export. For a separate file,
-; use the platform, model or examples rule corresponding to its registration.
+; use the platform or model rule corresponding to its registration.
+; Most examples follow the ticket flows in examples/eventbrite/.
 ; ? optional    * zero or more    + one or more    / choice    // group choice
 
 ; Product, features and flows
+
+; Bring the product, its features and any model or platform files into one document.
+; e.g. examples/eventbrite/main.yaml links model.yaml, web.yaml and ios.yaml.
 spec = {
-  format: "spec/product", product: product, features: {+ id => feature},
-  ? platforms: {* platform-id => platform-part}, ? includes: includes
+  format: "spec/product",
+  product: product,
+  features: {+ id => feature},
+  ? platforms: {* platform-id => platform-part},
+  ? includes: includes
 }
+
+; Name the product, explain its purpose and define the roles that take part.
+; e.g. Eventbrite organizers publish events, attendees buy tickets and staff scan them.
 product = {
-  name: single-line, purpose: prose, people: {+ id => prose},
-  ? id: id, ? revision: positive, ? scope: prose, ? checks: checks
+  name: single-line,
+  purpose: plain-text,
+  roles: {+ id => plain-text},
+  ? id: id,
+  ? revision: positive,
+  ? checks: checks
 }
-feature = {goal: prose, membership, ? platforms: [+ platform-id], ? checks: checks}
-membership = (flows: {+ id => flow}, ? uses: ids // uses: ids)
+
+; Group flows that serve one goal.
+; e.g. get-and-manage-tickets lets attendees buy, retrieve and cancel tickets.
+feature = {
+  goal: plain-text,
+  membership,
+  ? platforms: [+ platform-id],
+  ? checks: checks
+}
+
+; Declare flows here, reuse existing flows by ID, or do both.
+; e.g. admit-and-settle declares check-in-ticket and reuses buy-ticket.
+membership = (
+  flows: {+ id => flow},
+  ? uses: ids // uses: ids
+)
+
+; Say who starts the flow, what they do and when it applies.
+; e.g. In buy-ticket, an attendee registers for an event and retrieves the ticket.
 flow = {
-  actor: id, story: prose, ? when: prose, ? service: id, ? platforms: [+ platform-id],
-  flow-body
+  as: id,
+  story: plain-text,
+  ? when: plain-text,
+  ? service: id,
+  ? platforms: [+ platform-id],
+  flow-body,
+  ? actions: {+ id => action}
 }
-flow-body = (steps: [+ step], ? checks: checks // checks: checks)
+
+; List the steps, the outcomes to check, or both.
+; e.g. buy-ticket pairs its three steps with checks for ticket retrieval and sold-out dates.
+flow-body = (
+  steps: [+ step],
+  ? checks: checks // checks: checks
+)
+
+; Give each step a name so a platform can link it to a screen visit.
+; e.g. choose: Select the ticket and enter registration details.
 step = {id => step-body}
-step-body = prose / structured-step
-structured-step = {? actor: id, ? when: prose, instruction}
-instruction = (perform: id, ? intent: prose // use: id, ? intent: prose // intent: prose)
+
+; Describe what happens in a sentence or a structured instruction.
+; e.g. Open the upcoming tickets list.
+step-body = plain-text / structured-step
+
+; Override the flow’s role or add a condition for this step.
+; e.g. {as: attendee, use: buy-ticket}
+structured-step = {
+  ? as: id,
+  ? when: plain-text,
+  instruction
+}
+
+; Call an action, run another flow or describe what the role does.
+; e.g. perform: issueOrder
+instruction = (perform: id, ? intent: plain-text // use: id, ? intent: plain-text // intent: plain-text)
+
+; Actions always inherit product and feature checks. They inherit flow checks by default.
+; e.g. check-in-ticket defines admit and scanTicket-already-used.
 checks = {+ id => check}
-check = prose / structured-check
-structured-check = {expect: prose, ? when: prose, ? basis: basis, ? metric: object}
+
+; State one expected outcome in words or as a structured check.
+; e.g. Airbnb closes a pending request as declined if the host turns it down.
+check = plain-text / structured-check
+
+; Describe the expected outcome and optionally add a condition, basis or metric.
+; e.g. {basis: proposed, expect: An exhausted date cannot issue another ticket.}
+structured-check = {
+  expect: plain-text,
+  ? when: plain-text,
+  ? basis: basis,
+  ? metric: object
+}
+
+; Say whether the rule came from observation, documentation or a design proposal.
+; e.g. The admit check is documented in Eventbrite’s guide to duplicate ticket use.
 basis = "observed" / "documented" / "proposed"
 
+; Declare a query to read data or a command to change it. Any flow can call it by ID.
+; e.g. retrieveTicket reads a ticket and scanTicket marks it as used.
+action = {
+  signature,
+  kind: "query",
+  ? changes: []
+} / {
+  signature,
+  kind: "command",
+  ? changes: [* change]
+}
+
+; Specify what an action returns, who can call it, its inputs and how it can fail.
+; e.g. Only staff can call scanTicket, which takes a ticket ID and returns a Ticket.
+signature = (
+  ? allow: ids,
+  result: type-name,
+  ? inputs: {* id => type-name},
+  ? service: id,
+  ? checks: [* id],
+  ? errors: {* id => id}
+)
+
+; Describe how a command changes a stored record or one of its fields.
+; e.g. {entity: Ticket, field: used, from: false, to: true}
+change = {
+  entity: id,
+  ? field: id,
+  from: any,
+  to: any,
+  ? when: plain-text
+}
+
 ; Package references
-includes = {? model: {model-source}, ? examples: {examples-source}}
-model-source = (file: prose // document: model)
-examples-source = (file: prose // document: examples)
-platform-part = {platform-source, ? view_format: view-format}
-platform-source = (file: prose // document: platform)
+
+; Attach the shared model to the product entry.
+; e.g. includes: {model: {file: model.yaml}}
+includes = {
+  ? model: {model-source}
+}
+
+; Load the model from a relative file or write it inline as a document.
+; e.g. file: model.yaml
+model-source = (file: plain-text // document: model)
+
+; Register a platform and optionally select its output format.
+; e.g. ios: {file: ios.yaml, view_format: swiftui}
+platform-part = {
+  platform-source,
+  ? view_format: view-format
+}
+
+; Load a platform from a relative file or write it inline as a document.
+; e.g. file: web.yaml
+platform-source = (file: plain-text // document: platform)
+
+; Choose how to represent the platform’s screens.
+; e.g. Eventbrite uses html for web and swiftui for iOS.
 view-format = "html" / "swiftui" / "json"
 
 ; Shared model
+
+; Define the types, storage, services and data shared by flows and screens.
+; e.g. Eventbrite’s model.yaml defines Order, Ticket and the settlement service.
 model = {
-  ? types: {* id => domain-schema}, ? actions: {* id => action}, ? storage: storage,
-  ? services: {* id => service}, ? context: {* id => slot},
-  ? sources: {* id => source}, ? notes: object
+  ? types: {* id => domain-schema},
+  ? storage: storage,
+  ? services: {* id => service},
+  ? context: {* id => slot},
+  ? sources: {* id => source},
+  ? notes: object
 }
+
+; Describe the values a named type accepts using JSON Schema.
+; e.g. OrderState: {type: string, enum: [issued, canceled]}
 domain-schema = object / bool
-action = {signature, kind: "query", ? changes: []}
-       / {signature, kind: "command", ? changes: [* change]}
-signature = (
-  flow: id, result: type-name, ? inputs: {* id => type-name},
-  ? service: id, ? checks: [* id], ? errors: {* id => id}
-)
-change = {entity: id, ? field: id, from: any, to: any, ? when: prose}
+
+; List stored record types and how to identify or relate them.
+; e.g. resources: [Event, Admission, Order, Ticket, Refund]
 storage = {
-  resources: [* id], ? partition: prose, ? key: id, ? keys: {* id => ids},
+  resources: [* id],
+  ? partition: plain-text,
+  ? key: id,
+  ? keys: {* id => ids},
   ? relationships: [* relationship]
 }
-relationship = {child: id, field: id, parent: id, key: id}
-service = prose / {responsibility: prose}
-slot = {type: type-name, ? supplied_by: prose}
+
+; Link a field on a child record to the key of a parent record.
+; e.g. Airbnb links Night.homeId to Home.id.
+relationship = {
+  child: id,
+  field: id,
+  parent: id,
+  key: id
+}
+
+; Describe the work that flows or actions delegate to a service.
+; e.g. The settlement service tracks when a payout is sent and when it reaches the bank.
+service = plain-text / {
+  responsibility: plain-text
+}
+
+; Define a typed value a screen can supply as an action input.
+; e.g. retrieveTicketOrder holds the ID of the order the attendee picked in Tickets.
+slot = {
+  type: type-name,
+  ? supplied_by: plain-text
+}
+
+; Identify a reference and the checks it supports.
+; e.g. eventbrite.scan links “Prevent duplicate ticket use” to the admit check.
 source = {
-  title: prose, supports: ids, ? basis: basis, ? url: url, ? publisher: prose,
-  ? checked: date, ? locator: prose, ? kind: prose, ? scope: prose
+  title: plain-text,
+  supports: ids,
+  ? basis: basis,
+  ? url: url,
+  ? publisher: plain-text,
+  ? checked: date,
+  ? locator: plain-text,
+  ? kind: plain-text,
+  ? scope: plain-text
 }
 
 ; Platforms, navigation and screens
-platform = {
-  platform: platform-id, flows: {* id => trace}, screens: {* screen-id => screen},
-  ? listing: url, ? coverage: object, ? releases: {* id => object}
-}
-trace = {
-  title: prose, visits: [entry-visit, * visit], ? implements: {* id => anchors},
-  ? release: id, ? source_id: id, ? source_url: url, ? evidence_notes: object
-}
-anchors = {+ id => positive}
-entry-visit = {screen: screen-id}
-visit = {screen: screen-id, via: transition}
-transition = {kind: "control", control: id}
-           / {kind: "unresolved-hotspot" / "sequence-only"}
-screen = {
-  title: prose, regions: [* region], controls: [* control], checks: [* inspection],
-  ? actor: prose, ? intent: prose, ? state: prose, ? unknowns: [* prose],
-  ? evidence: evidence, ? bindings: [* binding]
-}
-region = {
-  id: id, name: prose, parent: id, ? bounds: null / [4*4 percent],
-  ? placement: prose, ? contents: prose
-}
-control = {
-  id: id, role: prose, region: id, label: prose, ? placement: prose,
-  ? appearance: prose, ? value: nullable-string, ? action: prose
-}
-inspection = {ref: id, given: prose, probe: prose, expect: prose}
-evidence = {url: url, release: id, checked: date}
-binding = {action: id, ? control: id, ? inputs: {* id => id}}
 
-; Fixtures and acceptance cases
-examples = {fixtures: {* id => fixture}, cases: [* case]}
-fixture = {principals: ids, records: [* record], ? unauthenticated: [* id], ? settings: object}
-record = {owner: id, type: id, value: any}
-case = {id: id, given: id, covers: ids, steps: [+ case-step], ? title: prose, ? outcome: prose}
-case-step = {invocation, expect: success, ? save: {+ id => id}}
-          / {invocation, expect: {error: id}}
-invocation = (as: id, perform: id, ? platform: platform-id, ? with: {* id => input})
-success = {value: any} / {fields: {+ tstr => any}}
-; A single saved key has special meaning. The compiler resolves its alias.
-input = {saved: id} / any
+; Collect the screens and paths through them for one platform.
+; e.g. ios.yaml defines the upcoming-tickets and admission-code screens.
+platform = {
+  platform: platform-id,
+  flows: {* id => trace},
+  screens: {* screen-id => screen},
+  ? listing: url,
+  ? coverage: object,
+  ? releases: {* id => object}
+}
+
+; List the screens visited in order and link visits to steps in shared flows.
+; e.g. On iOS, retrieve-ticket visits upcoming-tickets and then admission-code.
+trace = {
+  title: plain-text,
+  visits: [
+    entry-visit,
+    * visit
+  ],
+  ? implements: {* id => anchors},
+  ? release: id,
+  ? source_id: id,
+  ? source_url: url,
+  ? evidence_notes: object
+}
+
+; Map step IDs to visit numbers, starting at 1.
+; e.g. retrieve-ticket: {start: 1, finish: 2}
+anchors = {+ id => positive}
+
+; Identify the first screen in a trace.
+; e.g. screen: upcoming-tickets
+entry-visit = {
+  screen: screen-id
+}
+
+; Identify the next screen and how the user reached it.
+; e.g. {screen: admission-code, via: {kind: control, control: ticket-row}}
+visit = {
+  screen: screen-id,
+  via: transition
+}
+
+; Record which control led here, an unidentified hotspot or just the screen order.
+; e.g. via: {kind: control, control: ticket-row}
+transition = {
+  kind: "control",
+  control: id
+} / {
+  kind: "unresolved-hotspot" / "sequence-only"
+}
+
+; Describe one view, its layout, controls and what to check on it.
+; e.g. The Upcoming tickets screen shows a link labeled “Upcoming ticket”.
+screen = {
+  title: plain-text,
+  regions: [* region],
+  controls: [* control],
+  checks: [* inspection],
+  ? actor: plain-text,
+  ? intent: plain-text,
+  ? state: plain-text,
+  ? unknowns: [* plain-text],
+  ? evidence: evidence,
+  ? bindings: [* binding]
+}
+
+; Name an area of a screen and place it inside the viewport or another region.
+; e.g. {id: coming-up-list, name: Coming up section, parent: viewport}
+region = {
+  id: id,
+  name: plain-text,
+  parent: id,
+  ? bounds: null / [4*4 percent],
+  ? placement: plain-text,
+  ? contents: plain-text
+}
+
+; Describe an interactive element, its label and the region that contains it.
+; e.g. {id: ticket-row, role: link, region: coming-up-list, label: Upcoming ticket}
+control = {
+  id: id,
+  role: plain-text,
+  region: id,
+  label: plain-text,
+  ? placement: plain-text,
+  ? appearance: plain-text,
+  ? value: nullable-string,
+  ? action: plain-text
+}
+
+; Describe when and where to look, what to examine and what should appear.
+; e.g. Open an upcoming ticket and check that the admission code matches the selected order.
+inspection = {
+  ref: id,
+  given: plain-text,
+  probe: plain-text,
+  expect: plain-text
+}
+
+; Record the screen’s source URL, release and the date it was checked.
+; e.g. The Eventbrite iOS ticket with a QR code was checked on 2026-12-12.
+evidence = {
+  url: url,
+  release: id,
+  checked: date
+}
+
+; Connect a control to an action or run a query on screen load. Map inputs to context.
+; e.g. {action: retrieveTicket, inputs: {order: retrieveTicketOrder}}
+binding = {
+  action: id,
+  ? control: id,
+  ? inputs: {* id => id}
+}
 
 ; Scalar and collection rules. ID arrays have distinct elements.
 ids = [+ id]
@@ -115,7 +354,7 @@ type-name = tstr .regexp "[a-zA-Z0-9_][a-zA-Z0-9_.-]*(\\[\\])?"
 positive = uint .gt 0
 percent = 0..100
 nullable-string = tstr / null
-prose = tstr .regexp "[\\s\\S]*\\S[\\s\\S]*"
+plain-text = tstr .regexp "[\\s\\S]*\\S[\\s\\S]*"
 single-line = tstr .regexp "[^\\r\\n]*\\S[^\\r\\n]*"
 date = tstr .regexp "[0-9]{4}-[0-9]{2}-[0-9]{2}"
 url = tstr .regexp "https?://[^/ ]+.*"

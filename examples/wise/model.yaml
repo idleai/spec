@@ -93,109 +93,7 @@ types:
         $ref: '#/$defs/Text'
     required: [id, rail, routing, account]
     additionalProperties: false
-actions:
-  previewTransfer:
-    kind: query
-    inputs:
-      recipient: Id
-      amount: Count
-      source: Text
-      target: Text
-    result: TransferPreview
-    checks: [send]
-    flow: prepare-transfer
-  chooseRate:
-    kind: query
-    inputs:
-      deadlineMinute: Count
-      receivedMinute: Count
-      guaranteed: Count
-      live: Count
-      withinLimit: Flag
-    result: FxDecision
-    checks: [quote]
-    flow: handle-expired-rate
-  cancelSchedule:
-    kind: command
-    inputs:
-      transfer: Id
-      minute: Count
-    result: Transfer
-    checks: [schedule, cancelSchedule-cutoff-passed]
-    errors:
-      cutoff_passed: cancelSchedule-cutoff-passed
-    changes:
-      - entity: Transfer
-        field: state
-        from: scheduled
-        to: canceled
-    flow: cancel-scheduled-transfer
-  returnRoute:
-    kind: query
-    inputs:
-      transfer: Id
-    result: ReturnRoute
-    checks: [recall]
-    service: bank
-    flow: request-return
-  cancelUnpaid:
-    kind: command
-    inputs:
-      transfer: Id
-    result: Transfer
-    checks: [inflight, cancelUnpaid-already-completed]
-    errors:
-      already_completed: cancelUnpaid-already-completed
-    changes:
-      - entity: Transfer
-        field: state
-        from: unpaid
-        to: canceled
-    flow: cancel-unpaid-transfer
-  readTransfer:
-    kind: query
-    inputs:
-      transfer: Id
-    result: Transfer
-    checks: [inflight]
-    flow: cancel-unpaid-transfer
-  checkAddressProof:
-    kind: query
-    inputs:
-      profileName: Text
-      profileAddress: Text
-      documentName: Text
-      documentAddress: Text
-      clear: Flag
-    result: AddressMatch
-    checks: [address]
-    flow: verify-address
-  domesticUsdDetails:
-    kind: query
-    inputs:
-      account: Id
-    result: AccountDetails
-    checks: [receive]
-    flow: receive-domestic-usd
-  dispatchScheduled:
-    kind: command
-    inputs:
-      transfer: Id
-      available: Count
-    result: Transfer
-    checks: [funding]
-    changes:
-      - entity: Transfer
-        field: state
-        from: scheduled
-        to: failed
-        when: The balance falls below the sending amount.
-      - entity: Transfer
-        field: state
-        from: scheduled
-        to: dispatched
-        when: The balance covers the transfer at dispatch.
-    flow: fund-scheduled-transfer
+
 storage:
   resources: [Transfer, AccountDetails]
 services:
@@ -286,5 +184,4 @@ sources:
 
 notes:
   units_and_limits: Amounts use integer minor units in the indicated currency, rates use millionths and
-    all fixture deadlines use a single minute clock. A quote sent for review has no actionable conversion
-    rate.
+    deadlines use minutes on a single clock. A quote sent for review has no actionable conversion rate.

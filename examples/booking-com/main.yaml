@@ -4,9 +4,7 @@ product:
   name: Booking.com
   purpose: Connect a traveler's selected accommodation and terms to a reservation the traveler and property
     can identify and manage.
-  scope: Follow a traveler from search and price disclosure through confirmation. Room, flight and rental-car
-    changes have different terms and partner responsibilities.
-  people:
+  roles:
     traveler: The guest comparing accommodations, travel benefits and flight terms.
     integration: The Demand integration partner presenting prices and creating orders for travelers.
     property: The accommodation provider processing reservation messages and managing property opportunities.
@@ -16,7 +14,7 @@ features:
     goal: Compare eligible stays and travel benefits.
     flows:
       find-accommodation:
-        actor: traveler
+        as: traveler
         story: Search available accommodations for dates.
         when: A traveler knows a destination and check-in and check-out dates.
         steps:
@@ -29,8 +27,17 @@ features:
             expect: The traveler can compare accommodation options that match the search and inspect a
               property before booking.
             basis: documented
+        actions:
+          findRooms:
+            kind: query
+            allow: [traveler]
+            inputs:
+              destination: Text
+              nights: Text[]
+            result: Room[]
+
       earn-genius-level:
-        actor: traveler
+        as: traveler
         story: Reach the second Genius level.
         when: A Level 1 member has four completed qualifying bookings within two years.
         steps:
@@ -42,8 +49,23 @@ features:
           genius:
             expect: Five completed bookings in the two-year window qualify for Level 2.
             basis: documented
+        actions:
+          completeQualifyingStay:
+            kind: command
+            allow: [traveler]
+            inputs:
+              member: Id
+              booking: Id
+            result: Membership
+            changes:
+              - entity: Membership
+                field: level
+                from: 1
+                to: 2
+                when: A fifth distinct qualifying stay completes within the window.
+
       disclose-room-total:
-        actor: integration
+        as: integration
         story: Show the full amount payable for a room.
         when: A property rate has charges included in its display price and charges payable separately
           at the property.
@@ -57,32 +79,40 @@ features:
             expect: The display price includes required charges and the booking total also reflects the
               applicable additional charges paid through or at the property.
             basis: documented
+        actions:
+          roomAmounts:
+            kind: query
+            allow: [integration]
+            inputs:
+              room: Id
+            result: Amounts
+
       review-genius-benefits:
-        actor: traveler
+        as: traveler
         story: Find the benefits and requirements attached to my traveler loyalty level.
         steps:
           - start: Open Genius from the account menu.
           - finish: Inspect the benefits or search for eligible stays.
       inspect-partner-genius:
-        actor: property
+        as: property
         story: Determine whether my accommodation qualifies to participate in Genius.
         steps:
           - start: Open opportunities for my property.
           - finish: Inspect partner eligibility and program details.
       start-traveler-account:
-        actor: traveler
+        as: traveler
         story: Sign in and review the Genius enrollment choices before searching for stays.
         steps:
           - start: Choose a sign-in method.
           - finish: Reach the stays search form.
       explore-travel-card:
-        actor: traveler
+        as: traveler
         story: Inspect the travel card benefits and decide whether to begin an application.
         steps:
           - start: Open the card benefits.
           - finish: Inspect the application's initial information requirements.
       find-flights:
-        actor: traveler
+        as: traveler
         story: Discover flight routes and inspect the options for an itinerary.
         steps:
           - start: Explore routes or outbound flights.
@@ -92,19 +122,19 @@ features:
     goal: Convert a selected offer into an identifiable reservation.
     flows:
       book-a-stay:
-        actor: traveler
+        as: traveler
         story: Find an available property, review the total and terms and keep its reservation confirmation.
         steps:
           - find-accommodation:
               use: find-accommodation
           - disclose-room-total:
               use: disclose-room-total
-              actor: integration
+              as: integration
           - reserve:
-              actor: integration
+              as: integration
               use: preview-and-order
       reserve-room:
-        actor: traveler
+        as: traveler
         story: Confirm a selected room.
         when: A traveler has selected a bookable room, reservation dates and payment conditions.
         steps:
@@ -119,8 +149,25 @@ features:
           confirmRoom-unknown-token:
             expect: A room can only be confirmed from an issued preview in this integration example.
             basis: proposed
+        actions:
+          confirmRoom:
+            kind: command
+            allow: [traveler]
+            inputs:
+              token: Id
+              guest: Id
+            result: Order
+            service: demand
+            errors:
+              unknown_token: confirmRoom-unknown-token
+            changes:
+              - entity: Order
+                field: state
+                from: null
+                to: confirmed
+
       preview-and-order:
-        actor: integration
+        as: integration
         story: Keep preview and order creation distinct.
         when: A partner has refreshed availability for a selected accommodation.
         steps:
@@ -132,7 +179,7 @@ features:
               intent: Verify that the preview did not create a reservation.
           - create:
               use: reserve-room
-              actor: traveler
+              as: traveler
               intent: Confirm the room from the reviewed preview token.
           - after:
               perform: guestOrders
@@ -142,13 +189,32 @@ features:
             expect: The preview creates no reservation. A successful creation is required before displaying
               an order confirmation.
             basis: documented
+        actions:
+          previewOrder:
+            kind: command
+            allow: [integration]
+            inputs:
+              room: Id
+            result: Preview
+            service: demand
+            changes:
+              - entity: Preview
+                from: new
+                to: issued
+          guestOrders:
+            kind: query
+            allow: [integration]
+            inputs:
+              guest: Id
+            result: Order[]
+
     uses: [find-accommodation, disclose-room-total]
 
   manage-reservations:
     goal: Handle changes under the applicable supplier rules.
     flows:
       price-stay-cancellation:
-        actor: traveler
+        as: traveler
         story: Apply the accommodation's cancellation deadline.
         when: A booked rate has a free cancellation cutoff and a penalty beyond that cutoff.
         steps:
@@ -161,8 +227,17 @@ features:
             expect: The applicable room policy determines whether cancellation is free and what fee would
               be due.
             basis: documented
+        actions:
+          roomPenalty:
+            kind: query
+            allow: [traveler]
+            inputs:
+              room: Id
+              at: Count
+            result: Count
+
       check-flight-cancellation:
-        actor: traveler
+        as: traveler
         story: Apply the airline's flight cancellation rules.
         when: The traveler has selected a flight and wants to check the cost of cancellation.
         steps:
@@ -175,8 +250,16 @@ features:
             expect: The airline's terms govern cancellation and remain available from Manage Booking following
               confirmation.
             basis: documented
+        actions:
+          flightConditions:
+            kind: query
+            allow: [traveler]
+            inputs:
+              fare: Id
+            result: FlightFare
+
       acknowledge-reservation-change:
-        actor: property
+        as: property
         story: Acknowledge changed or canceled orders.
         when: A property already processes reservations and a booked guest modifies or cancels a stay.
         steps:
@@ -189,8 +272,22 @@ features:
             expect: The provider receives Booking.com's success acknowledgement for the modification or
               cancellation message.
             basis: documented
+        actions:
+          acknowledgeChange:
+            kind: command
+            allow: [property]
+            inputs:
+              message: Id
+            result: Message
+            service: connectivity
+            changes:
+              - entity: Message
+                field: acknowledged
+                from: false
+                to: true
+
       cancel-rental-car:
-        actor: traveler
+        as: traveler
         story: Review the refund for a car rental and confirm that the car booking was canceled.
         steps:
           - start: Open rental cancellation and inspect its refund terms.
@@ -207,5 +304,3 @@ platforms:
 includes:
   model:
     file: model.yaml
-  examples:
-    file: examples.yaml

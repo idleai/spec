@@ -3,9 +3,7 @@ format: spec/product
 product:
   name: Expedia
   purpose: Help travelers and travel partners commit to bookable trips on terms they can verify.
-  scope: Follow a saved stay into a priced itinerary. Lodging rates, airline fares, activity cancellations
-    and post-travel rewards follow distinct rules.
-  people:
+  roles:
     traveler: The person selecting travel, saving options and managing an itinerary or its rewards.
     integration: A lodging distribution partner verifying a quoted rate before booking.
     property: The lodging partner controlling the rates and rooms it offers.
@@ -16,7 +14,7 @@ features:
     goal: Plan a trip and choose suitable payment or fare terms.
     flows:
       book-a-priced-stay:
-        actor: traveler
+        as: traveler
         story: Save a candidate, check how its rate will be collected and keep the booking confirmation.
         steps:
           - save-stay:
@@ -26,7 +24,7 @@ features:
           - read-confirmation:
               use: read-confirmation
       save-stay:
-        actor: traveler
+        as: traveler
         story: Save a stay to a trip.
         when: A signed-in traveler is comparing accommodation for an upcoming trip.
         steps:
@@ -40,8 +38,27 @@ features:
           trips:
             expect: The saved property is available there for the traveler to revisit.
             basis: documented
+        actions:
+          saveStay:
+            kind: command
+            allow: [traveler]
+            inputs:
+              trip: Id
+              property: Id
+            result: Trip
+            changes:
+              - entity: Trip
+                from: planning
+                to: planning
+          readTrip:
+            kind: query
+            allow: [traveler]
+            inputs:
+              trip: Id
+            result: Trip
+
       choose-payment-timing:
-        actor: traveler
+        as: traveler
         story: Select how a stay is paid for.
         when: A property offers both Pay Now and Pay Later rates.
         steps:
@@ -54,8 +71,17 @@ features:
             expect: The traveler can see the rate and terms. The property normally collects payment in
               local currency at the stay or at the time disclosed during booking.
             basis: documented
+        actions:
+          collectionTerms:
+            kind: query
+            allow: [traveler]
+            inputs:
+              timing: Timing
+              currency: Text
+            result: Collection
+
       check-booked-fare:
-        actor: traveler
+        as: traveler
         story: Evaluate a separate flight fare.
         when: A traveler is considering changing or canceling a ticket with an airline fare rule.
         steps:
@@ -68,14 +94,22 @@ features:
             expect: The airline's fare restrictions govern the available change or cancellation and associated
               charges.
             basis: documented
+        actions:
+          readFare:
+            kind: query
+            allow: [traveler]
+            inputs:
+              fare: Id
+            result: Fare
+
       start-travel-account:
-        actor: traveler
+        as: traveler
         story: Enter Expedia with an account or reach the travel search form.
         steps:
           - start: Open the account introduction or sign-in form.
           - finish: Reach the home or stays search screen.
       compare-flight-fares:
-        actor: traveler
+        as: traveler
         story: Compare the cabin, fare conditions and optional extras before flight checkout.
         steps:
           - start: Inspect an offered flight or fare.
@@ -86,7 +120,7 @@ features:
     goal: Offer inventory at a current bookable price.
     flows:
       verify-room-price:
-        actor: integration
+        as: integration
         story: Handle a room price change before booking.
         when: A partner has an available room rate and the price changes between search and the final
           check.
@@ -100,8 +134,18 @@ features:
             expect: The partner receives the updated price for the traveler to review before proceeding
               with the booking link.
             basis: documented
+        actions:
+          checkRate:
+            kind: query
+            allow: [integration]
+            inputs:
+              rate: Id
+              quoted: Count
+            result: PriceCheck
+            service: rapid
+
       update-room-supply:
-        actor: property
+        as: property
         story: Update sellable rooms and rates.
         when: A lodging partner needs to change the availability and price of a room date.
         steps:
@@ -113,17 +157,31 @@ features:
           supply:
             expect: The partner can manage the property's sellable inventory and prices in Partner Central.
             basis: documented
+        actions:
+          updateRate:
+            kind: command
+            allow: [property]
+            inputs:
+              rate: Id
+              price: Count
+              inventory: Count
+            result: RoomRate
+            service: rapid
+            changes:
+              - entity: RoomRate
+                from: available
+                to: updated
 
   manage-a-booking:
     goal: Manage a booked itinerary and its financial consequences.
     flows:
       read-confirmation:
-        actor: traveler
+        as: traveler
         story: Read the reservation confirmation.
         steps:
           - book: Complete checkout.
           - queue:
-              actor: system
+              as: system
               perform: queueConfirmation
               intent: Queue the confirmation for the supplied address after checkout succeeds.
           - confirmation: Open the booking confirmation.
@@ -132,8 +190,22 @@ features:
             expect: Expedia sends the confirmation to that address with the travel service and its price.
             basis: documented
             when: A traveler has completed a stay booking and supplied a contact email address.
+        actions:
+          queueConfirmation:
+            kind: command
+            allow: [system]
+            inputs:
+              reservation: Id
+            result: Notice
+            service: mail
+            changes:
+              - entity: Notice
+                field: state
+                from: null
+                to: queued
+
       review-hotel-cancellation:
-        actor: traveler
+        as: traveler
         story: Price a cancellation before committing.
         when: A traveler has a hotel reservation whose provider permits cancellation for a fee.
         steps:
@@ -146,8 +218,17 @@ features:
             expect: The property's cancellation terms apply, and any additional Expedia administration
               fee is disclosed before the traveler agrees.
             basis: documented
+        actions:
+          priceCancellation:
+            kind: query
+            allow: [traveler]
+            inputs:
+              supplierFee: Count
+              administration: Count
+            result: CancellationPrice
+
       settle-trip-rewards:
-        actor: traveler
+        as: traveler
         story: Convert pending loyalty earnings after travel.
         when: An eligible booking has pending OneKeyCash before travel.
         steps:
@@ -155,14 +236,28 @@ features:
           - reconcile:
               intent: Move eligible pending earnings to available rewards after travel and provider reconciliation.
               perform: postEarnings
-              actor: system
+              as: system
         checks:
           rewards:
             expect: Pending rewards cannot be redeemed. They become available after completed travel and
               the applicable posting period.
             basis: documented
+        actions:
+          postEarnings:
+            kind: command
+            allow: [system]
+            inputs:
+              reservation: Id
+              traveled: Flag
+              postingWindowElapsed: Flag
+            result: Reward
+            changes:
+              - entity: Reward
+                from: pending
+                to: available
+
       cancel-activity:
-        actor: traveler
+        as: traveler
         story: Look up an activity booking, inspect its supplier's rules and find the canceled activity.
         steps:
           - start: Look up the itinerary.
@@ -179,5 +274,3 @@ platforms:
 includes:
   model:
     file: model.yaml
-  examples:
-    file: examples.yaml

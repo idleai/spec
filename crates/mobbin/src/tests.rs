@@ -166,7 +166,14 @@ fn partial_run_resumes_and_publishes_without_media() -> Result<()> {
     assert_eq!(vision.usage.snapshot()["reasoning_tokens"], 12);
     let state = spec::Spec::load(&dir.join("main.yaml"))?;
     assert!(!dir.join("main.md").exists());
+    assert_eq!(state.view()["product"]["roles"], json!({"member":"Member"}));
     assert_eq!(state.view()["flows"].obj().len(), 2);
+    assert!(
+        state.view()["flows"]
+            .obj()
+            .values()
+            .all(|flow| flow["as"] == "member")
+    );
     assert_eq!(
         read_json(&dir.join("run-metrics.json"))?["reused_screen_analyses"],
         2

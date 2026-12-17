@@ -2,14 +2,14 @@ format: spec/product
 product:
   name: Later
   purpose: Help readers put an article aside and find it again on another device.
-  people:
+  roles:
     reader: A person signed in to the same account on both devices.
 features:
   reading-list:
     goal: Keep one copy of each article I want to read.
     flows:
       save-article:
-        actor: reader
+        as: reader
         story: Save an article and return to it later.
         steps:
           - save: Choose Save on the article.

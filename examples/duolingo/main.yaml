@@ -3,9 +3,7 @@ format: spec/product
 product:
   name: Duolingo
   purpose: Help learners choose a course, complete meaningful practice and sustain a learning routine.
-  scope: Follow one learner across course setup, placement, lessons and practice. Streaks, finite Energy
-    and family access each have their own conditions.
-  people:
+  roles:
     learner: The person choosing a language, completing lessons and maintaining a practice routine.
     manager: The subscriber who can invite separate accounts to a family plan.
 
@@ -14,7 +12,7 @@ features:
     goal: Start at a suitable level.
     flows:
       begin-a-new-language:
-        actor: learner
+        as: learner
         story: Add a language to my account, find a suitable starting level and finish a lesson on its
           path.
         steps:
@@ -25,7 +23,7 @@ features:
           - finish-lesson:
               use: finish-lesson
       add-course:
-        actor: learner
+        as: learner
         story: Add a course from the course picker.
         steps:
           - picker: Open the course picker.
@@ -38,8 +36,21 @@ features:
             basis: documented
             when: A learner already has a course in the mobile app.
         when: An existing learner opens the course picker.
+        actions:
+          addCourse:
+            kind: command
+            allow: [learner]
+            inputs:
+              course: Id
+            result: Course
+            changes:
+              - entity: Course
+                field: current
+                from: null
+                to: 1
+
       find-starting-level:
-        actor: learner
+        as: learner
         story: Place an experienced learner ahead.
         when: An experienced learner is starting a new language that offers a placement test.
         steps:
@@ -52,8 +63,22 @@ features:
             expect: The learner can skip units based on their result and revisit content marked complete
               by placement.
             basis: documented
+        actions:
+          placeLearner:
+            kind: command
+            allow: [learner]
+            inputs:
+              course: Id
+              firstUnit: Count
+            result: Course
+            changes:
+              - entity: Course
+                from: first unit
+                to: assigned starting unit
+                when: An assessment places the learner ahead.
+
       start-learning:
-        actor: learner
+        as: learner
         story: Choose a language, daily goal and starting point for a new learning path.
         steps:
           - start: Choose a language during onboarding.
@@ -64,7 +89,7 @@ features:
     goal: Complete practice and revisit skills.
     flows:
       finish-lesson:
-        actor: learner
+        as: learner
         story: Award XP for a completed lesson.
         when: A learner starts a lesson on their course path.
         steps:
@@ -76,8 +101,22 @@ features:
           earn:
             expect: The learner earns XP for completion.
             basis: documented
+        actions:
+          finishLesson:
+            kind: command
+            allow: [learner]
+            inputs:
+              learner: Id
+              lesson: Id
+              xpAward: Count
+            result: Progress
+            changes:
+              - entity: Progress
+                from: in-practice
+                to: credited
+
       revisit-section:
-        actor: learner
+        as: learner
         story: Revisit a previous course section.
         when: The learner has completed an earlier section and progressed to another.
         steps:
@@ -93,8 +132,19 @@ features:
           openSection-locked:
             expect: An unearned future unit cannot be opened by the review flow in this example.
             basis: proposed
+        actions:
+          openSection:
+            kind: query
+            allow: [learner]
+            inputs:
+              course: Id
+              unit: Count
+            result: Course
+            errors:
+              locked: openSection-locked
+
       practice-a-skill:
-        actor: learner
+        as: learner
         story: Find targeted skill practice on mobile.
         when: The current iOS language course has targeted skill practice available.
         steps:
@@ -107,8 +157,17 @@ features:
             expect: The learner can start that targeted skill independently of the next lesson in the
               path.
             basis: documented
+        actions:
+          startPractice:
+            kind: query
+            allow: [learner]
+            inputs:
+              skill: Skill
+              offered: Flag
+            result: Practice
+
       account-for-energy:
-        actor: learner
+        as: learner
         story: Treat end-of-lesson mistake review differently.
         when: The learner is on a release using Energy and has made an error in a lesson.
         steps:
@@ -120,8 +179,18 @@ features:
           energy:
             expect: Regular lesson activity uses Energy and the end-of-lesson mistake review costs none.
             basis: documented
+        actions:
+          exerciseCost:
+            kind: query
+            allow: [learner]
+            inputs:
+              mode: Meter
+              phase: Phase
+              regularUnits: Count
+            result: ExerciseCost
+
       review-mistakes:
-        actor: learner
+        as: learner
         story: Return to mistakes from earlier exercises for another attempt.
         steps:
           - start: Find the Mistakes collection in Practice.
@@ -131,7 +200,7 @@ features:
     goal: Sustain practice and access over time.
     flows:
       protect-streak:
-        actor: learner
+        as: learner
         story: Protect one missed practice day.
         when: The learner equips a streak freeze before a day without a lesson.
         steps:
@@ -143,8 +212,22 @@ features:
           streak:
             expect: The freeze covers the gap so the existing streak continues.
             basis: documented
+        actions:
+          advancePracticeDay:
+            kind: command
+            allow: [learner]
+            inputs:
+              learner: Id
+              day: Count
+              practiced: Flag
+            result: Progress
+            changes:
+              - entity: Progress
+                from: active
+                to: advanced
+
       share-family-plan:
-        actor: manager
+        as: manager
         story: Share a subscription using separate accounts.
         when: A manager has a family plan with an available place and a second learner has an individual
           account.
@@ -152,7 +235,7 @@ features:
           - invite: Invite the learner.
           - accept:
               intent: Accept the invitation using the separate learner account.
-              actor: learner
+              as: learner
               perform: acceptFamilyInvite
         checks:
           family:
@@ -161,8 +244,23 @@ features:
           acceptFamilyInvite-plan-full:
             expect: A full plan cannot admit another separate learner.
             basis: proposed
+        actions:
+          acceptFamilyInvite:
+            kind: command
+            allow: [learner]
+            inputs:
+              plan: Id
+              learner: Id
+            result: Subscription
+            errors:
+              plan_full: acceptFamilyInvite-plan-full
+            changes:
+              - entity: Subscription
+                from: invited
+                to: joined
+
       manage-freezes:
-        actor: learner
+        as: learner
         story: Check freeze coverage and the options for refilling it.
         steps:
           - start: Open the learning path and its streak information.
@@ -179,5 +277,3 @@ platforms:
 includes:
   model:
     file: model.yaml
-  examples:
-    file: examples.yaml

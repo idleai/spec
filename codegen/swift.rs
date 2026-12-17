@@ -183,7 +183,7 @@ impl Printer {
                 let label = match (key.as_str(), value.as_str()) {
                     ("id", "id") => "id-pairs".into(),
                     ("string", "value") => "members".into(),
-                    (_, "prose" | "object") => format!("{name}-entries"),
+                    (_, "plain-text" | "object") => format!("{name}-entries"),
                     _ => format!("{}-entries", value.strip_suffix('s').unwrap_or(&value)),
                 };
                 let entries = self.sequence(&label, name, pair, count)?;
@@ -194,7 +194,7 @@ impl Printer {
                 for (item, count) in items {
                     let value = self.item(name, item)?;
                     let plural = match item {
-                        Shape::Name("id" | "prose") => format!("{value}-items"),
+                        Shape::Name("id" | "plain-text") => format!("{value}-items"),
                         Shape::Name(_) => format!("{value}s"),
                         _ => format!("{name}-items"),
                     };

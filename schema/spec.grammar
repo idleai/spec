@@ -5,15 +5,14 @@ platform-part-entries → platform-id ":" platform-part platform-part-entries?
 platforms             → "platforms:" "{" platform-part-entries? "}"
 includes-field        → "includes:" includes
 
-product               → "{" "name:" single-line "purpose:" prose people id-field? revision? scope? checks-field? "}"
-people-entries        → id ":" prose people-entries?
-people                → "people:" "{" people-entries "}"
+product               → "{" "name:" single-line "purpose:" plain-text roles id-field? revision? checks-field? "}"
+roles-entries         → id ":" plain-text roles-entries?
+roles                 → "roles:" "{" roles-entries "}"
 id-field              → "id:" id
 revision              → "revision:" positive
-scope                 → "scope:" prose
 checks-field          → "checks:" checks
 
-feature               → "{" "goal:" prose membership platform-list? checks-field? "}"
+feature               → "{" "goal:" plain-text membership platform-list? checks-field? "}"
 platform-ids          → platform-id platform-ids?
 platform-list         → "platforms:" "[" platform-ids "]"
 
@@ -23,9 +22,11 @@ flow-entries          → id ":" flow flow-entries?
 flows                 → "flows:" "{" flow-entries "}"
 uses                  → "uses:" ids
 
-flow                  → "{" "actor:" id "story:" prose when? flow-service? platform-list? flow-body "}"
-when                  → "when:" prose
+flow                  → "{" "as:" id "story:" plain-text when? flow-service? platform-list? flow-body actions? "}"
+when                  → "when:" plain-text
 flow-service          → "service:" id
+action-entries        → id ":" action action-entries?
+actions               → "actions:" "{" action-entries "}"
 
 flow-body             → step-list checks-field?
 flow-body             → "checks:" checks
@@ -33,63 +34,32 @@ steps                 → step steps?
 step-list             → "steps:" "[" steps "]"
 
 step                  → "{" id ":" step-body "}"
-step-body             → prose | structured-step
-structured-step       → "{" actor? when? instruction "}"
-actor                 → "actor:" id
+step-body             → plain-text | structured-step
+structured-step       → "{" as? when? instruction "}"
+as                    → "as:" id
 
 instruction           → "perform:" id intent?
 instruction           → "use:" id intent?
-instruction           → "intent:" prose
-intent                → "intent:" prose
+instruction           → "intent:" plain-text
+intent                → "intent:" plain-text
 
 checks                → "{" check-entries "}"
 check-entries         → id ":" check check-entries?
 
-check                 → prose | structured-check
-structured-check      → "{" "expect:" prose when? basis-field? metric? "}"
+check                 → plain-text | structured-check
+structured-check      → "{" "expect:" plain-text when? basis-field? metric? "}"
 basis-field           → "basis:" basis
 metric                → "metric:" object
 
 basis                 → "observed" | "documented" | "proposed"
-includes              → "{" includes-model? includes-examples? "}"
-includes-model        → "model:" "{" model-source "}"
-includes-examples     → "examples:" "{" examples-source "}"
-
-model-source          → "file:" prose
-model-source          → "document:" model
-
-examples-source       → "file:" prose
-examples-source       → "document:" examples
-
-platform-part         → "{" platform-source view-format-field? "}"
-view-format-field     → "view_format:" view-format
-
-platform-source       → "file:" prose
-platform-source       → "document:" platform
-
-view-format           → "html" | "swiftui" | "json"
-model                 → "{" types? actions? storage-field? services? context? sources? notes? "}"
-domain-schema-entries → id ":" domain-schema domain-schema-entries?
-types                 → "types:" "{" domain-schema-entries? "}"
-action-entries        → id ":" action action-entries?
-actions               → "actions:" "{" action-entries? "}"
-storage-field         → "storage:" storage
-service-entries       → id ":" service service-entries?
-services              → "services:" "{" service-entries? "}"
-slot-entries          → id ":" slot slot-entries?
-context               → "context:" "{" slot-entries? "}"
-source-entries        → id ":" source source-entries?
-sources               → "sources:" "{" source-entries? "}"
-notes                 → "notes:" object
-
-domain-schema         → object | boolean
 action                → "{" signature "kind:" "query" empty-changes? "}"
 action                → "{" signature "kind:" "command" change-list? "}"
 empty-changes         → "changes:" "[" "]"
 changes               → change changes?
 change-list           → "changes:" "[" changes? "]"
 
-signature             → "flow:" id "result:" type-name inputs? signature-service? check-list? errors?
+signature             → allow? "result:" type-name inputs? signature-service? check-list? errors?
+allow                 → "allow:" ids
 type-name-entries     → id ":" type-name type-name-entries?
 inputs                → "inputs:" "{" type-name-entries? "}"
 signature-service     → "service:" id
@@ -101,9 +71,35 @@ errors                → "errors:" "{" id-pairs? "}"
 change                → "{" "entity:" id field? "from:" value "to:" value when? "}"
 field                 → "field:" id
 
+includes              → "{" includes-model? "}"
+includes-model        → "model:" "{" model-source "}"
+
+model-source          → "file:" plain-text
+model-source          → "document:" model
+
+platform-part         → "{" platform-source view-format-field? "}"
+view-format-field     → "view_format:" view-format
+
+platform-source       → "file:" plain-text
+platform-source       → "document:" platform
+
+view-format           → "html" | "swiftui" | "json"
+model                 → "{" types? storage-field? services? context? sources? notes? "}"
+domain-schema-entries → id ":" domain-schema domain-schema-entries?
+types                 → "types:" "{" domain-schema-entries? "}"
+storage-field         → "storage:" storage
+service-entries       → id ":" service service-entries?
+services              → "services:" "{" service-entries? "}"
+slot-entries          → id ":" slot slot-entries?
+context               → "context:" "{" slot-entries? "}"
+source-entries        → id ":" source source-entries?
+sources               → "sources:" "{" source-entries? "}"
+notes                 → "notes:" object
+
+domain-schema         → object | boolean
 storage               → "{" resource-list partition? key? keys? relationship-list? "}"
 resource-list         → "resources:" "[" id-items? "]"
-partition             → "partition:" prose
+partition             → "partition:" plain-text
 key                   → "key:" id
 id-entries            → id ":" ids id-entries?
 keys                  → "keys:" "{" id-entries? "}"
@@ -111,18 +107,19 @@ relationships         → relationship relationships?
 relationship-list     → "relationships:" "[" relationships? "]"
 
 relationship          → "{" "child:" id "field:" id "parent:" id "key:" id "}"
-service               → prose
-service               → "{" "responsibility:" prose "}"
+service               → plain-text
+service               → "{" "responsibility:" plain-text "}"
 
 slot                  → "{" "type:" type-name supplied-by? "}"
-supplied-by           → "supplied_by:" prose
+supplied-by           → "supplied_by:" plain-text
 
-source                → "{" "title:" prose "supports:" ids basis-field? url-field? publisher? checked? locator? kind? scope? "}"
+source                → "{" "title:" plain-text "supports:" ids basis-field? url-field? publisher? checked? locator? kind? scope? "}"
 url-field             → "url:" url
-publisher             → "publisher:" prose
+publisher             → "publisher:" plain-text
 checked               → "checked:" date
-locator               → "locator:" prose
-kind                  → "kind:" prose
+locator               → "locator:" plain-text
+kind                  → "kind:" plain-text
+scope                 → "scope:" plain-text
 
 platform              → "{" "platform:" platform-id platform-flows screens listing? coverage? releases? "}"
 trace-entries         → id ":" trace trace-entries?
@@ -134,7 +131,7 @@ coverage              → "coverage:" object
 releases-entries      → id ":" object releases-entries?
 releases              → "releases:" "{" releases-entries? "}"
 
-trace                 → "{" "title:" prose visit-list implements? release? source-id? source-url? evidence-notes? "}"
+trace                 → "{" "title:" plain-text visit-list implements? release? source-id? source-url? evidence-notes? "}"
 visits                → visit visits?
 visit-list            → "visits:" "[" entry-visit visits? "]"
 anchor-entries        → id ":" anchors anchor-entries?
@@ -153,73 +150,37 @@ transition            → "{" "kind:" "control" "control:" id "}"
 transition            → "{" "kind:" transition-kind "}"
 transition-kind       → "unresolved-hotspot" | "sequence-only"
 
-screen                → "{" "title:" prose region-list control-list screen-check-list screen-actor? intent? state? unknown-list? evidence-field? binding-list? "}"
+screen                → "{" "title:" plain-text region-list control-list screen-check-list actor? intent? state? unknown-list? evidence-field? binding-list? "}"
 regions               → region regions?
 region-list           → "regions:" "[" regions? "]"
 controls              → control controls?
 control-list          → "controls:" "[" controls? "]"
 inspections           → inspection inspections?
 screen-check-list     → "checks:" "[" inspections? "]"
-screen-actor          → "actor:" prose
-state                 → "state:" prose
-prose-items           → prose prose-items?
-unknown-list          → "unknowns:" "[" prose-items? "]"
+actor                 → "actor:" plain-text
+state                 → "state:" plain-text
+plain-text-items      → plain-text plain-text-items?
+unknown-list          → "unknowns:" "[" plain-text-items? "]"
 evidence-field        → "evidence:" evidence
 bindings              → binding bindings?
 binding-list          → "bindings:" "[" bindings? "]"
 
-region                → "{" "id:" id "name:" prose "parent:" id bounds? placement? contents? "}"
+region                → "{" "id:" id "name:" plain-text "parent:" id bounds? placement? contents? "}"
 region-bounds         → "null" | "[" percent percent percent percent "]"
 bounds                → "bounds:" region-bounds
-placement             → "placement:" prose
-contents              → "contents:" prose
+placement             → "placement:" plain-text
+contents              → "contents:" plain-text
 
-control               → "{" "id:" id "role:" prose "region:" id "label:" prose placement? appearance? control-value? control-action? "}"
-appearance            → "appearance:" prose
+control               → "{" "id:" id "role:" plain-text "region:" id "label:" plain-text placement? appearance? control-value? control-action? "}"
+appearance            → "appearance:" plain-text
 control-value         → "value:" nullable-string
-control-action        → "action:" prose
+control-action        → "action:" plain-text
 
-inspection            → "{" "ref:" id "given:" prose "probe:" prose "expect:" prose "}"
+inspection            → "{" "ref:" id "given:" plain-text "probe:" plain-text "expect:" plain-text "}"
 evidence              → "{" "url:" url "release:" id "checked:" date "}"
 binding               → "{" "action:" id binding-control? binding-inputs? "}"
 binding-control       → "control:" id
 binding-inputs        → "inputs:" "{" id-pairs? "}"
-
-examples              → "{" fixtures case-list "}"
-fixture-entries       → id ":" fixture fixture-entries?
-fixtures              → "fixtures:" "{" fixture-entries? "}"
-cases                 → case cases?
-case-list             → "cases:" "[" cases? "]"
-
-fixture               → "{" "principals:" ids record-list unauthenticated-list? settings? "}"
-records               → record records?
-record-list           → "records:" "[" records? "]"
-unauthenticated-list  → "unauthenticated:" "[" id-items? "]"
-settings              → "settings:" object
-
-record                → "{" "owner:" id "type:" id "value:" value "}"
-case                  → "{" "id:" id "given:" id "covers:" ids case-step-list title? outcome? "}"
-case-steps            → case-step case-steps?
-case-step-list        → "steps:" "[" case-steps "]"
-title                 → "title:" prose
-outcome               → "outcome:" prose
-
-case-step             → "{" invocation "expect:" success save? "}"
-case-step             → "{" invocation "expect:" "{" "error:" id "}" "}"
-save                  → "save:" "{" id-pairs "}"
-
-invocation            → "as:" id "perform:" id invocation-platform? with?
-invocation-platform   → "platform:" platform-id
-input-entries         → id ":" input input-entries?
-with                  → "with:" "{" input-entries? "}"
-
-success               → "{" "value:" value "}"
-success               → "{" fields "}"
-members               → string ":" value members?
-fields                → "fields:" "{" members "}"
-
-input                 → "{" "saved:" id "}"
-input                 → value
 
 ids                   → "[" id-items "]"
 id                    → /[a-zA-Z0-9_][a-zA-Z0-9_.-]*/
@@ -229,11 +190,12 @@ type-name             → /[a-zA-Z0-9_][a-zA-Z0-9_.-]*(\[\])?/
 positive              → /[1-9][0-9]*/
 percent               → 0…100
 nullable-string       → string | "null"
-prose                 → /[\s\S]*\S[\s\S]*/
+plain-text            → /[\s\S]*\S[\s\S]*/
 single-line           → /[^\r\n]*\S[^\r\n]*/
 date                  → /[0-9]{4}-[0-9]{2}-[0-9]{2}/
 url                   → /https?:\/\/[^\/ ]+.*/
 object                → "{" members? "}"
+members               → string ":" value members?
 
 value                 → object | array | string | number | boolean | "null"
 array                 → "[" values? "]"

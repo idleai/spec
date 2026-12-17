@@ -3,9 +3,7 @@ format: spec/product
 product:
   name: Turo
   purpose: Help guests and hosts complete a car-sharing trip with clear terms and a verified handover.
-  scope: Follow a guest and host from vehicle selection and checkout to driver verification, changes and
-    documenting the car after return.
-  people:
+  roles:
     guest: The primary driver looking for a car, agreeing to a trip and completing handover.
     host: The owner listing a vehicle, checking the driver and documenting its condition.
 
@@ -14,7 +12,7 @@ features:
     goal: Match an eligible vehicle to a trip.
     flows:
       find-pickup-car:
-        actor: guest
+        as: guest
         story: Find cars at a pickup location.
         when: The guest wants a car at a particular airport or address for selected dates.
         steps:
@@ -27,8 +25,17 @@ features:
             expect: The results distinguish cars at the specified pickup location from vehicles available
               nearby.
             basis: documented
+        actions:
+          findPickupCars:
+            kind: query
+            allow: [guest]
+            inputs:
+              location: Text
+              exact: Flag
+            result: Vehicle[]
+
       qualify-to-list:
-        actor: host
+        as: host
         story: Check US host and vehicle eligibility.
         when: An owner wants to list a car on Turo in the US.
         steps:
@@ -41,20 +48,31 @@ features:
             expect: Listing requires a Turo account, a host aged at least 21, an eligible vehicle and
               valid insurance.
             basis: documented
+        actions:
+          eligibility:
+            kind: query
+            allow: [host]
+            inputs:
+              hasAccount: Flag
+              age: Count
+              eligibleCar: Flag
+              insured: Flag
+            result: Eligibility
+
       enroll-in-orientation:
-        actor: host
+        as: host
         story: Register for a host orientation and keep my attendee link.
         steps:
           - start: Open the pending listing's orientation requirement.
           - finish: Read the webinar registration confirmation.
       inspect-orientation:
-        actor: host
+        as: host
         story: See what the host orientation covers and when to attend.
         steps:
           - start: Open the orientation requirement.
           - finish: Read the webinar agenda and details.
       manage-listing:
-        actor: host
+        as: host
         story: Manage a vehicle's delivery, guest instructions and outstanding inspection requirements.
         steps:
           - start: Open my vehicle listing.
@@ -64,7 +82,7 @@ features:
     goal: Agree on trip cost and changes.
     flows:
       book-car:
-        actor: guest
+        as: guest
         story: Review charges before booking a car.
         when: The guest has selected a car, dates and pickup location in the US.
         steps:
@@ -76,8 +94,18 @@ features:
           checkout:
             expect: The guest can see the charges for that trip before committing to the booking.
             basis: documented
+        actions:
+          tripCharges:
+            kind: query
+            allow: [guest]
+            inputs:
+              rental: Count
+              protection: Count
+              fee: Count
+            result: Charges
+
       cancel-trip:
-        actor: guest
+        as: guest
         story: Review the selected rate’s cancellation terms and see the refund outcome.
         steps:
           - cancel: Open cancellation and review the terms for this trip.
@@ -96,8 +124,24 @@ features:
           cancelRefundableTrip-outside-example-window:
             expect: The one-hour full-refund example routes other timings to the applicable rate policy.
             basis: proposed
+        actions:
+          cancelRefundableTrip:
+            kind: command
+            allow: [guest]
+            inputs:
+              trip: Id
+              atMinute: Count
+            result: Cancellation
+            errors:
+              outside_example_window: cancelRefundableTrip-outside-example-window
+            changes:
+              - entity: Trip
+                field: state
+                from: booked
+                to: canceled
+
       extend-trip:
-        actor: guest
+        as: guest
         story: Process a guest's trip extension.
         when: A guest wants to keep the car beyond the current end of the trip.
         steps:
@@ -109,12 +153,32 @@ features:
           extend:
             expect: Turo either automatically applies the change or routes it to the host for a decision.
             basis: documented
+        actions:
+          extendTrip:
+            kind: command
+            allow: [guest]
+            inputs:
+              trip: Id
+              untilHour: Count
+              autoEligible: Flag
+            result: Extension
+            changes:
+              - entity: Extension
+                field: outcome
+                from: null
+                to: pending
+                when: Host review is required.
+              - entity: Extension
+                field: outcome
+                from: null
+                to: applied
+                when: The automatic extension is eligible.
 
   take-and-return-car:
     goal: Manage handover and trip accountability.
     flows:
       hand-over-a-car:
-        actor: guest
+        as: guest
         story: Book a car, submit my driver documents and let the host verify them before handover.
         steps:
           - book-car:
@@ -122,7 +186,7 @@ features:
           - verify-driver:
               use: verify-driver
       verify-driver:
-        actor: guest
+        as: guest
         story: Verify the primary driver before vehicle access.
         when: A trip is approaching, and Turo requires the host to confirm the primary driver's license.
         steps:
@@ -131,7 +195,7 @@ features:
               perform: submitDriverPhotos
           - verify:
               intent: Have the responsible party verify them before handing over the car.
-              actor: host
+              as: host
               perform: verifyDriver
         checks:
           checkin:
@@ -140,8 +204,37 @@ features:
           verifyDriver-missing-photos:
             expect: Handover in this example requires both primary-driver photos and a verifier decision.
             basis: proposed
+        actions:
+          submitDriverPhotos:
+            kind: command
+            allow: [guest]
+            inputs:
+              trip: Id
+              license: Flag
+              selfie: Flag
+            result: Trip
+            checks: [checkin]
+            changes:
+              - entity: Trip
+                from: awaiting-documents
+                to: submitted
+          verifyDriver:
+            kind: command
+            allow: [host]
+            inputs:
+              trip: Id
+            result: Trip
+            errors:
+              missing_photos: verifyDriver-missing-photos
+            changes:
+              - entity: Trip
+                field: verified
+                from: false
+                to: true
+                when: The host accepts both primary-driver photos.
+
       report-trip-damage:
-        actor: host
+        as: host
         story: Report post-trip damage in time.
         when: A host discovers vehicle damage following a completed trip.
         steps:
@@ -153,8 +246,21 @@ features:
           damage:
             expect: The report meets the reporting deadline. A later report may be ineligible for reimbursement.
             basis: documented
+        actions:
+          fileDamageReport:
+            kind: command
+            allow: [host]
+            inputs:
+              trip: Id
+              reportHour: Count
+            result: DamageReport
+            changes:
+              - entity: DamageReport
+                from: new
+                to: filed
+
       change-return-location:
-        actor: guest
+        as: guest
         story: Request a different return location.
         when: The guest wants to return the car at a different host-supported location from pickup.
         steps:
@@ -170,6 +276,23 @@ features:
           requestReturnPlace-unsupported:
             expect: A return-location request identifies a location supported by the host.
             basis: proposed
+        actions:
+          requestReturnPlace:
+            kind: command
+            allow: [guest]
+            inputs:
+              trip: Id
+              place: Text
+              supported: Flag
+            result: ReturnChange
+            errors:
+              unsupported: requestReturnPlace-unsupported
+            changes:
+              - entity: ReturnChange
+                field: outcome
+                from: null
+                to: pending
+
     uses: [book-car]
 
 platforms:
@@ -183,5 +306,3 @@ platforms:
 includes:
   model:
     file: model.yaml
-  examples:
-    file: examples.yaml

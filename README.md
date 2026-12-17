@@ -2,36 +2,50 @@
 
 `spec` is a format for **spec-driven development**. Our goal is to build a library of static product blueprints that humans and AI agents can read, refine and use as a shared source of truth for what to build.
 
-Each blueprint should capture as much product behavior as possible in files you can review without running the application. `main.yaml` describes who the product is for, what they can do and what each flow should achieve. An optional `model.yaml` defines the data types, actions and state changes behind those flows.
+Each blueprint should capture as much product behavior as possible in files you can review without running the application. In `main.yaml`, flows describe what each role does and define the actions that read or change state. An optional `model.yaml` supplies shared types, storage, services, context and sources.
 
 The CLI validates blueprints. The [Rust library](src/lib.rs) also supports dependency analysis and self-contained exports.
 
-In this Eventbrite flow, an attendee opens an order to retrieve a ticket. The admission code must match the selected event and ticket type.
+In this small version of [Eventbrite’s ticket flow](examples/eventbrite/main.yaml), an attendee looks up a ticket by order ID. The `retrieveTicket` query inherits the flow’s `matching-ticket` check. Save the block as `my-product/main.yaml`.
 
 ```yaml
 format: spec/product
 product:
   name: Eventbrite
   purpose: Help attendees find the right ticket at the door.
-  people:
+  roles:
     attendee: A person with an upcoming event ticket.
 features:
   get-and-manage-tickets:
     goal: Give attendees access to their tickets.
     flows:
       retrieve-ticket:
-        actor: attendee
+        as: attendee
         story: Find an upcoming order and open the admission code for its ticket.
         steps:
           - start: Open the upcoming tickets list.
-          - finish: Read the ticket with its admission code.
+          - finish:
+              intent: Read the ticket with its admission code.
+              perform: retrieveTicket
         checks:
           matching-ticket: The code belongs to the selected event and ticket type.
+        actions:
+          retrieveTicket:
+            kind: query
+            allow: [attendee]
+            inputs: {order: Id}
+            result: Ticket
+includes:
+  model:
+    document:
+      types:
+        Id: {type: string, minLength: 1}
+        Ticket: {type: object, required: [id, order, used]}
 ```
 
 ## Check a specification
 
-`spec check <path>` takes one YAML entry or directory. For a directory it looks for `main.yaml` files recursively. Each valid package gets a summary of its features, flows, actions and cases.
+`spec check <path>` takes one YAML entry or directory. For a directory it looks for `main.yaml` files recursively. Each valid package gets a summary of its features, flows and actions.
 
 Use stable Rust 1.89 or later and a native linker. From the repository root, check [Eventbrite](examples/eventbrite/main.yaml) or [all ten products](examples/README.md).
 
@@ -40,72 +54,54 @@ cargo run --locked -- check examples/eventbrite/main.yaml
 cargo run --locked -- check examples
 ```
 
-Eventbrite has [six acceptance cases](examples/eventbrite/examples.yaml). The first specifies that one scan admits the ticket holder and a second scan of the same ticket returns `already_used`.
+In Eventbrite’s [`check-in-ticket` flow](examples/eventbrite/main.yaml), `scanTicket` allows staff to admit a ticket holder. The action connects a second scan’s `already_used` error to the check that prevents a second admission.
 
 ## Author a product
 
 Imagine a café that gives customers one stamp per paid order. Sometimes the register retries a request after a timeout. How do you make sure the same order never earns two stamps?
 
-**Describe the rule.** Create a `coffee/` directory at the repository root and save this as `coffee/main.yaml`. Start with one customer's card.
+Create a `coffee/` directory at the repository root and save this as `coffee/main.yaml`. The `stampOrder` command inherits the flow’s `one-per-order` check. Only a barista can perform it. The inline model defines its input and result types.
 
 ```yaml
 format: spec/product
 product:
   name: Coffee Card
   purpose: Help regulars earn a free coffee.
-  people:
+  roles:
     barista: A staff member scanning paid orders.
 features:
   loyalty:
     goal: Give the customer one stamp per paid order.
     flows:
       earn-stamp:
-        actor: barista
+        as: barista
         story: Scan a receipt and show the customer their stamp count.
         steps:
           - scan: Read the order ID from the receipt.
           - stamp: {perform: stampOrder}
         checks:
           one-per-order: Scanning the same receipt again leaves the count unchanged.
-```
-
-**Define the expected results.** Append this block to the same file, with `includes` aligned with `features`. The model defines the input and result of `stampOrder`. The case starts with an empty card. Scanning receipts A, A and B should give stamp counts of 1, 1 and 2.
-
-```yaml
+        actions:
+          stampOrder:
+            kind: command
+            allow: [barista]
+            inputs: {order: OrderId}
+            result: StampCount
 includes:
   model:
     document:
       types:
         OrderId: {type: string}
         StampCount: {type: integer, minimum: 0}
-      actions:
-        stampOrder:
-          kind: command
-          flow: earn-stamp
-          inputs: {order: OrderId}
-          result: StampCount
-          checks: [one-per-order]
-  examples:
-    document:
-      fixtures:
-        empty-card: {principals: [barista], records: []}
-      cases:
-        - id: retry-order
-          given: empty-card
-          covers: [one-per-order]
-          steps:
-            - {as: barista, perform: stampOrder, with: {order: A}, expect: {value: 1}}
-            - {as: barista, perform: stampOrder, with: {order: A}, expect: {value: 1}}
-            - {as: barista, perform: stampOrder, with: {order: B}, expect: {value: 2}}
 ```
 
-**Validate the blueprint.** Check the package from the repository root.
+Check the package from the repository root.
 
 ```sh
 cargo run --locked -- check coffee
 ```
 
-The summary should report one feature, one flow, one action and one case. See the [format guide](FORMAT.md) for separate model files, platform mappings and more cases.
+The summary should report one feature, one flow and one action. See the [format guide](FORMAT.md) for separate model files and platform mappings.
 
 ## Capture from Mobbin
 
@@ -124,18 +120,29 @@ The generator supports the CDDL constructs used here, including named group choi
 | Library | Decision | Reason |
 |---|---|---|
 | [cddl-cat](https://docs.rs/cddl-cat/latest/cddl_cat/ast/) | Build time | Parses the CDDL once for both the [JSON Schema](codegen/schema.rs) and [Swift-style grammar](codegen/swift.rs) generators. |
-| [jsonschema](https://docs.rs/jsonschema/latest/jsonschema/) | Compiler | Validates documents against the generated Draft 2020-12 schema and values against product-defined schemas. Format checks are enabled. External file and network resolution are disabled. |
-| [petgraph](https://docs.rs/petgraph/latest/petgraph/algo/fn.toposort.html) | Compiler | The [flow graph](src/graph.rs) uses topological sorting to detect cycles and order case propagation, and depth-first search to find callers and dependencies. |
+| [jsonschema](https://docs.rs/jsonschema/latest/jsonschema/) | Compiler | Validates documents against the generated Draft 2020-12 schema and state changes against the declared field types. Format checks are enabled. External file and network resolution are disabled. |
+| [petgraph](https://docs.rs/petgraph/latest/petgraph/algo/fn.toposort.html) | Compiler | The [flow graph](src/graph.rs) uses topological sorting to detect cycles and depth-first search to find callers and dependencies. |
 | [Salsa](https://docs.rs/salsa/latest/salsa/) | Revisit for an editor or watch mode | Incremental queries can reuse results across edits. A single CLI run offers little reuse. |
 | [Oxigraph](https://docs.rs/oxigraph/latest/oxigraph/) | Revisit for a shared RDF catalog | SPARQL could join products and external vocabularies once packages have stable identities and an RDF mapping. |
 | [Rudof](https://rudof-project.github.io/rudof/) | Revisit for RDF export | SHACL and ShEx could validate exported graphs. JSON Schema already covers the product document. |
 
 ## Tests
 
-`cargo test --locked` runs the [compiler tests](tests/compiler.rs) against the [examples](examples/README.md). Use `--workspace` to include Mobbin capture.
+`cargo test --locked` checks the [ten product packages](examples/README.md), compiles each YAML example in this README and compares the [format guide](FORMAT.md) excerpts with Eventbrite. Use `--workspace` to include Mobbin capture.
 
 ```sh
 cargo test --locked --workspace
 cargo fmt --all --check
 cargo clippy --locked --workspace --all-targets -- -D warnings
 ```
+
+## Checklist for drafting a new spec
+
+- [ ] Create `my-product/main.yaml` using the [ticket example](#spec).
+- [ ] Name the product, explain what it does and list the roles that use it.
+- [ ] Pick one feature and state its goal.
+- [ ] Write one flow showing how a role reaches that goal, step by step.
+- [ ] Add a check for the result, such as “The ticket matches the selected order.”
+- [ ] Run `cargo run --locked -- check my-product` from the repository root.
+
+See the [format guide](FORMAT.md) when you need actions, shared types or platform screens.

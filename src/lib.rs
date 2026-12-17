@@ -37,12 +37,12 @@ impl Spec {
         })
     }
 
-    /// Indexed features, flows, checks, variants and related case IDs.
+    /// Indexed features, flows, checks and variants, with inherited checks resolved.
     pub fn view(&self) -> &Value {
         &self.view
     }
 
-    /// Actions with their declaring feature and effective platform scope.
+    /// Actions with their declaring feature and flow, effective checks and platform scope.
     pub fn actions(&self) -> &Value {
         &self.actions
     }
@@ -122,20 +122,28 @@ fn shape(doc: &Value) -> Result<()> {
         validator(&schema).expect("embedded product schema")
     });
     SCHEMA.validate(doc).map_err(|err| {
-        // A failed union would otherwise print the whole action or case step.
-        let value = err.instance();
-        let path = err.instance_path();
-        match err.schema_path().as_str() {
-            "/$defs/action/anyOf"
-                if value["kind"] == "query" && !value["changes"].items().is_empty() =>
-            {
-                anyhow::anyhow!("{path}: a query cannot change stored state")
+        if err.schema_path().as_str() == "/$defs/action/anyOf"
+            && let jsonschema::error::ValidationErrorKind::AnyOf { context } = err.kind()
+        {
+            let value = err.instance();
+            if value["kind"] == "query" && !value["changes"].items().is_empty() {
+                return anyhow::anyhow!(
+                    "{}: a query cannot change stored state",
+                    err.instance_path()
+                );
             }
-            "/$defs/case-step/anyOf" if value["expect"].has("error") && value.has("save") => {
-                anyhow::anyhow!("{path}: cannot save from a failed action")
+            // Report the offending field from the branch matching the action's kind.
+            for branch in context {
+                if !branch
+                    .iter()
+                    .any(|e| e.instance_path().as_str().ends_with("/kind"))
+                    && let Some(cause) = branch.first()
+                {
+                    return validation_error(cause);
+                }
             }
-            _ => validation_error(err),
         }
+        validation_error(&err)
     })
 }
 
@@ -152,7 +160,7 @@ fn validator(schema: &Value) -> Result<jsonschema::Validator> {
         })
 }
 
-fn validation_error(err: jsonschema::ValidationError<'_>) -> anyhow::Error {
+fn validation_error(err: &jsonschema::ValidationError<'_>) -> anyhow::Error {
     anyhow::anyhow!(
         "{}: {}",
         err.instance_path(),

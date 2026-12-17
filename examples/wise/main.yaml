@@ -4,9 +4,7 @@ product:
   name: Wise
   purpose: Help people move money on understandable terms and know what happens when timing, funding or
     eligibility changes.
-  scope: Follow money from recipient and currency selection through funding and delivery. The options
-    for changing a transfer depend on its current status.
-  people:
+  roles:
     sender: The account holder who pays for a transfer and tracks it through delivery.
     recipient: The beneficiary who can contact their receiving bank about returning a delivered payment.
     payer: A US payer using the receiving account's domestic USD details.
@@ -17,7 +15,7 @@ features:
     goal: Set up eligible sending and receiving arrangements.
     flows:
       prepare-transfer:
-        actor: sender
+        as: sender
         story: Set a recipient and transfer amount.
         when: A sender has a funded route and a known recipient.
         steps:
@@ -30,8 +28,19 @@ features:
             expect: The sender can review the proposed transfer for that recipient, amount and currency
               before paying.
             basis: documented
+        actions:
+          previewTransfer:
+            kind: query
+            allow: [sender]
+            inputs:
+              recipient: Id
+              amount: Count
+              source: Text
+              target: Text
+            result: TransferPreview
+
       verify-address:
-        actor: sender
+        as: sender
         story: Supply acceptable proof of address.
         when: Wise requests address verification for the account.
         steps:
@@ -44,8 +53,20 @@ features:
             expect: The document must show the account holder's full name and the same home address recorded
               on the account.
             basis: documented
+        actions:
+          checkAddressProof:
+            kind: query
+            allow: [sender]
+            inputs:
+              profileName: Text
+              profileAddress: Text
+              documentName: Text
+              documentAddress: Text
+              clear: Flag
+            result: AddressMatch
+
       receive-domestic-usd:
-        actor: sender
+        as: sender
         story: Receive a domestic USD payment.
         when: The account holder has USD account details and a US payer wants to send a domestic ACH payment.
         steps:
@@ -54,32 +75,40 @@ features:
               perform: domesticUsdDetails
           - share: Give the payer the domestic account and routing details.
           - pay:
-              actor: payer
+              as: payer
               intent: Use the supplied domestic details for an eligible ACH credit.
         checks:
           receive:
             expect: The payer can use those details for an eligible domestic ACH credit.
             basis: documented
+        actions:
+          domesticUsdDetails:
+            kind: query
+            allow: [sender]
+            inputs:
+              account: Id
+            result: AccountDetails
+
       open-wise:
-        actor: sender
+        as: sender
         story: Open Wise and find the sign-in and registration choices.
         steps:
           - start: Open the app.
           - finish: Find the available account entry choices.
       open-business-account:
-        actor: business
+        as: business
         story: Provide the business details needed to open its separate account.
         steps:
           - start: Choose to open a business account.
           - finish: Reach its balance and transaction view.
       verify-phone:
-        actor: sender
+        as: sender
         story: Verify the phone number used to protect a new account.
         steps:
           - start: Enter the phone verification step.
           - finish: Continue to password setup.
       save-recipient:
-        actor: sender
+        as: sender
         story: Find a recipient by identifier and keep it in my recipient list.
         steps:
           - start: Open the recipients directory.
@@ -89,7 +118,7 @@ features:
     goal: Apply the right rate and funding conditions.
     flows:
       handle-expired-rate:
-        actor: sender
+        as: sender
         story: Handle an expired guaranteed rate.
         when: A non-ACH transfer has a guaranteed rate with a displayed deadline and the full payment
           arrives late.
@@ -103,8 +132,20 @@ features:
             expect: Wise uses the live rate at receipt once the guarantee has expired, subject to its
               protective rate limits.
             basis: documented
+        actions:
+          chooseRate:
+            kind: query
+            allow: [sender]
+            inputs:
+              deadlineMinute: Count
+              receivedMinute: Count
+              guaranteed: Count
+              live: Count
+              withinLimit: Flag
+            result: FxDecision
+
       fund-scheduled-transfer:
-        actor: sender
+        as: sender
         story: Handle an underfunded scheduled transfer.
         when: A scheduled transfer draws from a Wise currency balance with insufficient funds.
         steps:
@@ -116,8 +157,28 @@ features:
           funding:
             expect: The scheduled payment fails when its funding balance cannot cover the transfer.
             basis: documented
+        actions:
+          dispatchScheduled:
+            kind: command
+            allow: [sender]
+            inputs:
+              transfer: Id
+              available: Count
+            result: Transfer
+            changes:
+              - entity: Transfer
+                field: state
+                from: scheduled
+                to: failed
+                when: The balance falls below the sending amount.
+              - entity: Transfer
+                field: state
+                from: scheduled
+                to: dispatched
+                when: The balance covers the transfer at dispatch.
+
       add-money:
-        actor: sender
+        as: sender
         story: Choose an amount to add to a currency balance and see whether it was credited.
         steps:
           - start: Open the balance and choose to add money.
@@ -127,7 +188,7 @@ features:
     goal: Handle changes at the appropriate transfer stage.
     flows:
       stop-a-transfer:
-        actor: sender
+        as: sender
         story: Use the transfer's current status to decide whether I can cancel it or need the recipient's
           help.
         steps:
@@ -141,7 +202,7 @@ features:
               use: request-return
               when: After completion.
       cancel-scheduled-transfer:
-        actor: sender
+        as: sender
         story: Cancel a future transfer in time.
         when: A scheduled transfer is still cancelable by 23:59 on the day before sending.
         steps:
@@ -161,8 +222,24 @@ features:
             expect: After the cancellation cutoff this scheduled instruction cannot be canceled through
               the example action.
             basis: proposed
+        actions:
+          cancelSchedule:
+            kind: command
+            allow: [sender]
+            inputs:
+              transfer: Id
+              minute: Count
+            result: Transfer
+            errors:
+              cutoff_passed: cancelSchedule-cutoff-passed
+            changes:
+              - entity: Transfer
+                field: state
+                from: scheduled
+                to: canceled
+
       request-return:
-        actor: sender
+        as: sender
         story: Handle a completed payment sent in error.
         when: A completed transfer was delivered to the intended bank account but for the wrong amount.
         steps:
@@ -170,15 +247,24 @@ features:
           - notify: Contact the recipient about returning the completed payment.
           - contact:
               intent: Ask the receiving bank to reject the transfer for return.
-              actor: recipient
+              as: recipient
               perform: returnRoute
         checks:
           recall:
             expect: The sender cannot cancel it in Wise. The recipient must ask their bank to reject the
               payment for a return.
             basis: documented
+        actions:
+          returnRoute:
+            kind: query
+            allow: [recipient]
+            inputs:
+              transfer: Id
+            result: ReturnRoute
+            service: bank
+
       cancel-unpaid-transfer:
-        actor: sender
+        as: sender
         story: Act on the current transfer status.
         when: A sender has created a transfer and has not paid for it yet.
         steps:
@@ -196,6 +282,27 @@ features:
           cancelUnpaid-already-completed:
             expect: A completed transfer cannot be canceled through its unpaid-transfer action.
             basis: proposed
+        actions:
+          readTransfer:
+            kind: query
+            allow: [sender]
+            inputs:
+              transfer: Id
+            result: Transfer
+            checks: [inflight]
+          cancelUnpaid:
+            kind: command
+            allow: [sender]
+            inputs:
+              transfer: Id
+            result: Transfer
+            errors:
+              already_completed: cancelUnpaid-already-completed
+            changes:
+              - entity: Transfer
+                field: state
+                from: unpaid
+                to: canceled
 
 platforms:
   web:
@@ -208,5 +315,3 @@ platforms:
 includes:
   model:
     file: model.yaml
-  examples:
-    file: examples.yaml

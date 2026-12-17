@@ -20,25 +20,22 @@ pub struct Impact {
     pub flow: String,
     pub features: Vec<String>,
     pub flows: Vec<String>,
-    pub cases: Vec<String>,
     pub platforms: Vec<String>,
 }
 
 impl Spec {
-    /// Reverse reachability, ordered by declaration. Cases are related, not proof of coverage.
+    /// Reverse reachability, ordered by declaration.
     pub fn impact(&self, flow: &str) -> Result<Impact> {
         let reverse = Reversed(&self.graph.graph);
         let affected: HashSet<_> = Dfs::new(reverse, self.graph.node(flow)?)
             .iter(reverse)
             .map(|n| self.graph.graph[n].as_str())
             .collect();
-        let mut cases = HashSet::new();
         let mut platforms = HashSet::new();
         let mut flows = vec![];
         for (id, f) in self.view["flows"].obj() {
             if affected.contains(id.as_str()) {
                 flows.push(id.clone());
-                cases.extend(f["cases"].items().iter().map(Fields::text));
                 platforms.extend(f["variants"].items().iter().map(|v| v["platform"].text()));
             }
         }
@@ -57,13 +54,6 @@ impl Spec {
             flow: flow.into(),
             features,
             flows,
-            cases: self.view["cases"]
-                .items()
-                .iter()
-                .map(|c| c["id"].text())
-                .filter(|c| cases.contains(c))
-                .map(str::to_owned)
-                .collect(),
             platforms: self.view["platforms"]
                 .obj()
                 .keys()
@@ -88,6 +78,30 @@ fn collect_checks(checks: &mut Value, owner: &Value) -> Result<()> {
     Ok(())
 }
 
+// Only declarations enter the global index. The compiled view includes parent rules.
+fn inherit_checks(child: &mut Value, parent: &Value) {
+    if let Some(inherited) = parent.get("checks") {
+        let mut checks = inherited.obj().clone();
+        if let Some(local) = child["checks"].as_object_mut() {
+            checks.append(local);
+        }
+        child["checks"] = Value::Object(checks);
+    }
+}
+
+// Explicit action IDs select flow outcomes, but cannot drop product or feature rules.
+fn action_checks(feature: &Value, flow: &Value, action: &Value) -> Vec<Value> {
+    let parent = if action.has("checks") { feature } else { flow };
+    let inherited = &parent["checks"];
+    let mut ids: Vec<_> = inherited.obj().keys().cloned().map(Value::String).collect();
+    for id in action["checks"].items() {
+        if !inherited.has(id.text()) {
+            ids.push(id.clone());
+        }
+    }
+    ids
+}
+
 fn compatible(left: &Value, right: &Value, label: &str) -> Result<()> {
     if left.has("platforms") && right.has("platforms") {
         ensure!(
@@ -101,12 +115,8 @@ fn compatible(left: &Value, right: &Value, label: &str) -> Result<()> {
     Ok(())
 }
 
-fn declarations<'a>(
-    root: &'a Value,
-    model: &Value,
-    view: &mut Value,
-) -> Result<HashMap<&'a str, &'a str>> {
-    let mut owners = HashMap::new();
+fn declarations(root: &Value, view: &mut Value) -> Result<Value> {
+    let mut actions = json!({});
     collect_checks(&mut view["checks"], &root["product"])?;
     for (name, feature) in root["features"].obj() {
         let mut members: Vec<Value> = feature["flows"]
@@ -131,24 +141,35 @@ fn declarations<'a>(
         for p in feature["platforms"].items() {
             root["platforms"].knows(p.text(), name)?;
         }
-        view["features"][name] = record;
         collect_checks(&mut view["checks"], feature)?;
+        inherit_checks(&mut record, &root["product"]);
         for (id, flow) in feature["flows"].obj() {
-            ensure!(
-                owners.insert(id.as_str(), name.as_str()).is_none(),
-                "Duplicate shared flow: {id}"
-            );
-            root["product"]["people"].knows(flow["actor"].text(), "flow actor")?;
+            ensure!(!view["flows"].has(id), "Duplicate shared flow: {id}");
+            root["product"]["roles"].knows(flow["as"].text(), "flow role")?;
             if let Some(service) = flow.get("service") {
-                model["services"].knows(service.text(), "flow service")?;
+                view["services"].knows(service.text(), "flow service")?;
             }
             let mut built = flow.clone();
+            collect_checks(&mut view["checks"], flow)?;
+            inherit_checks(&mut built, &record);
             let scope = feature.get("platforms").unwrap_or(&root["platforms"]);
             for p in flow["platforms"].items() {
                 scope.knows(p.text(), id)?;
             }
             if feature.has("platforms") && !flow.has("platforms") {
                 built["platforms"] = feature["platforms"].clone();
+            }
+            for (key, action) in flow["actions"].obj() {
+                ensure!(!actions.has(key), "Duplicate action: {key}");
+                let checks = action_checks(&record, &built, action);
+                if !checks.is_empty() {
+                    built["actions"][key]["checks"] = Value::Array(checks);
+                }
+                let mut entry = indexed(json!({"feature":name,"flow":id}), &built["actions"][key]);
+                if let Some(platforms) = built.get("platforms") {
+                    entry["platforms"] = platforms.clone();
+                }
+                actions[key] = entry;
             }
             let steps: Vec<_> = flow["steps"]
                 .items()
@@ -165,8 +186,8 @@ fn declarations<'a>(
             built["steps"] = Value::Array(steps);
             unique(&built["steps"], &format!("{id} step"))?;
             view["flows"][id] = built;
-            collect_checks(&mut view["checks"], flow)?;
         }
+        view["features"][name] = record;
     }
     for (name, feature) in view["features"].obj() {
         for f in feature["flows"].items() {
@@ -174,23 +195,22 @@ fn declarations<'a>(
             compatible(feature, &view["flows"][f.text()], name)?;
         }
     }
-    Ok(owners)
+    Ok(actions)
 }
 
-fn actions(model: &Value, view: &mut Value, owners: &HashMap<&str, &str>) -> Result<Value> {
-    let mut actions = json!({});
-    for (name, action) in model["actions"].obj() {
-        let fid = action["flow"].text();
-        view["flows"].knows(fid, "owning flow")?;
-        let owner = owners[fid];
+// An action can reference checks declared in later flows.
+fn link_actions(actions: &Value, view: &mut Value) -> Result<()> {
+    for (name, action) in actions.obj() {
+        for role in action["allow"].items() {
+            ensure!(
+                view["product"]["roles"].has(role.text()),
+                "{name}.allow: unknown role {}",
+                role.text()
+            );
+        }
         if let Some(service) = action.get("service") {
-            model["services"].knows(service.text(), name)?;
+            view["services"].knows(service.text(), name)?;
         }
-        actions[name] = indexed(json!({"feature":owner}), action);
-        if let Some(platforms) = view["flows"][fid].get("platforms") {
-            actions[name]["platforms"] = platforms.clone();
-        }
-        view["features"][owner]["actions"][name] = action.clone();
         for check in action["checks"].items() {
             view["checks"].knows(check.text(), "action check")?;
             view["checks"][check.text()]["actions"]
@@ -206,7 +226,7 @@ fn actions(model: &Value, view: &mut Value, owners: &HashMap<&str, &str>) -> Res
             view["changes"].as_array_mut().unwrap().push(item);
         }
     }
-    Ok(actions)
+    Ok(())
 }
 
 fn evidence(model: &Value, checks: &Value) -> Result<()> {
@@ -246,12 +266,22 @@ impl FlowGraph {
             .collect();
         for (id, flow) in flows.obj() {
             for step in flow["steps"].items() {
-                if let Some(actor) = step.get("actor") {
-                    view["product"]["people"].knows(actor.text(), "step actor")?;
+                if let Some(role) = step.get("as") {
+                    view["product"]["roles"].knows(role.text(), "step role")?;
                 }
-                if let Some(a) = step.get("perform") {
-                    actions.knows(a.text(), "step action")?;
-                    compatible(flow, &actions[a.text()], id)?;
+                if let Some(name) = step["perform"].as_str() {
+                    actions.knows(name, "step action")?;
+                    let action = &actions[name];
+                    if let Some(allow) = action.get("allow") {
+                        let role = step.get("as").unwrap_or(&flow["as"]);
+                        ensure!(
+                            allow.items().contains(role),
+                            "{id}.{}: role {} is not allowed to perform {name}",
+                            step["id"].text(),
+                            role.text()
+                        );
+                    }
+                    compatible(flow, action, id)?;
                 }
                 if let Some(child) = step.get("use").and_then(Value::as_str) {
                     flows.knows(child, "component flow")?;
@@ -260,90 +290,25 @@ impl FlowGraph {
                 }
             }
         }
+        toposort(&graph, None)
+            .map_err(|cycle| anyhow!("Recursive flow composition at {}", graph[cycle.node_id()]))?;
         Ok(Self { graph, ids })
-    }
-
-    fn link_cases(&self, view: &mut Value, cases: &Value) -> Result<()> {
-        let order = toposort(&self.graph, None).map_err(|cycle| {
-            anyhow!(
-                "Recursive flow composition at {}",
-                self.graph[cycle.node_id()]
-            )
-        })?;
-        unique(cases, "case")?;
-        let cases = cases.items();
-        let mut by_check = HashMap::<_, Vec<usize>>::new();
-        let mut by_action = HashMap::<_, Vec<usize>>::new();
-        for (i, case) in cases.iter().enumerate() {
-            for check in case["covers"].items() {
-                by_check.entry(check.text()).or_default().push(i);
-            }
-            for step in case["steps"].items() {
-                by_action.entry(step["perform"].text()).or_default().push(i);
-            }
-        }
-
-        // Case positions preserve declaration order as links propagate to callers.
-        let direct = |record: &Value| -> BTreeSet<usize> {
-            let checks = record["checks"]
-                .obj()
-                .keys()
-                .filter_map(|k| by_check.get(k.as_str()));
-            let actions = record["steps"]
-                .items()
-                .iter()
-                .filter_map(|s| s["perform"].as_str())
-                .filter_map(|a| by_action.get(a));
-            checks.chain(actions).flatten().copied().collect()
-        };
-        let attach = |record: &mut Value, set: &BTreeSet<usize>| {
-            if !set.is_empty() {
-                record["cases"] =
-                    Value::Array(set.iter().map(|&i| cases[i]["id"].clone()).collect());
-            }
-        };
-        let mut related = vec![BTreeSet::new(); self.graph.node_count()];
-        for n in order.into_iter().rev() {
-            let flow = &mut view["flows"][&self.graph[n]];
-            let mut found = direct(flow);
-            for child in self.graph.neighbors(n) {
-                found.extend(&related[child.index()]);
-            }
-            attach(flow, &found);
-            related[n.index()] = found;
-        }
-        for feature in view["features"].as_object_mut().unwrap().values_mut() {
-            let mut found = direct(feature);
-            for id in feature["flows"].items() {
-                found.extend(&related[self.ids[id.text()].index()]);
-            }
-            attach(feature, &found);
-        }
-        Ok(())
     }
 }
 
 pub(super) fn index(root: &Value) -> Result<(Value, Value, FlowGraph)> {
     let model = &root["includes"]["model"]["document"];
-    let examples = &root["includes"]["examples"]["document"];
     let mut view = json!({"product":root["product"],"features":{},"flows":{},"checks":{},
-        "types":{},"storage":{"resources":[]},"services":{},"context":{},"bindings":[],"changes":[],
-        "cases":[],"fixtures":{}});
+        "types":{},"storage":{"resources":[]},"services":{},"context":{},"bindings":[],"changes":[]});
     for key in ["types", "storage", "services", "context"] {
         if model.has(key) {
             view[key] = model[key].clone();
         }
     }
-    for key in ["cases", "fixtures"] {
-        if examples.has(key) {
-            view[key] = examples[key].clone();
-        }
-    }
-    let owners = declarations(root, model, &mut view)?;
+    let actions = declarations(root, &mut view)?;
     evidence(model, &view["checks"])?;
-    let actions = actions(model, &mut view, &owners)?;
+    link_actions(&actions, &mut view)?;
     let graph = FlowGraph::build(&view, &actions)?;
-    graph.link_cases(&mut view, &examples["cases"])?;
     Ok((view, actions, graph))
 }
 
