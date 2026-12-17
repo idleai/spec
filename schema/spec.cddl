@@ -31,9 +31,7 @@ feature = {
 
 membership = (
   flows: {+ id => flow},
-  ? uses: ids
-  //
-  uses: ids
+  ? uses: ids // uses: ids
 )
 
 flow = {
@@ -48,9 +46,7 @@ flow = {
 
 flow-body = (
   steps: [+ step],
-  ? checks: checks
-  //
-  checks: checks
+  ? checks: checks // checks: checks
 )
 
 step = {id => step-body}
