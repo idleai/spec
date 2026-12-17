@@ -52,7 +52,7 @@
           "$ref": "#/$defs/single-line"
         },
         "purpose": {
-          "$ref": "#/$defs/prose"
+          "$ref": "#/$defs/plain-text"
         },
         "roles": {
           "type": "object",
@@ -60,7 +60,7 @@
             "$ref": "#/$defs/id"
           },
           "additionalProperties": {
-            "$ref": "#/$defs/prose"
+            "$ref": "#/$defs/plain-text"
           },
           "minProperties": 1
         },
@@ -83,7 +83,7 @@
       ],
       "properties": {
         "goal": {
-          "$ref": "#/$defs/prose"
+          "$ref": "#/$defs/plain-text"
         },
         "flows": {
           "type": "object",
@@ -142,10 +142,10 @@
           "$ref": "#/$defs/id"
         },
         "story": {
-          "$ref": "#/$defs/prose"
+          "$ref": "#/$defs/plain-text"
         },
         "when": {
-          "$ref": "#/$defs/prose"
+          "$ref": "#/$defs/plain-text"
         },
         "service": {
           "$ref": "#/$defs/id"
@@ -214,7 +214,7 @@
     "step-body": {
       "anyOf": [
         {
-          "$ref": "#/$defs/prose"
+          "$ref": "#/$defs/plain-text"
         },
         {
           "$ref": "#/$defs/structured-step"
@@ -229,13 +229,13 @@
           "$ref": "#/$defs/id"
         },
         "when": {
-          "$ref": "#/$defs/prose"
+          "$ref": "#/$defs/plain-text"
         },
         "perform": {
           "$ref": "#/$defs/id"
         },
         "intent": {
-          "$ref": "#/$defs/prose"
+          "$ref": "#/$defs/plain-text"
         },
         "use": {
           "$ref": "#/$defs/id"
@@ -287,7 +287,7 @@
     "check": {
       "anyOf": [
         {
-          "$ref": "#/$defs/prose"
+          "$ref": "#/$defs/plain-text"
         },
         {
           "$ref": "#/$defs/structured-check"
@@ -301,10 +301,10 @@
       ],
       "properties": {
         "expect": {
-          "$ref": "#/$defs/prose"
+          "$ref": "#/$defs/plain-text"
         },
         "when": {
-          "$ref": "#/$defs/prose"
+          "$ref": "#/$defs/plain-text"
         },
         "basis": {
           "$ref": "#/$defs/basis"
@@ -448,7 +448,7 @@
         "from": {},
         "to": {},
         "when": {
-          "$ref": "#/$defs/prose"
+          "$ref": "#/$defs/plain-text"
         }
       },
       "additionalProperties": false
@@ -462,7 +462,7 @@
           "required": [],
           "properties": {
             "file": {
-              "$ref": "#/$defs/prose"
+              "$ref": "#/$defs/plain-text"
             },
             "document": {
               "$ref": "#/$defs/model"
@@ -500,7 +500,7 @@
       "required": [],
       "properties": {
         "file": {
-          "$ref": "#/$defs/prose"
+          "$ref": "#/$defs/plain-text"
         },
         "document": {
           "$ref": "#/$defs/platform"
@@ -613,7 +613,7 @@
           "uniqueItems": true
         },
         "partition": {
-          "$ref": "#/$defs/prose"
+          "$ref": "#/$defs/plain-text"
         },
         "key": {
           "$ref": "#/$defs/id"
@@ -663,7 +663,7 @@
     "service": {
       "anyOf": [
         {
-          "$ref": "#/$defs/prose"
+          "$ref": "#/$defs/plain-text"
         },
         {
           "type": "object",
@@ -672,7 +672,7 @@
           ],
           "properties": {
             "responsibility": {
-              "$ref": "#/$defs/prose"
+              "$ref": "#/$defs/plain-text"
             }
           },
           "additionalProperties": false
@@ -689,7 +689,7 @@
           "$ref": "#/$defs/type-name"
         },
         "supplied_by": {
-          "$ref": "#/$defs/prose"
+          "$ref": "#/$defs/plain-text"
         }
       },
       "additionalProperties": false
@@ -702,7 +702,7 @@
       ],
       "properties": {
         "title": {
-          "$ref": "#/$defs/prose"
+          "$ref": "#/$defs/plain-text"
         },
         "supports": {
           "$ref": "#/$defs/ids"
@@ -714,19 +714,19 @@
           "$ref": "#/$defs/url"
         },
         "publisher": {
-          "$ref": "#/$defs/prose"
+          "$ref": "#/$defs/plain-text"
         },
         "checked": {
           "$ref": "#/$defs/date"
         },
         "locator": {
-          "$ref": "#/$defs/prose"
+          "$ref": "#/$defs/plain-text"
         },
         "kind": {
-          "$ref": "#/$defs/prose"
+          "$ref": "#/$defs/plain-text"
         },
         "scope": {
-          "$ref": "#/$defs/prose"
+          "$ref": "#/$defs/plain-text"
         }
       },
       "additionalProperties": false
@@ -786,7 +786,7 @@
       ],
       "properties": {
         "title": {
-          "$ref": "#/$defs/prose"
+          "$ref": "#/$defs/plain-text"
         },
         "visits": {
           "type": "array",
@@ -907,7 +907,7 @@
       ],
       "properties": {
         "title": {
-          "$ref": "#/$defs/prose"
+          "$ref": "#/$defs/plain-text"
         },
         "regions": {
           "type": "array",
@@ -928,18 +928,18 @@
           }
         },
         "actor": {
-          "$ref": "#/$defs/prose"
+          "$ref": "#/$defs/plain-text"
         },
         "intent": {
-          "$ref": "#/$defs/prose"
+          "$ref": "#/$defs/plain-text"
         },
         "state": {
-          "$ref": "#/$defs/prose"
+          "$ref": "#/$defs/plain-text"
         },
         "unknowns": {
           "type": "array",
           "items": {
-            "$ref": "#/$defs/prose"
+            "$ref": "#/$defs/plain-text"
           }
         },
         "evidence": {
@@ -966,7 +966,7 @@
           "$ref": "#/$defs/id"
         },
         "name": {
-          "$ref": "#/$defs/prose"
+          "$ref": "#/$defs/plain-text"
         },
         "parent": {
           "$ref": "#/$defs/id"
@@ -987,10 +987,10 @@
           ]
         },
         "placement": {
-          "$ref": "#/$defs/prose"
+          "$ref": "#/$defs/plain-text"
         },
         "contents": {
-          "$ref": "#/$defs/prose"
+          "$ref": "#/$defs/plain-text"
         }
       },
       "additionalProperties": false
@@ -1008,25 +1008,25 @@
           "$ref": "#/$defs/id"
         },
         "role": {
-          "$ref": "#/$defs/prose"
+          "$ref": "#/$defs/plain-text"
         },
         "region": {
           "$ref": "#/$defs/id"
         },
         "label": {
-          "$ref": "#/$defs/prose"
+          "$ref": "#/$defs/plain-text"
         },
         "placement": {
-          "$ref": "#/$defs/prose"
+          "$ref": "#/$defs/plain-text"
         },
         "appearance": {
-          "$ref": "#/$defs/prose"
+          "$ref": "#/$defs/plain-text"
         },
         "value": {
           "$ref": "#/$defs/nullable-string"
         },
         "action": {
-          "$ref": "#/$defs/prose"
+          "$ref": "#/$defs/plain-text"
         }
       },
       "additionalProperties": false
@@ -1044,13 +1044,13 @@
           "$ref": "#/$defs/id"
         },
         "given": {
-          "$ref": "#/$defs/prose"
+          "$ref": "#/$defs/plain-text"
         },
         "probe": {
-          "$ref": "#/$defs/prose"
+          "$ref": "#/$defs/plain-text"
         },
         "expect": {
-          "$ref": "#/$defs/prose"
+          "$ref": "#/$defs/plain-text"
         }
       },
       "additionalProperties": false
@@ -1142,7 +1142,7 @@
         }
       ]
     },
-    "prose": {
+    "plain-text": {
       "type": "string",
       "pattern": "^(?:[\\s\\S]*\\S[\\s\\S]*)$"
     },

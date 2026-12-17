@@ -10,6 +10,8 @@ Write the `spec/product` entry in [main.yaml](examples/eventbrite/main.yaml). Th
 | `product` | A `name`, a `purpose` and a `roles` map describing at least one role. |
 | `features` | One or more features, each with a `goal` and at least one flow defined in `flows` or referenced in `uses`. |
 
+A `plain-text` value may span several lines and must contain at least one non-whitespace character.
+
 Feature, flow and step order matters. Flow IDs, action IDs and check IDs must each be unique across the product. Step IDs must be unique within their flow.
 
 ## Roles
@@ -68,7 +70,7 @@ buy-ticket:
         - {entity: Order, field: status, from: null, to: issued}
 ```
 
-- Give each step one key. Describe it in prose or with `intent`. A step may also call an action with `perform` or a flow with `use`, never both.
+- Give each step one key. Describe it in plain text or with `intent`. A step may also call an action with `perform` or a flow with `use`, never both.
 - A feature’s `uses` shares an existing flow. A step’s `use` calls it at that point. Calls cannot form cycles.
 - Write conditions in plain language under `when` on a flow, step or check.
 - Flows inherit their feature’s `platforms` and may narrow the list.

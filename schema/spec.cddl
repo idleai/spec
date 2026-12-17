@@ -10,23 +10,25 @@ spec = {
   ? platforms: {* platform-id => platform-part}, ? includes: includes
 }
 product = {
-  name: single-line, purpose: prose, roles: {+ id => prose},
+  name: single-line, purpose: plain-text, roles: {+ id => plain-text},
   ? id: id, ? revision: positive, ? checks: checks
 }
-feature = {goal: prose, membership, ? platforms: [+ platform-id], ? checks: checks}
+feature = {goal: plain-text, membership, ? platforms: [+ platform-id], ? checks: checks}
 membership = (flows: {+ id => flow}, ? uses: ids // uses: ids)
 flow = {
-  as: id, story: prose, ? when: prose, ? service: id, ? platforms: [+ platform-id],
+  as: id, story: plain-text, ? when: plain-text, ? service: id, ? platforms: [+ platform-id],
   flow-body, ? actions: {+ id => action}
 }
 flow-body = (steps: [+ step], ? checks: checks // checks: checks)
 step = {id => step-body}
-step-body = prose / structured-step
-structured-step = {? as: id, ? when: prose, instruction}
-instruction = (perform: id, ? intent: prose // use: id, ? intent: prose // intent: prose)
+step-body = plain-text / structured-step
+structured-step = {? as: id, ? when: plain-text, instruction}
+instruction = (perform: id, ? intent: plain-text
+            // use: id, ? intent: plain-text
+            // intent: plain-text)
 checks = {+ id => check}
-check = prose / structured-check
-structured-check = {expect: prose, ? when: prose, ? basis: basis, ? metric: object}
+check = plain-text / structured-check
+structured-check = {expect: plain-text, ? when: plain-text, ? basis: basis, ? metric: object}
 basis = "observed" / "documented" / "proposed"
 
 ; A flow declares an action once. Any flow may refer to it by ID.
@@ -36,13 +38,13 @@ signature = (
   ? allow: ids, result: type-name, ? inputs: {* id => type-name},
   ? service: id, ? checks: [* id], ? errors: {* id => id}
 )
-change = {entity: id, ? field: id, from: any, to: any, ? when: prose}
+change = {entity: id, ? field: id, from: any, to: any, ? when: plain-text}
 
 ; Package references
 includes = {? model: {model-source}}
-model-source = (file: prose // document: model)
+model-source = (file: plain-text // document: model)
 platform-part = {platform-source, ? view_format: view-format}
-platform-source = (file: prose // document: platform)
+platform-source = (file: plain-text // document: platform)
 view-format = "html" / "swiftui" / "json"
 
 ; Shared model
@@ -53,15 +55,15 @@ model = {
 }
 domain-schema = object / bool
 storage = {
-  resources: [* id], ? partition: prose, ? key: id, ? keys: {* id => ids},
+  resources: [* id], ? partition: plain-text, ? key: id, ? keys: {* id => ids},
   ? relationships: [* relationship]
 }
 relationship = {child: id, field: id, parent: id, key: id}
-service = prose / {responsibility: prose}
-slot = {type: type-name, ? supplied_by: prose}
+service = plain-text / {responsibility: plain-text}
+slot = {type: type-name, ? supplied_by: plain-text}
 source = {
-  title: prose, supports: ids, ? basis: basis, ? url: url, ? publisher: prose,
-  ? checked: date, ? locator: prose, ? kind: prose, ? scope: prose
+  title: plain-text, supports: ids, ? basis: basis, ? url: url, ? publisher: plain-text,
+  ? checked: date, ? locator: plain-text, ? kind: plain-text, ? scope: plain-text
 }
 
 ; Platforms, navigation and screens
@@ -70,7 +72,7 @@ platform = {
   ? listing: url, ? coverage: object, ? releases: {* id => object}
 }
 trace = {
-  title: prose, visits: [entry-visit, * visit], ? implements: {* id => anchors},
+  title: plain-text, visits: [entry-visit, * visit], ? implements: {* id => anchors},
   ? release: id, ? source_id: id, ? source_url: url, ? evidence_notes: object
 }
 anchors = {+ id => positive}
@@ -79,19 +81,19 @@ visit = {screen: screen-id, via: transition}
 transition = {kind: "control", control: id}
            / {kind: "unresolved-hotspot" / "sequence-only"}
 screen = {
-  title: prose, regions: [* region], controls: [* control], checks: [* inspection],
-  ? actor: prose, ? intent: prose, ? state: prose, ? unknowns: [* prose],
+  title: plain-text, regions: [* region], controls: [* control], checks: [* inspection],
+  ? actor: plain-text, ? intent: plain-text, ? state: plain-text, ? unknowns: [* plain-text],
   ? evidence: evidence, ? bindings: [* binding]
 }
 region = {
-  id: id, name: prose, parent: id, ? bounds: null / [4*4 percent],
-  ? placement: prose, ? contents: prose
+  id: id, name: plain-text, parent: id, ? bounds: null / [4*4 percent],
+  ? placement: plain-text, ? contents: plain-text
 }
 control = {
-  id: id, role: prose, region: id, label: prose, ? placement: prose,
-  ? appearance: prose, ? value: nullable-string, ? action: prose
+  id: id, role: plain-text, region: id, label: plain-text, ? placement: plain-text,
+  ? appearance: plain-text, ? value: nullable-string, ? action: plain-text
 }
-inspection = {ref: id, given: prose, probe: prose, expect: prose}
+inspection = {ref: id, given: plain-text, probe: plain-text, expect: plain-text}
 evidence = {url: url, release: id, checked: date}
 binding = {action: id, ? control: id, ? inputs: {* id => id}}
 
@@ -104,7 +106,7 @@ type-name = tstr .regexp "[a-zA-Z0-9_][a-zA-Z0-9_.-]*(\\[\\])?"
 positive = uint .gt 0
 percent = 0..100
 nullable-string = tstr / null
-prose = tstr .regexp "[\\s\\S]*\\S[\\s\\S]*"
+plain-text = tstr .regexp "[\\s\\S]*\\S[\\s\\S]*"
 single-line = tstr .regexp "[^\\r\\n]*\\S[^\\r\\n]*"
 date = tstr .regexp "[0-9]{4}-[0-9]{2}-[0-9]{2}"
 url = tstr .regexp "https?://[^/ ]+.*"
