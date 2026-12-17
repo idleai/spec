@@ -6,98 +6,278 @@
 
 ; Product, features and flows
 spec = {
-  format: "spec/product", product: product, features: {+ id => feature},
-  ? platforms: {* platform-id => platform-part}, ? includes: includes
+  format: "spec/product",
+  product: product,
+  features: {+ id => feature},
+  ? platforms: {* platform-id => platform-part},
+  ? includes: includes
 }
+
 product = {
-  name: single-line, purpose: plain-text, roles: {+ id => plain-text},
-  ? id: id, ? revision: positive, ? checks: checks
+  name: single-line,
+  purpose: plain-text,
+  roles: {+ id => plain-text},
+  ? id: id,
+  ? revision: positive,
+  ? checks: checks
 }
-feature = {goal: plain-text, membership, ? platforms: [+ platform-id], ? checks: checks}
-membership = (flows: {+ id => flow}, ? uses: ids // uses: ids)
+
+feature = {
+  goal: plain-text,
+  membership,
+  ? platforms: [+ platform-id],
+  ? checks: checks
+}
+
+membership = (
+  flows: {+ id => flow},
+  ? uses: ids
+  //
+  uses: ids
+)
+
 flow = {
-  as: id, story: plain-text, ? when: plain-text, ? service: id, ? platforms: [+ platform-id],
-  flow-body, ? actions: {+ id => action}
+  as: id,
+  story: plain-text,
+  ? when: plain-text,
+  ? service: id,
+  ? platforms: [+ platform-id],
+  flow-body,
+  ? actions: {+ id => action}
 }
-flow-body = (steps: [+ step], ? checks: checks // checks: checks)
+
+flow-body = (
+  steps: [+ step],
+  ? checks: checks
+  //
+  checks: checks
+)
+
 step = {id => step-body}
 step-body = plain-text / structured-step
-structured-step = {? as: id, ? when: plain-text, instruction}
-instruction = (perform: id, ? intent: plain-text
-            // use: id, ? intent: plain-text
-            // intent: plain-text)
+
+structured-step = {
+  ? as: id,
+  ? when: plain-text,
+  instruction
+}
+
+instruction = (
+  perform: id,
+  ? intent: plain-text
+  //
+  use: id,
+  ? intent: plain-text
+  //
+  intent: plain-text
+)
+
 ; Product and feature checks apply to all descendants by declaration.
 ; Actions inherit flow checks unless they select specific check IDs.
 checks = {+ id => check}
 check = plain-text / structured-check
-structured-check = {expect: plain-text, ? when: plain-text, ? basis: basis, ? metric: object}
+
+structured-check = {
+  expect: plain-text,
+  ? when: plain-text,
+  ? basis: basis,
+  ? metric: object
+}
+
 basis = "observed" / "documented" / "proposed"
 
 ; A flow declares an action once. Any flow may refer to it by ID.
-action = {signature, kind: "query", ? changes: []}
-       / {signature, kind: "command", ? changes: [* change]}
+action = {
+  signature,
+  kind: "query",
+  ? changes: []
+} / {
+  signature,
+  kind: "command",
+  ? changes: [* change]
+}
+
 signature = (
-  ? allow: ids, result: type-name, ? inputs: {* id => type-name},
-  ? service: id, ? checks: [* id], ? errors: {* id => id}
+  ? allow: ids,
+  result: type-name,
+  ? inputs: {* id => type-name},
+  ? service: id,
+  ? checks: [* id],
+  ? errors: {* id => id}
 )
-change = {entity: id, ? field: id, from: any, to: any, ? when: plain-text}
+
+change = {
+  entity: id,
+  ? field: id,
+  from: any,
+  to: any,
+  ? when: plain-text
+}
 
 ; Package references
-includes = {? model: {model-source}}
-model-source = (file: plain-text // document: model)
-platform-part = {platform-source, ? view_format: view-format}
-platform-source = (file: plain-text // document: platform)
+includes = {
+  ? model: {model-source}
+}
+
+model-source = (
+  file: plain-text
+  //
+  document: model
+)
+
+platform-part = {
+  platform-source,
+  ? view_format: view-format
+}
+
+platform-source = (
+  file: plain-text
+  //
+  document: platform
+)
+
 view-format = "html" / "swiftui" / "json"
 
 ; Shared model
 model = {
-  ? types: {* id => domain-schema}, ? storage: storage,
-  ? services: {* id => service}, ? context: {* id => slot},
-  ? sources: {* id => source}, ? notes: object
+  ? types: {* id => domain-schema},
+  ? storage: storage,
+  ? services: {* id => service},
+  ? context: {* id => slot},
+  ? sources: {* id => source},
+  ? notes: object
 }
+
 domain-schema = object / bool
+
 storage = {
-  resources: [* id], ? partition: plain-text, ? key: id, ? keys: {* id => ids},
+  resources: [* id],
+  ? partition: plain-text,
+  ? key: id,
+  ? keys: {* id => ids},
   ? relationships: [* relationship]
 }
-relationship = {child: id, field: id, parent: id, key: id}
-service = plain-text / {responsibility: plain-text}
-slot = {type: type-name, ? supplied_by: plain-text}
+
+relationship = {
+  child: id,
+  field: id,
+  parent: id,
+  key: id
+}
+
+service = plain-text / {
+  responsibility: plain-text
+}
+
+slot = {
+  type: type-name,
+  ? supplied_by: plain-text
+}
+
 source = {
-  title: plain-text, supports: ids, ? basis: basis, ? url: url, ? publisher: plain-text,
-  ? checked: date, ? locator: plain-text, ? kind: plain-text, ? scope: plain-text
+  title: plain-text,
+  supports: ids,
+  ? basis: basis,
+  ? url: url,
+  ? publisher: plain-text,
+  ? checked: date,
+  ? locator: plain-text,
+  ? kind: plain-text,
+  ? scope: plain-text
 }
 
 ; Platforms, navigation and screens
 platform = {
-  platform: platform-id, flows: {* id => trace}, screens: {* screen-id => screen},
-  ? listing: url, ? coverage: object, ? releases: {* id => object}
+  platform: platform-id,
+  flows: {* id => trace},
+  screens: {* screen-id => screen},
+  ? listing: url,
+  ? coverage: object,
+  ? releases: {* id => object}
 }
+
 trace = {
-  title: plain-text, visits: [entry-visit, * visit], ? implements: {* id => anchors},
-  ? release: id, ? source_id: id, ? source_url: url, ? evidence_notes: object
+  title: plain-text,
+  visits: [
+    entry-visit,
+    * visit
+  ],
+  ? implements: {* id => anchors},
+  ? release: id,
+  ? source_id: id,
+  ? source_url: url,
+  ? evidence_notes: object
 }
+
 anchors = {+ id => positive}
-entry-visit = {screen: screen-id}
-visit = {screen: screen-id, via: transition}
-transition = {kind: "control", control: id}
-           / {kind: "unresolved-hotspot" / "sequence-only"}
+
+entry-visit = {
+  screen: screen-id
+}
+
+visit = {
+  screen: screen-id,
+  via: transition
+}
+
+transition = {
+  kind: "control",
+  control: id
+} / {
+  kind: "unresolved-hotspot" / "sequence-only"
+}
+
 screen = {
-  title: plain-text, regions: [* region], controls: [* control], checks: [* inspection],
-  ? actor: plain-text, ? intent: plain-text, ? state: plain-text, ? unknowns: [* plain-text],
-  ? evidence: evidence, ? bindings: [* binding]
+  title: plain-text,
+  regions: [* region],
+  controls: [* control],
+  checks: [* inspection],
+  ? actor: plain-text,
+  ? intent: plain-text,
+  ? state: plain-text,
+  ? unknowns: [* plain-text],
+  ? evidence: evidence,
+  ? bindings: [* binding]
 }
+
 region = {
-  id: id, name: plain-text, parent: id, ? bounds: null / [4*4 percent],
-  ? placement: plain-text, ? contents: plain-text
+  id: id,
+  name: plain-text,
+  parent: id,
+  ? bounds: null / [4*4 percent],
+  ? placement: plain-text,
+  ? contents: plain-text
 }
+
 control = {
-  id: id, role: plain-text, region: id, label: plain-text, ? placement: plain-text,
-  ? appearance: plain-text, ? value: nullable-string, ? action: plain-text
+  id: id,
+  role: plain-text,
+  region: id,
+  label: plain-text,
+  ? placement: plain-text,
+  ? appearance: plain-text,
+  ? value: nullable-string,
+  ? action: plain-text
 }
-inspection = {ref: id, given: plain-text, probe: plain-text, expect: plain-text}
-evidence = {url: url, release: id, checked: date}
-binding = {action: id, ? control: id, ? inputs: {* id => id}}
+
+inspection = {
+  ref: id,
+  given: plain-text,
+  probe: plain-text,
+  expect: plain-text
+}
+
+evidence = {
+  url: url,
+  release: id,
+  checked: date
+}
+
+binding = {
+  action: id,
+  ? control: id,
+  ? inputs: {* id => id}
+}
 
 ; Scalar and collection rules. ID arrays have distinct elements.
 ids = [+ id]
