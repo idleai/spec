@@ -133,9 +133,13 @@ types:
     type: object
     required: [owner, column, state]
     properties:
-      owner: {$ref: '#/$defs/Text'}
-      column: {$ref: '#/$defs/Label'}
-      state: {$ref: '#/$defs/Change'}
+      owner:
+        $ref: '#/$defs/Text'
+      column:
+        $ref: '#/$defs/Label'
+      state:
+        $ref: '#/$defs/Change'
+      replacement: {$ref: '#/$defs/Cell'}
   Category:
     type: object
     required: [labels, codes, ordered]

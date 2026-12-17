@@ -167,11 +167,13 @@ features:
             result: Transfer
             changes:
               - entity: Transfer
+                target: {input: transfer}
                 field: state
                 from: scheduled
                 to: failed
                 when: The balance falls below the sending amount.
               - entity: Transfer
+                target: {input: transfer}
                 field: state
                 from: scheduled
                 to: dispatched
@@ -204,14 +206,19 @@ features:
       cancel-scheduled-transfer:
         as: sender
         story: Cancel a future transfer in time.
+        inputs: {transfer: Id, minute: Count}
+        returns: read
         when: A scheduled transfer is still cancelable by 23:59 on the day before sending.
         steps:
           - schedule: Open Scheduled transfers.
           - cancel:
               intent: Select the transfer and cancel it before the cutoff.
               perform: cancelSchedule
+              inputs: {transfer: {input: transfer}, minute: {input: minute}}
+              expect: {check: schedule}
           - read:
               perform: readTransfer
+              inputs: {transfer: {step: cancel, path: /id}}
               intent: Reopen the canceled schedule and check its status.
         checks:
           schedule:
@@ -234,6 +241,7 @@ features:
               cutoff_passed: cancelSchedule-cutoff-passed
             changes:
               - entity: Transfer
+                target: {input: transfer}
                 field: state
                 from: scheduled
                 to: canceled
@@ -266,14 +274,19 @@ features:
       cancel-unpaid-transfer:
         as: sender
         story: Act on the current transfer status.
+        inputs: {transfer: Id}
+        returns: cancel
         when: A sender has created a transfer and has not paid for it yet.
         steps:
           - activity:
               intent: Open the transfer in Activity.
               perform: readTransfer
+              inputs: {transfer: {input: transfer}}
           - cancel:
               intent: Choose cancellation and confirm.
               perform: cancelUnpaid
+              inputs: {transfer: {step: activity, path: /id}}
+              expect: {check: inflight}
         checks:
           inflight:
             expect: The unpaid transfer can be canceled from its details. Once a transfer has completed
@@ -300,6 +313,7 @@ features:
               already_completed: cancelUnpaid-already-completed
             changes:
               - entity: Transfer
+                target: {input: transfer}
                 field: state
                 from: unpaid
                 to: canceled

@@ -132,16 +132,21 @@ types:
       service: {$ref: '#/$defs/Name'}
       pending: {$ref: '#/$defs/Flag'}
 
+  ServiceScale:
+    type: object
+    required: [service, replicas]
+    properties:
+      service: {$ref: '#/$defs/Name'}
+      replicas: {$ref: '#/$defs/Replicas'}
 storage:
-  resources: [Dependency, Container, Project, Mount, WatchedService]
+  resources: [Dependency, Container, Project, Mount, WatchedService, ServiceScale]
   keys:
-    Dependency:
-      - service
-    Container:
-      - id
+    Dependency: [service]
+    Container: [id]
     Project: [name]
     Mount: [name]
     WatchedService: [service]
+    ServiceScale: [service]
 services:
   engine: Create and manage containers and report their current state and health to Compose.
 

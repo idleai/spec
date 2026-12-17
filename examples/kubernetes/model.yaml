@@ -124,12 +124,19 @@ types:
     type: object
     required: [namespace, name, desired, updated, available, progress]
     properties:
-      namespace: {$ref: '#/$defs/Name'}
-      name: {$ref: '#/$defs/Name'}
-      desired: {$ref: '#/$defs/Count'}
-      updated: {$ref: '#/$defs/Count'}
-      available: {$ref: '#/$defs/Count'}
-      progress: {$ref: '#/$defs/Rollout'}
+      namespace:
+        $ref: '#/$defs/Name'
+      name:
+        $ref: '#/$defs/Name'
+      desired:
+        $ref: '#/$defs/Count'
+      updated:
+        $ref: '#/$defs/Count'
+      available:
+        $ref: '#/$defs/Count'
+      progress:
+        $ref: '#/$defs/Rollout'
+      image: {$ref: '#/$defs/Name'}
   ReplicaSet:
     type: object
     required: [name, replicas, ready]

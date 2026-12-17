@@ -20,22 +20,45 @@ features:
         as: operator
         story: Submit a fixed number of completions and follow the Job until it succeeds.
         when: The Job is unsuspended and no failure limit is reached.
+        inputs: {job: Name, completions: Positive, parallelism: Positive, decision: Decision}
+        returns: verify
         steps:
-          - create: {use: submit-job}
-          - progress: {use: inspect-job}
-          - complete: {as: controller, use: finish-job, when: All required work succeeded.}
-          - verify: {use: inspect-job}
+          - create:
+              use: submit-job
+              inputs:
+                job: {input: job}
+                completions: {input: completions}
+                parallelism: {input: parallelism}
+          - progress:
+              use: inspect-job
+              inputs: {job: {step: create, path: /name}}
+          - complete:
+              as: controller
+              use: finish-job
+              when: All required work succeeded.
+              inputs: {job: {step: progress, path: /name}, decision: {input: decision}}
+          - verify:
+              use: inspect-job
+              inputs: {job: {step: create, path: /name}}
 
       submit-job:
         as: operator
         story: Specify how many successful Pods are needed and how many may run in parallel.
+        inputs: {job: Name, completions: Positive, parallelism: Positive}
+        returns: create
         steps:
           - configure: Choose a non-indexed Job with fixed completions and restartPolicy Never.
-          - create: {perform: createJob}
+          - create:
+              perform: createJob
+              inputs:
+                job: {input: job}
+                completions: {input: completions}
+                parallelism: {input: parallelism}
+              expect: {check: completions}
         checks:
           completions:
-            expect: The completion target counts successful Pods. Reaching the parallelism limit alone
-              does not complete a Job.
+            expect: The completion target counts successful Pods. Reaching the parallelism limit alone does not
+              complete a Job.
             basis: documented
         actions:
           createJob:
@@ -44,17 +67,26 @@ features:
             inputs: {job: Name, completions: Positive, parallelism: Positive}
             result: Job
             changes:
-              - {entity: Job, field: suspended, from: null, to: false}
+              - entity: Job
+                field: suspended
+                from: null
+                to: false
+                target: {input: job}
 
       inspect-job:
         as: operator
         story: Find out whether a Job is still running or has reached a terminal condition.
+        inputs: {job: Name}
+        returns: status
         steps:
-          - status: {perform: readJob}
+          - status:
+              perform: readJob
+              inputs: {job: {input: job}}
+              expect: {check: final-status}
         checks:
           final-status:
-            expect: Complete indicates success and Failed indicates failure. A termination decision can
-              appear before either terminal condition.
+            expect: Complete indicates success and Failed indicates failure. A termination decision can appear
+              before either terminal condition.
             basis: documented
         actions:
           readJob:
@@ -67,8 +99,13 @@ features:
         as: controller
         story: Count distinct completed partitions in an Indexed Job.
         when: Two Pods completed successfully for the same valid completion index.
+        inputs: {job: Name}
+        returns: collect
         steps:
-          - collect: {perform: completedIndexes}
+          - collect:
+              perform: completedIndexes
+              inputs: {job: {input: job}}
+              expect: {check: distinct-index}
         checks:
           distinct-index:
             expect: The repeated index contributes only once toward the completion target.
@@ -84,9 +121,14 @@ features:
         as: controller
         story: Publish the terminal condition once Pod termination is complete.
         when: The Job has a success or failure decision and follows the default Kubernetes 1.31+ behavior.
+        inputs: {job: Name, decision: Decision}
+        returns: finalize
         steps:
           - terminate: Wait for all Pods of the Job to terminate.
-          - finalize: {perform: finalizeJob}
+          - finalize:
+              perform: finalizeJob
+              inputs: {job: {input: job}, decision: {input: decision}}
+              expect: {check: terminal}
         checks:
           terminal:
             expect: Record Complete for success or Failed for failure only after all Job Pods terminate.
@@ -98,8 +140,18 @@ features:
             inputs: {job: Name, decision: Decision}
             result: Job
             changes:
-              - {entity: Job, field: terminal, from: null, to: Complete, when: Success criteria were met.}
-              - {entity: Job, field: terminal, from: null, to: Failed, when: The Job reached a failure condition.}
+              - entity: Job
+                field: terminal
+                from: null
+                to: Complete
+                when: Success criteria were met.
+                target: {input: job}
+              - entity: Job
+                field: terminal
+                from: null
+                to: Failed
+                when: The Job reached a failure condition.
+                target: {input: job}
 
   job-retries:
     goal: Distinguish failed work that may be retried from a Job that must stop.
@@ -108,10 +160,21 @@ features:
         as: controller
         story: Stop a single-completion Job after its first counted failure.
         when: Parallelism is one, restartPolicy is Never, backoffLimit is zero and default counting applies.
+        inputs: {job: Name, backoffLimit: Count}
+        returns: finish
         steps:
-          - count: {perform: countFailedPods}
-          - reconcile: {perform: reconcileJob}
-          - finish: {use: finish-job}
+          - count:
+              perform: countFailedPods
+              inputs: {job: {input: job}}
+          - reconcile:
+              perform: reconcileJob
+              inputs:
+                job: {input: job}
+                failed: {step: count}
+                backoffLimit: {input: backoffLimit}
+          - finish:
+              use: finish-job
+              inputs: {job: {step: reconcile, path: /name}}
         checks:
           give-up:
             when: The first failed Pod is counted and no earlier terminal decision applies.
@@ -135,17 +198,23 @@ features:
                 from: null
                 to: BackoffLimitExceeded
                 when: Counted failures exceed the retry limit.
+                target: {input: job}
 
       classify-pod-failure:
         as: controller
         story: Decide whether to count an infrastructure disruption or stop on a known application error.
         when: The Pod failure policy lists a FailJob rule for exit code 42 before an Ignore rule for DisruptionTarget.
+        inputs: {exitCode: Count, disruptionTarget: Flag}
+        returns: evaluate
         steps:
-          - evaluate: {perform: matchFailureRule}
+          - evaluate:
+              perform: matchFailureRule
+              inputs: {exitCode: {input: exitCode}, disruptionTarget: {input: disruptionTarget}}
+              expect: {check: policy-order}
         checks:
           policy-order:
-            expect: The first match wins. Exit code 42 fails the Job. A matching disruption alone consumes
-              no retry, and an unmatched failure counts normally.
+            expect: The first match wins. Exit code 42 fails the Job. A matching disruption alone consumes no
+              retry, and an unmatched failure counts normally.
             basis: documented
         actions:
           matchFailureRule:
@@ -158,9 +227,15 @@ features:
         as: controller
         story: Stop a slow Job even though it still has retries left.
         when: The Job is active and activeDeadlineSeconds has elapsed.
+        inputs: {job: Name, activeDeadlineSeconds: Positive}
+        returns: fail
         steps:
-          - fail: {perform: expireJob}
-          - finalize: {use: finish-job}
+          - fail:
+              perform: expireJob
+              inputs: {job: {input: job}, activeDeadlineSeconds: {input: activeDeadlineSeconds}}
+              expect: {check: deadline}
+          - finalize:
+              use: finish-job
         checks:
           deadline:
             expect: Select DeadlineExceeded, terminate remaining active Pods and start no new retries.
@@ -172,7 +247,11 @@ features:
             inputs: {job: Name, activeDeadlineSeconds: Positive}
             result: Job
             changes:
-              - {entity: Job, field: reason, from: null, to: DeadlineExceeded}
+              - entity: Job
+                field: reason
+                from: null
+                to: DeadlineExceeded
+                target: {input: job}
     uses: [inspect-job, finish-job]
 
   manage-lifetime:
@@ -181,9 +260,17 @@ features:
       suspend-job:
         as: operator
         story: Pause an active Job and release its running Pods.
+        inputs: {job: Name, suspended: Flag}
+        returns: pause
         steps:
-          - pause: {perform: setSuspended, intent: Set suspend to true.}
-          - inspect: {use: inspect-job}
+          - pause:
+              perform: setSuspended
+              intent: Set suspend to true.
+              inputs: {job: {input: job}, suspended: {input: suspended}}
+              expect: {check: suspended}
+          - inspect:
+              use: inspect-job
+              inputs: {job: {step: pause, path: /name}}
         checks:
           suspended:
             when: The Job is suspended.
@@ -197,15 +284,32 @@ features:
             result: Job
             checks: [suspended, resumed]
             changes:
-              - {entity: Job, field: suspended, from: false, to: true, when: The operator pauses the Job.}
-              - {entity: Job, field: suspended, from: true, to: false, when: The operator resumes the Job.}
+              - entity: Job
+                field: suspended
+                from: false
+                to: true
+                when: The operator pauses the Job.
+                target: {input: job}
+              - entity: Job
+                field: suspended
+                from: true
+                to: false
+                when: The operator resumes the Job.
+                target: {input: job}
 
       resume-job:
         as: operator
         story: Continue the remaining work of a suspended Job.
+        inputs: {job: Name, suspended: Flag}
+        returns: inspect
         steps:
-          - resume: {perform: setSuspended, intent: Set suspend to false.}
-          - inspect: {use: inspect-job}
+          - resume:
+              perform: setSuspended
+              intent: Set suspend to false.
+              inputs: {job: {input: job}, suspended: {input: suspended}}
+          - inspect:
+              use: inspect-job
+              inputs: {job: {step: resume, path: /name}}
         checks:
           resumed:
             when: The controller resumes the Job.
@@ -215,12 +319,20 @@ features:
       check-cleanup:
         as: cleaner
         story: Decide whether the retention period permits cleanup.
+        inputs: {job: Job, ttlSecondsAfterFinished: OptionalCount, secondsSinceFinish: OptionalCount}
+        returns: evaluate
         steps:
-          - evaluate: {perform: eligibleForCleanup}
+          - evaluate:
+              perform: eligibleForCleanup
+              inputs:
+                job: {input: job}
+                ttlSecondsAfterFinished: {input: ttlSecondsAfterFinished}
+                secondsSinceFinish: {input: secondsSinceFinish}
+              expect: {check: retention}
         checks:
           retention:
-            expect: The timer starts at Complete or Failed. Zero permits immediate cleanup, a positive
-              TTL delays eligibility, and an omitted TTL leaves cleanup to another mechanism.
+            expect: The timer starts at Complete or Failed. Zero permits immediate cleanup, a positive TTL delays
+              eligibility, and an omitted TTL leaves cleanup to another mechanism.
             basis: documented
         actions:
           eligibleForCleanup:
@@ -235,22 +347,52 @@ features:
       nightly-backup:
         as: operator
         story: Run a recurring backup, detect overlap and bound retained history.
+        inputs: {schedule: Name, zone: Name, concurrency: Concurrency, lateness: Count, deadline: Count, successfulLimit: Count,
+          failedLimit: Count}
+        returns: clean
         steps:
-          - schedule: {use: declare-schedule}
-          - tick: {as: controller, use: accept-tick}
+          - schedule:
+              use: declare-schedule
+              inputs:
+                schedule: {input: schedule}
+                zone: {input: zone}
+                concurrency: {input: concurrency}
+          - tick:
+              as: controller
+              use: accept-tick
+              inputs:
+                workload: {step: schedule}
+                lateness: {input: lateness}
+                deadline: {input: deadline}
           - overlap:
               as: controller
               when: Another run is due before completion.
               use: avoid-overlap
-          - observe: {use: inspect-job}
-          - clean: {as: cleaner, use: prune-history}
+              inputs: {workload: {step: schedule}}
+          - observe:
+              use: inspect-job
+          - clean:
+              as: cleaner
+              use: prune-history
+              inputs:
+                workload: {step: schedule}
+                successes: {input: successfulLimit}
+                failures: {input: failedLimit}
 
       declare-schedule:
         as: operator
         story: Choose the calendar and time zone for a recurring Job.
+        inputs: {schedule: Name, zone: Name, concurrency: Concurrency}
+        returns: create-schedule
         steps:
           - choose: Select a zone and decide what to do if the previous backup is still active.
-          - create-schedule: {perform: createSchedule}
+          - create-schedule:
+              perform: createSchedule
+              inputs:
+                schedule: {input: schedule}
+                zone: {input: zone}
+                concurrency: {input: concurrency}
+              expect: {check: declare-schedule}
         checks:
           declare-schedule:
             expect: A CronJob combines a schedule, an optional time zone and the Job template used for new runs.
@@ -266,8 +408,15 @@ features:
       accept-tick:
         as: controller
         story: Decide whether to start a missed invocation.
+        inputs: {workload: CronJob, lateness: Count, deadline: Count}
+        returns: reconcile-tick
         steps:
-          - reconcile-tick: {perform: reconcileTick}
+          - reconcile-tick:
+              perform: reconcileTick
+              inputs:
+                workload: {input: workload}
+                lateness: {input: lateness}
+                deadline: {input: deadline}
         checks:
           already-seen:
             when: An active reference or lastScheduleTime identifies this instant.
@@ -287,8 +436,12 @@ features:
       avoid-overlap:
         as: controller
         story: Reconcile a new tick while an earlier execution remains active.
+        inputs: {workload: CronJob, active: 'ObjectId[]'}
+        returns: reconcile-overlap
         steps:
-          - reconcile-overlap: {perform: reconcileOverlap}
+          - reconcile-overlap:
+              perform: reconcileOverlap
+              inputs: {workload: {input: workload}, active: {input: active}}
         checks:
           forbid-seen:
             when: Forbid and a prior active Job is visible.
@@ -310,9 +463,16 @@ features:
       pause-schedule:
         as: operator
         story: Pause future executions during maintenance.
+        inputs: {workload: CronJob}
+        returns: suspend-schedule
         steps:
-          - suspend-schedule: {perform: suspendSchedule}
-          - running: {when: A previous execution is still active., use: inspect-job}
+          - suspend-schedule:
+              perform: suspendSchedule
+              inputs: {workload: {input: workload}}
+              expect: {check: pause-schedule}
+          - running:
+              when: A previous execution is still active.
+              use: inspect-job
         checks:
           pause-schedule:
             expect: Suspension blocks subsequent executions and leaves previously started Jobs alone.
@@ -328,13 +488,22 @@ features:
                 field: suspended
                 from: false
                 to: true
+                target: {input: workload, path: /name}
             service: api
 
       prune-history:
         as: cleaner
         story: Keep separate limits for successful and failed runs.
+        inputs: {workload: CronJob, successes: Count, failures: Count}
+        returns: prune-jobs
         steps:
-          - prune-jobs: {perform: pruneJobs}
+          - prune-jobs:
+              perform: pruneJobs
+              inputs:
+                workload: {input: workload}
+                successes: {input: successes}
+                failures: {input: failures}
+              expect: {check: prune-history}
         checks:
           prune-history:
             expect: Apply the successful and failed history limits independently, deleting older finished Jobs
@@ -350,8 +519,16 @@ features:
       finish-subset:
         as: controller
         story: Recognize an indexed Job that reaches its requested subset of successes.
+        inputs: {completed: IndexSet, required: IndexSet, minimum: Positive}
+        returns: evaluate-success
         steps:
-          - evaluate-success: {perform: evaluateSuccess}
+          - evaluate-success:
+              perform: evaluateSuccess
+              inputs:
+                completed: {input: completed}
+                required: {input: required}
+                minimum: {input: minimum}
+              expect: {check: finish-subset}
           - finish:
               when: A rule matched and remaining Pods have terminated.
               use: finish-job
@@ -370,12 +547,32 @@ features:
       delay-retry:
         as: controller
         story: Avoid launching a new Pod immediately after repeated failures.
+        when: Three consecutive failures use an initial delay of 10 seconds and a cap of 60. The first observation
+          is 15 seconds after the last failure.
+        inputs: {job: Name, failures: Count, elapsed: Count, initial: Positive, maximum: Positive, elapsedLater: Count}
+        returns: remaining-delay
         steps:
-          - observe: {as: operator, use: inspect-job}
-          - remaining-delay: {perform: remainingDelay}
+          - observe:
+              as: operator
+              use: inspect-job
+              inputs: {job: {input: job}}
+          - remaining-delay:
+              perform: remainingDelay
+              inputs:
+                failures: {input: failures}
+                elapsed: {input: elapsed}
+                initial: {input: initial}
+                maximum: {input: maximum}
+              expect: {result: 25}
           - later:
               perform: remainingDelay
               intent: Recalculate after the deadline passes.
+              inputs:
+                failures: {input: failures}
+                elapsed: {input: elapsedLater}
+                initial: {input: initial}
+                maximum: {input: maximum}
+              expect: {result: 0}
         checks:
           delay-retry:
             expect: With an initial delay of 10 seconds and cap of 60, three consecutive failures give a 40-second
@@ -395,22 +592,68 @@ features:
       rolling-upgrade:
         as: operator
         story: Deploy a new image, watch availability and diagnose a stalled rollout.
+        inputs: {name: Name, image: Name, namespace: Name, existing: 'ReplicaSet[]', surge: Text, unavailable: Text,
+          correction: Name}
+        returns: status
         steps:
-          - edit: {use: update-template}
-          - sets: {as: controller, use: select-revision}
-          - limits: {as: controller, use: compute-surge}
-          - replicas: {as: controller, use: adjust-replicas}
-          - status: {use: inspect-rollout}
-          - stall: {as: controller, when: Progress has stopped., use: detect-stall}
-          - pause: {when: A correction is needed., use: pause-rollout}
-          - correct: {when: The rollout is paused., use: update-template}
-          - resume: {when: The correction is ready., use: resume-rollout}
+          - edit:
+              use: update-template
+              inputs:
+                name: {input: name}
+                image: {input: image}
+                namespace: {input: namespace}
+          - sets:
+              as: controller
+              use: select-revision
+              inputs: {desired: {step: edit}, sets: {input: existing}}
+          - limits:
+              as: controller
+              use: compute-surge
+              inputs:
+                name: {step: edit, path: /name}
+                surge: {input: surge}
+                unavailable: {input: unavailable}
+          - replicas:
+              as: controller
+              use: adjust-replicas
+              inputs: {plan: {step: limits}, sets: {input: existing}}
+          - status:
+              use: inspect-rollout
+              inputs: {name: {step: edit, path: /name}}
+          - stall:
+              as: controller
+              when: Progress has stopped.
+              use: detect-stall
+              inputs: {name: {step: status, path: /name}}
+          - pause:
+              when: A correction is needed.
+              use: pause-rollout
+              inputs: {name: {step: status, path: /name}, namespace: {step: status, path: /namespace}}
+          - correct:
+              when: The rollout is paused.
+              use: update-template
+              inputs:
+                name: {step: status, path: /name}
+                image: {input: correction}
+                namespace: {step: status, path: /namespace}
+          - resume:
+              when: The correction is ready.
+              use: resume-rollout
+              inputs: {name: {step: status, path: /name}, namespace: {step: status, path: /namespace}}
 
       update-template:
         as: operator
         story: Change the image of a selected workload.
+        inputs: {name: Name, image: Name, namespace: Name}
+        returns: patch-template
         steps:
-          - patch-template: {perform: patchTemplate}
+          - patch-template:
+              perform: patchTemplate
+              inputs:
+                name: {input: name}
+                image: {input: image}
+                namespace: {input: namespace}
+              expect: {check: update-template}
         checks:
           update-template:
             expect: The new template identifies a new desired revision. An existing matching ReplicaSet can be
@@ -420,15 +663,26 @@ features:
           patchTemplate:
             kind: command
             allow: [operator]
-            inputs: {name: Name, image: Name}
+            inputs: {name: Name, image: Name, namespace: Name}
             result: Deployment
             service: api
+            changes:
+              - entity: Deployment
+                field: image
+                set: {input: image}
+                when: The Pod template patch is accepted for the selected container.
+                target: {keys: {namespace: {input: namespace}, name: {input: name}}}
 
       select-revision:
         as: controller
         story: Distinguish a scale-only request from a change to the Pod template.
+        inputs: {desired: Deployment, sets: 'ReplicaSet[]'}
+        returns: select-replica-set
         steps:
-          - select-replica-set: {perform: selectReplicaSet}
+          - select-replica-set:
+              perform: selectReplicaSet
+              inputs: {desired: {input: desired}, sets: {input: sets}}
+              expect: {check: select-revision}
         checks:
           select-revision:
             expect: Reuse the matching ReplicaSet on a scale-only change. Other controlled sets count as older
@@ -444,9 +698,20 @@ features:
       compute-surge:
         as: controller
         story: Plan a rolling update for three replicas.
+        inputs: {name: Name, surge: Text, unavailable: Text}
+        returns: rollout-limits
         steps:
-          - state: {as: operator, use: inspect-rollout}
-          - rollout-limits: {perform: rolloutLimits}
+          - state:
+              as: operator
+              use: inspect-rollout
+              inputs: {name: {input: name}}
+          - rollout-limits:
+              perform: rolloutLimits
+              inputs:
+                replicas: {step: state, path: /desired}
+                surge: {input: surge}
+                unavailable: {input: unavailable}
+              expect: {check: compute-surge}
         checks:
           compute-surge:
             expect: With 25% surge and 25% unavailable, round surge up to one and unavailable down to zero. The
@@ -462,9 +727,16 @@ features:
       adjust-replicas:
         as: controller
         story: Reduce an older revision without violating the availability target.
+        inputs: {plan: RolloutPlan, sets: 'ReplicaSet[]'}
+        returns: rebalance-sets
         steps:
-          - rebalance-sets: {perform: rebalanceSets}
-          - next: {as: operator, use: inspect-rollout}
+          - rebalance-sets:
+              perform: rebalanceSets
+              inputs: {plan: {input: plan}, sets: {input: sets}}
+              expect: {check: adjust-replicas}
+          - next:
+              as: operator
+              use: inspect-rollout
         checks:
           adjust-replicas:
             expect: New Pods that are still unavailable reduce the capacity for scaling down old replicas. If
@@ -480,8 +752,13 @@ features:
       recreate-deployment:
         as: controller
         story: Replace the entire set for a workload that cannot tolerate mixed versions.
+        inputs: {deployment: Deployment, strategy: Strategy}
+        returns: recreate-pods
         steps:
-          - recreate-pods: {perform: recreatePods}
+          - recreate-pods:
+              perform: recreatePods
+              inputs: {deployment: {input: deployment}, strategy: {input: strategy}}
+              expect: {check: recreate-deployment}
         checks:
           recreate-deployment:
             expect: With Recreate, scale old ReplicaSets down and wait for old Pods to stop running before scaling
@@ -497,8 +774,13 @@ features:
       inspect-rollout:
         as: operator
         story: Separate the desired scale, updated replicas and available replicas.
+        inputs: {name: Name}
+        returns: get-deployment
         steps:
-          - get-deployment: {perform: getDeployment}
+          - get-deployment:
+              perform: getDeployment
+              inputs: {name: {input: name}}
+              expect: {check: inspect-rollout}
         checks:
           inspect-rollout:
             expect: updatedReplicas counts Pods at the desired template. availableReplicas requires readiness
@@ -515,10 +797,23 @@ features:
       detect-stall:
         as: controller
         story: Detect lack of progress after the rollout deadline.
+        inputs: {name: Name, elapsed: Count, deadline: Positive}
+        returns: assess-rollout
         steps:
-          - last: {as: operator, use: inspect-rollout}
-          - assess-rollout: {perform: assessRollout}
-          - verify: {as: operator, use: inspect-rollout}
+          - last:
+              as: operator
+              use: inspect-rollout
+              inputs: {name: {input: name}}
+          - assess-rollout:
+              perform: assessRollout
+              inputs:
+                current: {step: last}
+                elapsed: {input: elapsed}
+                deadline: {input: deadline}
+          - verify:
+              as: operator
+              use: inspect-rollout
+              inputs: {name: {step: assess-rollout, path: /name}}
         checks:
           progress-observed:
             expect: More updated, ready or available replicas or fewer older replicas constitute progress.
@@ -540,13 +835,21 @@ features:
                 from: Progressing
                 to: Stalled
                 when: The deadline is exceeded without progress.
+                target: {keys: {namespace: {input: current, path: /namespace}, name: {input: current, path: /name}}}
 
       pause-rollout:
         as: operator
         story: Collect a set of edits without rolling them out yet.
+        inputs: {name: Name, namespace: Name}
+        returns: pause-deployment
         steps:
-          - pause-deployment: {perform: pauseDeployment}
-          - read: {use: inspect-rollout}
+          - pause-deployment:
+              perform: pauseDeployment
+              inputs: {name: {input: name}, namespace: {input: namespace}}
+              expect: {check: pause-rollout}
+          - read:
+              use: inspect-rollout
+              inputs: {name: {step: pause-deployment, path: /name}}
         checks:
           pause-rollout:
             expect: A paused Deployment holds template rollout. Progress is not estimated while it is paused.
@@ -555,25 +858,34 @@ features:
           pauseDeployment:
             kind: command
             allow: [operator]
-            inputs: {name: Name}
+            inputs: {name: Name, namespace: Name}
             result: Deployment
             changes:
               - entity: Deployment
                 field: progress
                 from: Progressing
                 to: Paused
+                target: {keys: {namespace: {input: namespace}, name: {input: name}}}
               - entity: Deployment
                 field: progress
                 from: Stalled
                 to: Paused
                 when: The operator pauses a stalled rollout.
+                target: {keys: {namespace: {input: namespace}, name: {input: name}}}
 
       resume-rollout:
         as: operator
         story: Resume reconciliation after a paused edit.
+        inputs: {name: Name, namespace: Name}
+        returns: resume-deployment
         steps:
-          - resume-deployment: {perform: resumeDeployment}
-          - observe: {use: inspect-rollout}
+          - resume-deployment:
+              perform: resumeDeployment
+              inputs: {name: {input: name}, namespace: {input: namespace}}
+              expect: {check: resume-rollout}
+          - observe:
+              use: inspect-rollout
+              inputs: {name: {step: resume-deployment, path: /name}}
         checks:
           resume-rollout:
             expect: Resuming a paused Deployment with a progress deadline updates its progression condition before
@@ -583,13 +895,14 @@ features:
           resumeDeployment:
             kind: command
             allow: [operator]
-            inputs: {name: Name}
+            inputs: {name: Name, namespace: Name}
             result: Deployment
             changes:
               - entity: Deployment
                 field: progress
                 from: Paused
                 to: Progressing
+                target: {keys: {namespace: {input: namespace}, name: {input: name}}}
 
   stable-identities:
     goal: Preserve a stateful member’s name, volume and rollout order while replicas change.
@@ -597,21 +910,41 @@ features:
       partitioned-release:
         as: operator
         story: Upgrade one member first and keep the remaining members at the old revision.
+        inputs: {start: Count, replicas: Count, claims: 'Claim[]', members: 'Pod[]', partition: Count, replica: ObjectId}
+        returns: rollout
         steps:
-          - identity: {use: choose-ordinals}
-          - storage: {use: prepare-claims}
-          - start: {as: controller, use: start-in-order}
-          - rollout: {as: controller, use: partition-update}
-          - check: {use: inspect-pod}
+          - identity:
+              use: choose-ordinals
+              inputs: {start: {input: start}, replicas: {input: replicas}}
+          - storage:
+              use: prepare-claims
+              inputs: {workload: {step: identity}, claims: {input: claims}}
+          - start:
+              as: controller
+              use: start-in-order
+              inputs: {workload: {step: storage}, members: {input: members}}
+          - rollout:
+              as: controller
+              use: partition-update
+              inputs: {workload: {step: storage}, partition: {input: partition}}
+          - check:
+              use: inspect-pod
+              inputs: {id: {input: replica}}
           - replace:
               when: An updated instance fails and the operator chooses OnDelete for manual replacement.
               use: repair-member
+              inputs: {name: {step: check, path: /name}}
 
       choose-ordinals:
         as: operator
         story: Assign a three-member StatefulSet its own range of identifiers.
+        inputs: {start: Count, replicas: Count}
+        returns: set-ordinals
         steps:
-          - set-ordinals: {perform: setOrdinals}
+          - set-ordinals:
+              perform: setOrdinals
+              inputs: {start: {input: start}, replicas: {input: replicas}}
+              expect: {check: choose-ordinals}
         checks:
           choose-ordinals:
             expect: Starting at 5 with three replicas assigns ordinals 5, 6 and 7. The names combine the StatefulSet
@@ -628,8 +961,13 @@ features:
       prepare-claims:
         as: operator
         story: Give each member a stable data volume.
+        inputs: {workload: StatefulSet, claims: 'Claim[]'}
+        returns: set-claim-templates
         steps:
-          - set-claim-templates: {perform: setClaimTemplates}
+          - set-claim-templates:
+              perform: setClaimTemplates
+              inputs: {workload: {input: workload}, claims: {input: claims}}
+              expect: {check: prepare-claims}
         checks:
           prepare-claims:
             expect: Each claim template supplies a member-specific claim that must have a matching mount. Recreating
@@ -646,8 +984,13 @@ features:
       start-in-order:
         as: controller
         story: Add members one at a time under OrderedReady.
+        inputs: {workload: StatefulSet, members: 'Pod[]'}
+        returns: grow-set
         steps:
-          - grow-set: {perform: growSet}
+          - grow-set:
+              perform: growSet
+              inputs: {workload: {input: workload}, members: {input: members}}
+              expect: {check: start-in-order}
         checks:
           start-in-order:
             expect: Do not advance beyond an unready predecessor in ordered mode. Parallel management relaxes
@@ -663,8 +1006,13 @@ features:
       partition-update:
         as: controller
         story: Roll only the highest member of a three-replica set.
+        inputs: {workload: StatefulSet, partition: Count}
+        returns: update-partition
         steps:
-          - update-partition: {perform: updatePartition}
+          - update-partition:
+              perform: updatePartition
+              inputs: {workload: {input: workload}, partition: {input: partition}}
+              expect: {check: partition-update}
         checks:
           partition-update:
             expect: For ordinals 0, 1 and 2 with partition 2, update ordinal 2 and retain the previous revision
@@ -680,10 +1028,16 @@ features:
       repair-member:
         as: operator
         story: Use OnDelete to replace a selected instance after correcting its template.
+        inputs: {name: Name, template: Name}
+        returns: replace-member
         steps:
           - edit: Set the corrected Pod template on the StatefulSet.
-          - replace-member: {perform: replaceMember}
-          - verify: {use: inspect-pod}
+          - replace-member:
+              perform: replaceMember
+              inputs: {name: {input: name}, template: {input: template}}
+              expect: {check: repair-member}
+          - verify:
+              use: inspect-pod
         checks:
           repair-member:
             expect: With OnDelete an edit alone leaves existing Pods unchanged. Deleting the selected Pod allows
@@ -699,8 +1053,16 @@ features:
       retire-member:
         as: operator
         story: Scale down without accidentally discarding member data.
+        inputs: {workload: StatefulSet, replicas: Count, retain: Reclaim}
+        returns: shrink-set
         steps:
-          - shrink-set: {perform: shrinkSet}
+          - shrink-set:
+              perform: shrinkSet
+              inputs:
+                workload: {input: workload}
+                replicas: {input: replicas}
+                retain: {input: retain}
+              expect: {check: retire-member}
         checks:
           retire-member:
             expect: Ordered scale-down starts at the highest ordinal. The default claim policy retains the removed
@@ -716,13 +1078,25 @@ features:
       wait-for-predecessor:
         as: controller
         story: Assess whether a corrected template alone permits an ordered rollout to advance.
+        inputs: {id: ObjectId, workload: StatefulSet}
+        returns: may-advance
         steps:
-          - observe: {as: operator, use: inspect-pod}
-          - may-advance: {perform: mayAdvance}
-          - retry: {when: Readiness changes., perform: mayAdvance}
+          - observe:
+              as: operator
+              use: inspect-pod
+              inputs: {id: {input: id}}
+          - may-advance:
+              perform: mayAdvance
+              inputs: {workload: {input: workload}, preceding: {step: observe}}
+              expect: {check: wait-for-predecessor}
+          - retry:
+              when: Readiness changes.
+              perform: mayAdvance
+              inputs: {workload: {input: workload}}
           - replace:
               when: Full interruption is acceptable and Recreate is available.
               use: replace-revision
+              inputs: {workload: {input: workload}}
         checks:
           wait-for-predecessor:
             expect: With OrderedReady, an existing predecessor that is not running and ready can stop further
@@ -739,15 +1113,24 @@ features:
         as: controller
         story: Recover a StatefulSet where old and new Pods must never run concurrently.
         when: The operator has enabled the strategy and accepted a full interruption.
+        inputs: {workload: StatefulSet, previous: 'Pod[]'}
+        returns: recreate-members
         steps:
           - update:
               as: operator
               intent: Select Recreate with the corrected Pod template.
           - remove: Request deletion of members with an earlier revision.
           - wait: Reconcile again while any old member remains.
-          - recreate-members: {perform: recreateMembers}
-          - start: {when: OrderedReady is selected., use: start-in-order}
-          - verify: {as: operator, use: inspect-pod}
+          - recreate-members:
+              perform: recreateMembers
+              inputs: {workload: {input: workload}, previous: {input: previous}}
+          - start:
+              when: OrderedReady is selected.
+              use: start-in-order
+              inputs: {workload: {input: workload}}
+          - verify:
+              as: operator
+              use: inspect-pod
         checks:
           no-overlap:
             expect: With StatefulSetRecreateStrategy enabled and Recreate selected, wait until every old-revision
@@ -774,20 +1157,58 @@ features:
       place-workload:
         as: scheduler
         story: Place an application Pod on a node with sufficient resources and the required labels.
+        inputs: {name: Name, labels: Labels, cpu: Quantity, memory: Quantity, namespace: Name, node: Node, required: Labels,
+          taints: 'Taint[]', tolerations: 'Taint[]', domains: 'Count[]', skew: Positive, id: ObjectId}
+        returns: observe
         steps:
-          - declare: {as: operator, use: submit-pod}
-          - labels: {use: match-node}
-          - taints: {use: check-taints}
-          - capacity: {use: fit-requests}
-          - spread: {use: check-spread}
-          - place: {when: A feasible node remains., use: bind-pod}
-          - observe: {as: operator, use: inspect-pod}
+          - declare:
+              as: operator
+              use: submit-pod
+              inputs:
+                name: {input: name}
+                labels: {input: labels}
+                cpu: {input: cpu}
+                memory: {input: memory}
+                namespace: {input: namespace}
+          - labels:
+              use: match-node
+              inputs: {node: {input: node}, required: {input: required}}
+          - taints:
+              use: check-taints
+              inputs: {taints: {input: taints}, tolerations: {input: tolerations}}
+          - capacity:
+              use: fit-requests
+              inputs:
+                available: {input: node}
+                cpu: {input: cpu}
+                memory: {input: memory}
+          - spread:
+              use: check-spread
+              inputs: {domains: {input: domains}, skew: {input: skew}}
+          - place:
+              when: A feasible node remains.
+              use: bind-pod
+              inputs: {pod: {input: id}, node: {input: node, path: /name}}
+          - observe:
+              as: operator
+              use: inspect-pod
+              inputs: {id: {input: id}}
 
       submit-pod:
         as: operator
         story: Supply a desired Pod template with resource requests.
+        inputs: {name: Name, labels: Labels, cpu: Quantity, memory: Quantity, namespace: Name}
+        returns: create-pod
         steps:
-          - create-pod: {perform: createPod}
+          - create-pod:
+              perform: createPod
+              inputs:
+                name: {input: name}
+                labels: {input: labels}
+                cpu: {input: cpu}
+                memory: {input: memory}
+                namespace: {input: namespace}
+              expect: {check: submit-pod}
         checks:
           submit-pod:
             expect: A Pod accepted by the API can be Pending while scheduling or image preparation is still outstanding.
@@ -796,7 +1217,7 @@ features:
           createPod:
             kind: command
             allow: [operator]
-            inputs: {name: Name, labels: Labels, cpu: Quantity, memory: Quantity}
+            inputs: {name: Name, labels: Labels, cpu: Quantity, memory: Quantity, namespace: Name}
             result: Pod
             changes:
               - entity: Pod
@@ -804,13 +1225,19 @@ features:
                 from: null
                 to: Pending
                 when: The newly observed Pod has not started.
+                target: {keys: {namespace: {input: namespace}, name: {input: name}}}
             service: api
 
       match-node:
         as: scheduler
         story: Restrict placement to a designated node pool.
+        inputs: {node: Node, required: Labels}
+        returns: select-node
         steps:
-          - select-node: {perform: selectNode}
+          - select-node:
+              perform: selectNode
+              inputs: {node: {input: node}, required: {input: required}}
+              expect: {check: match-node}
         checks:
           match-node:
             expect: Every nodeSelector pair must match. A preferred affinity contributes a preference and cannot
@@ -826,8 +1253,13 @@ features:
       check-taints:
         as: scheduler
         story: Exclude nodes that repel this workload.
+        inputs: {taints: 'Taint[]', tolerations: 'Taint[]'}
+        returns: tolerates
         steps:
-          - tolerates: {perform: tolerates}
+          - tolerates:
+              perform: tolerates
+              inputs: {taints: {input: taints}, tolerations: {input: tolerations}}
+              expect: {check: check-taints}
         checks:
           check-taints:
             expect: An unmatched NoSchedule taint excludes a node. A matching toleration removes this barrier
@@ -843,8 +1275,16 @@ features:
       fit-requests:
         as: scheduler
         story: Account for workloads already scheduled to a node.
+        inputs: {available: Node, cpu: Quantity, memory: Quantity}
+        returns: fit-requests
         steps:
-          - fit-requests: {perform: fitRequests}
+          - fit-requests:
+              perform: fitRequests
+              inputs:
+                available: {input: available}
+                cpu: {input: cpu}
+                memory: {input: memory}
+              expect: {check: fit-requests}
         checks:
           fit-requests:
             expect: A Pod requiring more free requested CPU or memory than remains cannot fit, even if measured
@@ -860,8 +1300,13 @@ features:
       check-spread:
         as: scheduler
         story: Avoid concentrating replicas in a single zone.
+        inputs: {domains: 'Count[]', skew: Positive}
+        returns: spread-counts
         steps:
-          - spread-counts: {perform: spreadCounts}
+          - spread-counts:
+              perform: spreadCounts
+              inputs: {domains: {input: domains}, skew: {input: skew}}
+              expect: {check: check-spread}
         checks:
           check-spread:
             expect: For DoNotSchedule reject a placement whose matching count would exceed the global minimum
@@ -877,8 +1322,13 @@ features:
       bind-pod:
         as: scheduler
         story: Record the selected node for an unassigned Pod.
+        inputs: {pod: ObjectId, node: Name}
+        returns: bind-to-node
         steps:
-          - bind-to-node: {perform: bindToNode}
+          - bind-to-node:
+              perform: bindToNode
+              inputs: {pod: {input: pod}, node: {input: node}}
+              expect: {check: bind-pod}
         checks:
           bind-pod:
             expect: The binding assigns a node. It does not establish that any container has started or that the
@@ -895,8 +1345,13 @@ features:
       cover-nodes:
         as: controller
         story: Run a node-local agent on every eligible node.
+        inputs: {selector: Labels, nodes: 'Node[]'}
+        returns: reconcile-daemon
         steps:
-          - reconcile-daemon: {perform: reconcileDaemon}
+          - reconcile-daemon:
+              perform: reconcileDaemon
+              inputs: {selector: {input: selector}, nodes: {input: nodes}}
+              expect: {check: cover-nodes}
         checks:
           cover-nodes:
             expect: The desired count reflects eligible nodes. With no eligible nodes there is nothing to create
@@ -915,19 +1370,41 @@ features:
       recover-container:
         as: kubelet
         story: Initialize a scheduled Pod and decide which failures call for a restart.
+        inputs: {pod: Pod, names: 'Name[]', startup: Probe, readiness: Probe, id: ObjectId}
+        returns: observe
         steps:
-          - setup: {use: initialize-containers}
-          - start: {use: gate-startup}
-          - serve: {use: mark-ready}
-          - traffic: {when: Readiness fails., use: withdraw-ready}
-          - recover: {when: Liveness reaches its threshold., use: restart-container}
-          - observe: {as: operator, use: inspect-pod}
+          - setup:
+              use: initialize-containers
+              inputs: {pod: {input: pod}, names: {input: names}}
+          - start:
+              use: gate-startup
+              inputs: {pod: {step: setup}, probe: {input: startup}}
+          - serve:
+              use: mark-ready
+              inputs: {pod: {step: setup}, readiness: {input: readiness}}
+          - traffic:
+              when: Readiness fails.
+              use: withdraw-ready
+              inputs: {pod: {step: serve}}
+          - recover:
+              when: Liveness reaches its threshold.
+              use: restart-container
+              inputs: {pod: {step: serve}}
+          - observe:
+              as: operator
+              use: inspect-pod
+              inputs: {id: {input: id}}
 
       initialize-containers:
         as: kubelet
         story: Prepare application data in ordinary init containers.
+        inputs: {pod: Pod, names: 'Name[]'}
+        returns: initialize-pod
         steps:
-          - initialize-pod: {perform: initializePod}
+          - initialize-pod:
+              perform: initializePod
+              inputs: {pod: {input: pod}, names: {input: names}}
+              expect: {check: initialize-containers}
         checks:
           initialize-containers:
             expect: Run non-restartable init containers sequentially to successful completion before starting
@@ -943,8 +1420,13 @@ features:
       gate-startup:
         as: kubelet
         story: Allow a slow application time to initialize.
+        inputs: {pod: Pod, probe: Probe}
+        returns: start-probing
         steps:
-          - start-probing: {perform: startProbing}
+          - start-probing:
+              perform: startProbing
+              inputs: {pod: {input: pod}, probe: {input: probe}}
+              expect: {check: gate-startup}
         checks:
           gate-startup:
             expect: A configured startup probe delays readiness and liveness probing until startup succeeds.
@@ -961,12 +1443,18 @@ features:
                 from: Pending
                 to: Running
                 when: All containers have been created and an application container is starting.
+                target: {keys: {namespace: {input: pod, path: /namespace}, name: {input: pod, path: /name}}}
 
       mark-ready:
         as: kubelet
         story: Admit a running application to traffic only after readiness succeeds.
+        inputs: {pod: Pod, readiness: Probe}
+        returns: confirm-ready
         steps:
-          - confirm-ready: {perform: confirmReady}
+          - confirm-ready:
+              perform: confirmReady
+              inputs: {pod: {input: pod}, readiness: {input: readiness}}
+              expect: {check: mark-ready}
         checks:
           mark-ready:
             expect: Containers must be ready and all custom readiness gates must be True. A missing required gate
@@ -984,13 +1472,25 @@ features:
                 from: false
                 to: true
                 when: All readiness checks pass.
+                target: {keys: {namespace: {input: pod, path: /namespace}, name: {input: pod, path: /name}}}
 
       withdraw-ready:
         as: kubelet
         story: Remove a temporarily overloaded application from the ready set.
+        inputs: {pod: Pod, consecutive: Count, probe: Probe}
+        returns: fail-readiness
         steps:
-          - fail-readiness: {perform: failReadiness}
-          - reconcile: {as: controller, use: publish-endpoint}
+          - fail-readiness:
+              perform: failReadiness
+              inputs:
+                pod: {input: pod}
+                consecutive: {input: consecutive}
+                probe: {input: probe}
+              expect: {check: withdraw-ready}
+          - reconcile:
+              as: controller
+              use: publish-endpoint
+              inputs: {pod: {step: fail-readiness}}
         checks:
           withdraw-ready:
             expect: A readiness failure at the threshold marks the container unready. It does not itself trigger
@@ -1008,13 +1508,24 @@ features:
                 from: true
                 to: false
                 when: The failure threshold is met.
+                target: {keys: {namespace: {input: pod, path: /namespace}, name: {input: pod, path: /name}}}
 
       restart-container:
         as: kubelet
         story: Restart a persistently unhealthy application.
+        inputs: {pod: Pod, consecutive: Count, probe: Probe, startupProbe: Probe}
+        returns: fail-liveness
         steps:
-          - fail-liveness: {perform: failLiveness}
-          - startup: {use: gate-startup}
+          - fail-liveness:
+              perform: failLiveness
+              inputs:
+                pod: {input: pod}
+                consecutive: {input: consecutive}
+                probe: {input: probe}
+              expect: {check: restart-container}
+          - startup:
+              use: gate-startup
+              inputs: {pod: {step: fail-liveness}, probe: {input: startupProbe}}
         checks:
           restart-container:
             expect: A failed liveness probe at the threshold causes the container to be killed. With restartPolicy
@@ -1030,8 +1541,13 @@ features:
       inspect-pod:
         as: operator
         story: Check the phase and readiness separately.
+        inputs: {id: ObjectId}
+        returns: get-pod
         steps:
-          - get-pod: {perform: getPod}
+          - get-pod:
+              perform: getPod
+              inputs: {id: {input: id}}
+              expect: {check: inspect-pod}
         checks:
           inspect-pod:
             expect: Running covers Pods with at least one running or starting or restarting container. A Running
@@ -1048,8 +1564,13 @@ features:
       graceful-stop:
         as: kubelet
         story: Allow the workload to shut down within a deadline.
+        inputs: {pod: Pod, grace: Count}
+        returns: terminate-pod
         steps:
-          - terminate-pod: {perform: terminatePod}
+          - terminate-pod:
+              perform: terminatePod
+              inputs: {pod: {input: pod}, grace: {input: grace}}
+              expect: {check: graceful-stop}
         checks:
           graceful-stop:
             expect: The grace period begins before the preStop hook runs. Once the available grace is exhausted
@@ -1068,26 +1589,55 @@ features:
       drain-safely:
         as: controller
         story: Replace a worker during maintenance without removing too many available replicas.
+        inputs: {expected: Count, healthy: Count, unavailable: Text, evictee: Pod, healthyAfter: Count}
+        returns: recount
         steps:
-          - budget: {use: assess-budget}
-          - request: {as: operator, use: request-eviction}
+          - budget:
+              use: assess-budget
+              inputs:
+                expected: {input: expected}
+                healthy: {input: healthy}
+                unavailable: {input: unavailable}
+          - request:
+              as: operator
+              use: request-eviction
+              inputs: {pod: {input: evictee}, budget: {step: budget}}
           - ready:
               as: kubelet
               when: The replacement is scheduled.
               use: mark-ready
-          - recount: {use: assess-budget}
+          - recount:
+              use: assess-budget
+              inputs:
+                expected: {input: expected}
+                healthy: {input: healthyAfter}
+                unavailable: {input: unavailable}
           - retry:
               as: operator
               when: The earlier request was refused and allowance is now positive.
               use: request-eviction
+              inputs: {pod: {input: evictee}, budget: {step: recount}}
 
       scale-from-metrics:
         as: controller
         story: Choose the largest recommendation across available metrics.
+        inputs: {current: Count, metrics: 'Metric[]', min: Count, max: Positive}
+        returns: compute-replicas
         steps:
-          - compute-replicas: {perform: computeReplicas}
-          - target: {when: A decrease is recommended., use: stabilize-capacity}
-          - after: {as: operator, use: inspect-rollout}
+          - compute-replicas:
+              perform: computeReplicas
+              inputs:
+                current: {input: current}
+                metrics: {input: metrics}
+                min: {input: min}
+                max: {input: max}
+              expect: {check: scale-from-metrics}
+          - target:
+              when: A decrease is recommended.
+              use: stabilize-capacity
+          - after:
+              as: operator
+              use: inspect-rollout
         checks:
           scale-from-metrics:
             expect: Compute recommendations for each metric and take the highest. Respect the configured minimum
@@ -1104,8 +1654,16 @@ features:
       handle-missing-metric:
         as: controller
         story: Decide whether an incomplete set of measurements permits scaling.
+        inputs: {current: Count, recommendations: 'Count[]', invalid: Count}
+        returns: handle-metrics
         steps:
-          - handle-metrics: {perform: handleMetrics}
+          - handle-metrics:
+              perform: handleMetrics
+              inputs:
+                current: {input: current}
+                recommendations: {input: recommendations}
+                invalid: {input: invalid}
+              expect: {check: handle-missing-metric}
         checks:
           handle-missing-metric:
             expect: If one metric is invalid, retain capacity when the valid recommendation is lower. A valid
@@ -1122,9 +1680,14 @@ features:
       stabilize-capacity:
         as: controller
         story: Avoid rapid scale-down after a temporary traffic drop.
+        inputs: {recommendations: 'Count[]', seconds: Count}
+        returns: stabilize
         steps:
           - window: Retain recommendations still within the configured time interval.
-          - stabilize: {perform: stabilize}
+          - stabilize:
+              perform: stabilize
+              inputs: {recommendations: {input: recommendations}, seconds: {input: seconds}}
+              expect: {check: stabilize-capacity}
         checks:
           stabilize-capacity:
             expect: Within the downscale stabilization window, use the highest recent recommendation before applying
@@ -1140,8 +1703,16 @@ features:
       assess-budget:
         as: controller
         story: Compute how many healthy replicas may be disrupted.
+        inputs: {expected: Count, healthy: Count, unavailable: Text}
+        returns: compute-budget
         steps:
-          - compute-budget: {perform: computeBudget}
+          - compute-budget:
+              perform: computeBudget
+              inputs:
+                expected: {input: expected}
+                healthy: {input: healthy}
+                unavailable: {input: unavailable}
+              expect: {check: assess-budget}
         checks:
           assess-budget:
             expect: For three expected healthy Pods and maxUnavailable 25%, round up to one unavailable. With
@@ -1157,9 +1728,16 @@ features:
       request-eviction:
         as: operator
         story: Request voluntary eviction of a healthy Pod.
+        inputs: {pod: Pod, budget: Budget}
+        returns: evict-pod
         steps:
-          - check: {as: controller, use: assess-budget}
-          - evict-pod: {perform: evictPod}
+          - check:
+              as: controller
+              use: assess-budget
+          - evict-pod:
+              perform: evictPod
+              inputs: {pod: {input: pod}, budget: {input: budget}}
+              expect: {check: request-eviction}
         checks:
           request-eviction:
             expect: A permitted eviction reserves disruption allowance before deletion.
@@ -1177,25 +1755,68 @@ features:
             errors: {TooManyRequests: request-eviction-toomanyrequests}
             service: api
 
+      request-eviction-on-TooManyRequests:
+        as: operator
+        story: Return HTTP 429 and leave the Pod available for a later attempt.
+        when: A matching current budget has no remaining disruptions and no exemption applies.
+        inputs: {pod: Pod, budget: Budget}
+        steps:
+          - attempt:
+              perform: evictPod
+              inputs:
+                pod: {input: pod}
+                budget: {input: budget}
+              expect: {error: TooManyRequests}
+
   publish-services:
     goal: Route traffic to eligible backends and distinguish publication from network policy.
     flows:
       publish-and-drain:
         as: operator
         story: Expose an application and observe a backend leaving service during termination.
+        inputs: {selector: Labels, port: Port, target: Port, pod: Pod, readiness: Probe}
+        returns: refresh
         steps:
-          - expose: {use: create-service}
-          - ready: {as: kubelet, use: mark-ready}
-          - publish: {as: controller, use: publish-endpoint}
-          - resolve: {as: client, use: read-backends}
-          - drain: {as: controller, use: drain-endpoint}
-          - refresh: {as: client, use: read-backends}
+          - expose:
+              use: create-service
+              inputs:
+                selector: {input: selector}
+                port: {input: port}
+                target: {input: target}
+          - ready:
+              as: kubelet
+              use: mark-ready
+              inputs: {pod: {input: pod}, readiness: {input: readiness}}
+          - publish:
+              as: controller
+              use: publish-endpoint
+              inputs: {pod: {step: ready}}
+          - resolve:
+              as: client
+              use: read-backends
+              inputs: {service: {step: expose, path: /name}}
+          - drain:
+              as: controller
+              use: drain-endpoint
+              inputs: {pod: {step: ready}}
+          - refresh:
+              as: client
+              use: read-backends
+              inputs: {service: {step: expose, path: /name}}
 
       create-service:
         as: operator
         story: Expose matching Pods on port 80 while they listen on 8080.
+        inputs: {selector: Labels, port: Port, target: Port}
+        returns: create-service
         steps:
-          - create-service: {perform: createService}
+          - create-service:
+              perform: createService
+              inputs:
+                selector: {input: selector}
+                port: {input: port}
+                target: {input: target}
+              expect: {check: create-service}
         checks:
           create-service:
             expect: The Service advertises port 80 and routes to targetPort 8080. The selector identifies matching
@@ -1212,8 +1833,13 @@ features:
       publish-endpoint:
         as: controller
         story: Translate Pod readiness into EndpointSlice conditions.
+        inputs: {pod: Pod, publishNotReady: Flag}
+        returns: reconcile-endpoint
         steps:
-          - reconcile-endpoint: {perform: reconcileEndpoint}
+          - reconcile-endpoint:
+              perform: reconcileEndpoint
+              inputs: {pod: {input: pod}, publishNotReady: {input: publishNotReady}}
+              expect: {check: publish-endpoint}
         checks:
           publish-endpoint:
             expect: A ready, nonterminating Pod produces a ready endpoint. publishNotReadyAddresses can force
@@ -1229,9 +1855,16 @@ features:
       drain-endpoint:
         as: controller
         story: Report a terminating Pod that is still serving.
+        inputs: {pod: Pod}
+        returns: drain-endpoint
         steps:
-          - live: {use: publish-endpoint}
-          - drain-endpoint: {perform: drainEndpoint}
+          - live:
+              use: publish-endpoint
+              inputs: {pod: {input: pod}}
+          - drain-endpoint:
+              perform: drainEndpoint
+              inputs: {pod: {input: pod}}
+              expect: {check: drain-endpoint}
         checks:
           drain-endpoint:
             expect: With ordinary publication, a terminating Pod still reporting readiness has serving=true, terminating=true
@@ -1258,8 +1891,13 @@ features:
       read-backends:
         as: client
         story: Discover a service spread over several EndpointSlices.
+        inputs: {service: Name}
+        returns: list-backends
         steps:
-          - list-backends: {perform: listBackends}
+          - list-backends:
+              perform: listBackends
+              inputs: {service: {input: service}}
+              expect: {check: read-backends}
         checks:
           read-backends:
             expect: Use the Service name label to collect its slices and examine endpoint conditions before selecting
@@ -1276,9 +1914,17 @@ features:
       headless-service:
         as: operator
         story: Give clients direct access to member addresses.
+        inputs: {name: Name, selector: Labels}
+        returns: publish-headless
         steps:
-          - publish-headless: {perform: publishHeadless}
-          - resolve: {as: client, use: read-backends}
+          - publish-headless:
+              perform: publishHeadless
+              inputs: {name: {input: name}, selector: {input: selector}}
+              expect: {check: headless-service}
+          - resolve:
+              as: client
+              use: read-backends
+              inputs: {service: {step: publish-headless, path: /name}}
         checks:
           headless-service:
             expect: An explicit clusterIP of None creates a headless Service without a virtual IP. Omitting clusterIP
@@ -1295,8 +1941,13 @@ features:
       local-traffic:
         as: client
         story: Keep internal traffic on the receiving node.
+        inputs: {policy: Traffic, endpoints: 'Endpoint[]'}
+        returns: select-local
         steps:
-          - select-local: {perform: selectLocal}
+          - select-local:
+              perform: selectLocal
+              inputs: {policy: {input: policy}, endpoints: {input: endpoints}}
+              expect: {check: local-traffic}
         checks:
           local-traffic:
             expect: With internalTrafficPolicy Local, traffic from a node without local eligible endpoints is
@@ -1312,8 +1963,13 @@ features:
       expose-node-port:
         as: operator
         story: Make the application available through a chosen node port.
+        inputs: {service: Name, port: Port}
+        returns: allocate-node-port
         steps:
-          - allocate-node-port: {perform: allocateNodePort}
+          - allocate-node-port:
+              perform: allocateNodePort
+              inputs: {service: {input: service}, port: {input: port}}
+              expect: {check: expose-node-port}
         checks:
           expose-node-port:
             expect: A NodePort Service reserves the requested port when it is available. Without a value the system
@@ -1335,8 +1991,14 @@ features:
       isolate-ingress:
         as: administrator
         story: Restrict inbound connections to selected application Pods.
+        when: The cluster networking implementation enforces NetworkPolicy.
+        inputs: {selector: Labels, allowed: Labels}
+        returns: apply-ingress
         steps:
-          - apply-ingress: {perform: applyIngress}
+          - apply-ingress:
+              perform: applyIngress
+              inputs: {selector: {input: selector}, allowed: {input: allowed}}
+              expect: {check: isolate-ingress}
         checks:
           isolate-ingress:
             expect: A policy selecting these Pods for ingress with no ingress rules allows no incoming connections
@@ -1349,14 +2011,18 @@ features:
             inputs: {selector: Labels, allowed: Labels}
             result: Flag
             service: api
-        when: The cluster networking implementation enforces NetworkPolicy.
 
       restrict-egress:
         as: administrator
         story: Limit outgoing connections from the same workload.
         when: The cluster networking implementation enforces NetworkPolicy.
+        inputs: {selector: Labels, destinations: Labels}
+        returns: apply-egress
         steps:
-          - apply-egress: {perform: applyEgress}
+          - apply-egress:
+              perform: applyEgress
+              inputs: {selector: {input: selector}, destinations: {input: destinations}}
+              expect: {check: restrict-egress}
         checks:
           restrict-egress:
             expect: Include Egress in policyTypes for an egress-only restriction. Matching destination peers and
@@ -1370,27 +2036,65 @@ features:
             result: Flag
             service: api
 
+      expose-node-port-on-unavailable:
+        as: operator
+        story: Reject the request.
+        when: The requested node port is already allocated.
+        inputs: {service: Name, port: Port}
+        steps:
+          - attempt:
+              perform: allocateNodePort
+              inputs:
+                service: {input: service}
+                port: {input: port}
+              expect: {error: unavailable}
+
   persistent-data:
     goal: Bind storage, observe expansion and preserve the correct data through replacement.
     flows:
       grow-database-storage:
         as: operator
         story: Provision a volume, request expansion and wait for observed capacity.
+        inputs: {name: Name, capacity: Quantity, storageClass: Text, volumes: 'Volume[]', larger: Quantity}
+        returns: observe
         steps:
-          - claim: {use: request-claim}
-          - bind: {as: controller, use: bind-volume}
-          - initial: {use: inspect-capacity}
-          - change: {use: expand-claim}
-          - observe: {use: inspect-capacity}
+          - claim:
+              use: request-claim
+              inputs:
+                name: {input: name}
+                capacity: {input: capacity}
+                storageClass: {input: storageClass}
+          - bind:
+              as: controller
+              use: bind-volume
+              inputs: {claim: {step: claim}, volumes: {input: volumes}}
+          - initial:
+              use: inspect-capacity
+              inputs: {name: {step: bind, path: /name}}
+          - change:
+              use: expand-claim
+              inputs: {name: {step: initial, path: /name}, request: {input: larger}}
+          - observe:
+              use: inspect-capacity
+              inputs: {name: {step: change, path: /name}}
           - pending:
               when: The requested capacity still exceeds status capacity.
               use: inspect-capacity
+              inputs: {name: {step: change, path: /name}}
 
       request-claim:
         as: operator
         story: Select a storage class for a data volume.
+        inputs: {name: Name, capacity: Quantity, storageClass: Text}
+        returns: create-claim
         steps:
-          - create-claim: {perform: createClaim}
+          - create-claim:
+              perform: createClaim
+              inputs:
+                name: {input: name}
+                capacity: {input: capacity}
+                storageClass: {input: storageClass}
+              expect: {check: request-claim}
         checks:
           request-claim:
             expect: An empty string requests a volume without a class. A named class restricts the choice to that
@@ -1408,14 +2112,23 @@ features:
                 from: null
                 to: Pending
                 when: The claim awaits a match.
+                target: {input: name}
             service: api
 
       bind-volume:
         as: controller
         story: Find a compatible persistent volume for an unbound claim.
+        inputs: {claim: Claim, volumes: 'Volume[]'}
+        returns: match-claim
         steps:
-          - match-claim: {perform: matchClaim}
-          - status: {as: operator, use: inspect-capacity}
+          - match-claim:
+              perform: matchClaim
+              inputs: {claim: {input: claim}, volumes: {input: volumes}}
+              expect: {check: bind-volume}
+          - status:
+              as: operator
+              use: inspect-capacity
+              inputs: {name: {step: match-claim, path: /name}}
         checks:
           bind-volume:
             expect: A volume too small or with incompatible class or access modes cannot satisfy a claim. A successful
@@ -1433,14 +2146,26 @@ features:
                 from: Pending
                 to: Bound
                 when: The volume and claim references have been bound.
+                target: {input: claim, path: /name}
 
       defer-binding:
         as: controller
         story: Use topology-aware provisioning to wait for a consumer.
+        inputs: {claim: Claim, pod: Pod}
+        returns: delay-binding
         steps:
-          - delay-binding: {perform: delayBinding}
-          - schedule: {as: scheduler, when: A consumer now exists., use: bind-pod}
-          - match: {when: Placement has been selected., use: bind-volume}
+          - delay-binding:
+              perform: delayBinding
+              inputs: {claim: {input: claim}, pod: {input: pod}}
+              expect: {check: defer-binding}
+          - schedule:
+              as: scheduler
+              when: A consumer now exists.
+              use: bind-pod
+          - match:
+              when: Placement has been selected.
+              use: bind-volume
+              inputs: {claim: {input: claim}}
         checks:
           defer-binding:
             expect: WaitForFirstConsumer can leave the claim pending until scheduling provides placement information.
@@ -1455,8 +2180,13 @@ features:
       expand-claim:
         as: operator
         story: Request a larger volume without treating the request as a completed resize.
+        inputs: {name: Name, request: Quantity}
+        returns: grow-claim
         steps:
-          - grow-claim: {perform: growClaim}
+          - grow-claim:
+              perform: growClaim
+              inputs: {name: {input: name}, request: {input: request}}
+              expect: {check: expand-claim}
         checks:
           expand-claim:
             expect: With support from the storage class and driver, an increased request records the desired size.
@@ -1469,13 +2199,24 @@ features:
             inputs: {name: Name, request: Quantity}
             result: Claim
             service: api
+            changes:
+              - entity: Claim
+                field: request
+                set: {input: request}
+                when: The storage class permits expansion and the requested size increases.
+                target: {input: name}
 
       inspect-capacity:
         as: operator
         story: Determine whether the observed claim has caught up.
+        inputs: {name: Name}
+        returns: get-claim
         steps:
           - compare: Compare the requested and observed capacities in the same unit.
-          - get-claim: {perform: getClaim}
+          - get-claim:
+              perform: getClaim
+              inputs: {name: {input: name}}
+              expect: {check: inspect-capacity}
         checks:
           inspect-capacity:
             expect: Compare spec storage to status.capacity and inspect the resize conditions. A Bound phase alone
@@ -1492,8 +2233,13 @@ features:
       release-data:
         as: controller
         story: Keep released storage for manual recovery.
+        inputs: {volume: Volume, policy: Reclaim}
+        returns: reclaim-volume
         steps:
-          - reclaim-volume: {perform: reclaimVolume}
+          - reclaim-volume:
+              perform: reclaimVolume
+              inputs: {volume: {input: volume}, policy: {input: policy}}
+              expect: {check: release-data}
         checks:
           release-data:
             expect: Retain leaves reclamation to an administrator. Delete requests underlying volume deletion
@@ -1509,9 +2255,17 @@ features:
       mount-config:
         as: kubelet
         story: Project a named configuration into a Pod volume.
+        inputs: {config: Name, keys: 'Name[]', optional: Flag}
+        returns: project-config
         steps:
           - keys: Compare the selected projection paths with the keys supplied by the ConfigMap.
-          - project-config: {perform: projectConfig}
+          - project-config:
+              perform: projectConfig
+              inputs:
+                config: {input: config}
+                keys: {input: keys}
+                optional: {input: optional}
+              expect: {check: mount-config}
         checks:
           mount-config:
             expect: Selected entries are projected as files. Without an items list the configuration keys become
@@ -1532,8 +2286,13 @@ features:
       lock-config:
         as: operator
         story: Keep a deployed configuration revision immutable.
+        inputs: {name: Name}
+        returns: make-immutable
         steps:
-          - make-immutable: {perform: makeImmutable}
+          - make-immutable:
+              perform: makeImmutable
+              inputs: {name: {input: name}}
+              expect: {check: lock-config}
           - check: Try to replace one protected value in the existing object.
         checks:
           lock-config:
@@ -1556,12 +2315,18 @@ features:
                 from: false
                 to: true
                 when: The configuration is successfully locked.
+                target: {input: name}
 
       temporary-files:
         as: kubelet
         story: Share scratch space between containers in one Pod.
+        inputs: {pod: ObjectId, limit: Quantity}
+        returns: mount-empty-dir
         steps:
-          - mount-empty-dir: {perform: mountEmptyDir}
+          - mount-empty-dir:
+              perform: mountEmptyDir
+              inputs: {pod: {input: pod}, limit: {input: limit}}
+              expect: {check: temporary-files}
         checks:
           temporary-files:
             expect: An emptyDir is tied to the Pod lifetime. A container restart in that Pod can reuse it and
@@ -1574,24 +2339,79 @@ features:
             inputs: {pod: ObjectId, limit: Quantity}
             result: Flag
 
+      mount-config-on-missing:
+        as: kubelet
+        story: Fail volume setup for the missing key.
+        when: The volume requests a key absent from a required ConfigMap.
+        inputs: {config: Name, keys: 'Name[]', optional: Flag}
+        steps:
+          - attempt:
+              perform: projectConfig
+              inputs:
+                config: {input: config}
+                keys: {input: keys}
+                optional: {input: optional}
+              expect: {error: missing}
+
+      lock-config-on-immutable:
+        as: operator
+        story: Reject the update.
+        when: A subsequent update changes protected data.
+        inputs: {name: Name}
+        steps:
+          - attempt:
+              perform: makeImmutable
+              inputs:
+                name: {input: name}
+              expect: {error: immutable}
+
   synchronize-objects:
     goal: Reconcile API observations without overwriting concurrent edits or skipping deletions.
     flows:
       maintain-cache:
         as: client
         story: Page through a collection and follow changes from its snapshot version.
+        inputs: {namespace: Name, limit: Positive, selector: Labels, bookmarks: Flag}
         steps:
-          - list: {use: list-page}
-          - more: {when: A continuation token is present., use: continue-page}
-          - watch: {use: watch-objects}
-          - expired: {when: The requested version is no longer available., use: list-page}
-          - again: {when: A fresh snapshot was collected., use: watch-objects}
+          - list:
+              use: list-page
+              inputs:
+                namespace: {input: namespace}
+                limit: {input: limit}
+                selector: {input: selector}
+          - more:
+              when: A continuation token is present.
+              use: continue-page
+              inputs: {previous: {step: list}, selector: {input: selector}}
+          - watch:
+              use: watch-objects
+              inputs: {version: {step: list, path: /version}, bookmarks: {input: bookmarks}}
+          - expired:
+              when: The requested version is no longer available.
+              use: list-page
+              inputs:
+                namespace: {input: namespace}
+                limit: {input: limit}
+                selector: {input: selector}
+          - again:
+              when: The requested version is no longer available.
+              use: watch-objects
+              intent: Resume from the replacement snapshot.
+              inputs: {version: {step: expired, path: /version}, bookmarks: {input: bookmarks}}
 
       list-page:
         as: client
         story: Obtain an initial bounded list of resources.
+        inputs: {namespace: Name, limit: Positive, selector: Labels}
+        returns: list-page
         steps:
-          - list-page: {perform: listPage}
+          - list-page:
+              perform: listPage
+              inputs:
+                namespace: {input: namespace}
+                limit: {input: limit}
+                selector: {input: selector}
+              expect: {check: list-page}
         checks:
           list-page:
             expect: A page may contain fewer than limit items, even zero. A nonempty continue token indicates
@@ -1608,9 +2428,17 @@ features:
       continue-page:
         as: client
         story: Keep one consistent snapshot across pages.
+        inputs: {previous: Page, selector: Labels}
+        returns: continue-list
         steps:
-          - continue-list: {perform: continueList}
-          - next: {when: Another continuation token is present., perform: continueList}
+          - continue-list:
+              perform: continueList
+              inputs: {previous: {input: previous}, selector: {input: selector}}
+              expect: {check: continue-page}
+          - next:
+              when: Another continuation token is present.
+              perform: continueList
+              inputs: {previous: {step: continue-list}, selector: {input: selector}}
         checks:
           continue-page:
             expect: Continue with unchanged query parameters and the returned token. Changes made after the initial
@@ -1632,8 +2460,13 @@ features:
       watch-objects:
         as: client
         story: Resume observation from a saved version.
+        inputs: {version: Version, bookmarks: Flag}
+        returns: watch-objects
         steps:
-          - watch-objects: {perform: watchObjects}
+          - watch-objects:
+              perform: watchObjects
+              inputs: {version: {input: version}, bookmarks: {input: bookmarks}}
+              expect: {check: watch-objects}
         checks:
           watch-objects:
             expect: Resource versions are opaque. A BOOKMARK carries progress and requesting bookmarks does not
@@ -1655,8 +2488,13 @@ features:
       preview-object:
         as: client
         story: Validate an API mutation without persisting it.
+        inputs: {resource: Resource}
+        returns: dry-run
         steps:
-          - dry-run: {perform: dryRun}
+          - dry-run:
+              perform: dryRun
+              inputs: {resource: {input: resource}}
+              expect: {check: preview-object}
         checks:
           preview-object:
             expect: DryRun=All runs the applicable admission and validation stages without persisting the object.
@@ -1672,8 +2510,13 @@ features:
       replace-current:
         as: client
         story: Avoid overwriting another editor’s change.
+        inputs: {resource: Resource, version: Version}
+        returns: replace-object
         steps:
-          - replace-object: {perform: replaceObject}
+          - replace-object:
+              perform: replaceObject
+              inputs: {resource: {input: resource}, version: {input: version}}
+              expect: {check: replace-current}
         checks:
           replace-current:
             expect: A successful replace stores a new version.
@@ -1694,9 +2537,18 @@ features:
       own-fields:
         as: client
         story: Apply a declarative change where another manager owns a field.
+        inputs: {resource: Resource, manager: Name, force: Flag}
+        returns: apply-object
         steps:
-          - read: {use: list-page}
-          - apply-object: {perform: applyObject}
+          - read:
+              use: list-page
+          - apply-object:
+              perform: applyObject
+              inputs:
+                resource: {input: resource}
+                manager: {input: manager}
+                force: {input: force}
+              expect: {check: own-fields}
           - conflict:
               when: The server reports a conflict.
               intent: Inspect the current field manager before deciding whether to transfer ownership.
@@ -1720,9 +2572,24 @@ features:
       begin-deletion:
         as: client
         story: Request removal of an object with a finalizer.
+        when: The first listed object is the intended owner.
+        inputs: {namespace: Name, limit: Positive, selector: Labels, policy: Policy}
+        returns: delete-object
         steps:
-          - read: {use: list-page}
-          - delete-object: {perform: deleteObject}
+          - read:
+              use: list-page
+              inputs:
+                namespace: {input: namespace}
+                limit: {input: limit}
+                selector: {input: selector}
+          - delete-object:
+              perform: deleteObject
+              inputs:
+                uid: {step: read, path: /objects/0/uid}
+                policy: {input: policy}
+                name: {step: read, path: /objects/0/name}
+                namespace: {step: read, path: /objects/0/namespace}
+              expect: {check: begin-deletion}
         checks:
           begin-deletion:
             expect: Once deletion is accepted the server sets deletionTimestamp. Outstanding finalizers keep the
@@ -1732,7 +2599,7 @@ features:
           deleteObject:
             kind: command
             allow: [client]
-            inputs: {uid: Name, policy: Policy}
+            inputs: {uid: Name, policy: Policy, name: Name, namespace: Name}
             result: Resource
             changes:
               - entity: Resource
@@ -1740,13 +2607,19 @@ features:
                 from: Active
                 to: Terminating
                 when: A finalizer is present.
+                target: {keys: {namespace: {input: namespace}, name: {input: name}}}
             service: api
 
       finish-deletion:
         as: cleaner
         story: Release the object after dependent cleanup.
+        inputs: {resource: Resource}
+        returns: finalize-resource
         steps:
-          - finalize-resource: {perform: finalizeResource}
+          - finalize-resource:
+              perform: finalizeResource
+              inputs: {resource: {input: resource}}
+              expect: {check: finish-deletion}
         checks:
           finish-deletion:
             expect: After deletion begins, finalizers can be removed but new ones cannot be added. Physical deletion
@@ -1764,28 +2637,113 @@ features:
                 from: Terminating
                 to: Absent
                 when: The object has no remaining deletion barriers.
+                target: {keys: {namespace: {input: resource, path: /namespace}, name: {input: resource, path: /name}}}
 
       retire-owner:
         as: client
         story: Delete a workload without treating acceptance as removal.
+        inputs: {namespace: Name, limit: Positive, selector: Labels, policy: Policy}
         steps:
-          - request: {use: begin-deletion}
-          - clean: {as: cleaner, use: finish-deletion}
-          - observe: {use: watch-objects}
+          - request:
+              use: begin-deletion
+              inputs:
+                namespace: {input: namespace}
+                limit: {input: limit}
+                selector: {input: selector}
+                policy: {input: policy}
+          - clean:
+              as: cleaner
+              use: finish-deletion
+              inputs: {resource: {step: request}}
+          - observe:
+              use: watch-objects
+              inputs: {version: {step: request, path: /version}}
 
       resolve-write-conflict:
         as: client
         story: Revise only the intended field after another editor updates the same object.
+        inputs: {namespace: Name, limit: Positive, selector: Labels, resource: Resource, rebased: Resource}
         steps:
-          - read: {use: list-page}
-          - preview: {use: preview-object}
-          - write: {use: replace-current}
-          - refresh: {when: The server returned Conflict., use: list-page}
+          - read:
+              use: list-page
+              inputs:
+                namespace: {input: namespace}
+                limit: {input: limit}
+                selector: {input: selector}
+          - preview:
+              use: preview-object
+              inputs: {resource: {input: resource}}
+          - write:
+              use: replace-current
+              inputs: {resource: {step: preview}, version: {step: preview, path: /version}}
+          - refresh:
+              when: The server returned Conflict.
+              use: list-page
+              inputs:
+                namespace: {input: namespace}
+                limit: {input: limit}
+                selector: {input: selector}
           - merge: Reapply only the intended change to the current document.
           - retry:
               when: The updated field is still safe to replace.
               use: replace-current
-          - watch: {use: watch-objects}
+              inputs: {resource: {input: rebased}, version: {input: rebased, path: /version}}
+          - watch:
+              use: watch-objects
+              inputs: {version: {step: read, path: /version}}
+
+      continue-page-on-ResourceExpired:
+        as: client
+        story: HTTP 410 allows the client to restart the list for a consistent snapshot.
+        when: The continuation token has expired.
+        inputs: {previous: Page, selector: Labels}
+        steps:
+          - attempt:
+              perform: continueList
+              inputs:
+                previous: {input: previous}
+                selector: {input: selector}
+              expect: {error: ResourceExpired}
+
+      watch-objects-on-Gone:
+        as: client
+        story: Handle the expired version by relisting before resuming.
+        when: The requested history has already been compacted.
+        inputs: {version: Version, bookmarks: Flag}
+        steps:
+          - attempt:
+              perform: watchObjects
+              inputs:
+                version: {input: version}
+                bookmarks: {input: bookmarks}
+              expect: {error: Gone}
+
+      replace-current-on-Conflict:
+        as: client
+        story: Reject the replace. Read the latest object before retrying.
+        when: The supplied version is stale.
+        inputs: {resource: Resource, version: Version}
+        steps:
+          - attempt:
+              perform: replaceObject
+              inputs:
+                resource: {input: resource}
+                version: {input: version}
+              expect: {error: Conflict}
+
+      own-fields-on-Conflict:
+        as: client
+        story: Report the field conflict.
+        when: An apply changes a field owned by another manager without force.
+        inputs: {resource: Resource, manager: Name, force: Flag}
+        steps:
+          - attempt:
+              perform: applyObject
+              inputs:
+                resource: {input: resource}
+                manager: {input: manager}
+                force: {input: force}
+              expect: {error: Conflict}
 
   govern-namespace:
     goal: Separate authorization from namespace admission and object lifetime.
@@ -1793,8 +2751,16 @@ features:
       bind-role:
         as: administrator
         story: Delegate permissions within one namespace.
+        inputs: {namespace: Name, role: Name, subjects: 'Name[]'}
+        returns: create-role-binding
         steps:
-          - create-role-binding: {perform: createRoleBinding}
+          - create-role-binding:
+              perform: createRoleBinding
+              inputs:
+                namespace: {input: namespace}
+                role: {input: role}
+                subjects: {input: subjects}
+              expect: {check: bind-role}
         checks:
           bind-role:
             expect: A RoleBinding can refer to a local Role or to a ClusterRole. The binding grants those permissions
@@ -1811,9 +2777,15 @@ features:
       check-access:
         as: administrator
         story: Check whether a caller may request a particular verb on a resource.
+        inputs: {request: Request}
+        returns: authorize
         steps:
-          - policy: {use: bind-role}
-          - authorize: {perform: authorize}
+          - policy:
+              use: bind-role
+          - authorize:
+              perform: authorize
+              inputs: {request: {input: request}}
+              expect: {check: check-access}
         checks:
           check-access:
             expect: The RBAC authorizer allows a request matched by a bound rule. With no matching grant it has
@@ -1829,8 +2801,13 @@ features:
       limit-consumption:
         as: administrator
         story: Observe resource consumption relative to namespace limits.
+        inputs: {namespace: Name, resource: Name}
+        returns: inspect-quota
         steps:
-          - inspect-quota: {perform: inspectQuota}
+          - inspect-quota:
+              perform: inspectQuota
+              inputs: {namespace: {input: namespace}, resource: {input: resource}}
+              expect: {check: limit-consumption}
         checks:
           limit-consumption:
             expect: Compare status.used with the enforced hard limits for the selected resource and configured
@@ -1847,8 +2824,13 @@ features:
       terminate-namespace:
         as: administrator
         story: Track the namespace through resource cleanup.
+        inputs: {name: Name}
+        returns: delete-namespace
         steps:
-          - delete-namespace: {perform: deleteNamespace}
+          - delete-namespace:
+              perform: deleteNamespace
+              inputs: {name: {input: name}}
+              expect: {check: terminate-namespace}
         checks:
           terminate-namespace:
             expect: The namespace enters Terminating while content and finalizers are being cleared.

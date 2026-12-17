@@ -263,3 +263,18 @@ fn shape_rejects_mixed_forms() {
         ),
     ]);
 }
+
+#[test]
+fn reference_keywords_in_data_and_property_names_are_literal() -> anyhow::Result<()> {
+    let mut doc = example();
+    doc["includes"]["model"]["document"]["types"]["SchemaProps"] = json!({
+        "type":"object", "properties":{"$ref":{"type":"string"}},
+        "examples":[{"$ref":"literal field value"}]
+    });
+    compile(doc.clone())?;
+    doc["includes"]["model"]["document"]["types"]["SchemaProps"]["properties"]["$ref"] =
+        json!({"$ref":"https://example.org/schema"});
+    let err = compile(doc).err().expect("external schema accepted");
+    assert!(format!("{err:#}").contains("must be local"));
+    Ok(())
+}

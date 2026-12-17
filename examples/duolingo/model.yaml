@@ -86,6 +86,7 @@ types:
     additionalProperties: false
 
 storage:
+  keys: {Progress: [id]}
   resources: [Course, Progress, Subscription]
 services: {}
 context:

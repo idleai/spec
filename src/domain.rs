@@ -20,8 +20,42 @@ fn local_refs(node: &Value, root: &Value) -> Result<()> {
             );
         }
     }
-    for item in node.obj().values().chain(node.items()) {
-        local_refs(item, root)?;
+    // Only traverse schema locations. Property names can themselves be
+    // "$ref" (Kubernetes JSONSchemaProps), and examples may contain data
+    // that resembles a reference.
+    for name in [
+        "$defs",
+        "definitions",
+        "properties",
+        "patternProperties",
+        "dependentSchemas",
+        "dependencies",
+    ] {
+        for schema in node[name].obj().values() {
+            local_refs(schema, root)?;
+        }
+    }
+    for name in ["allOf", "anyOf", "oneOf", "prefixItems"] {
+        for schema in node[name].items() {
+            local_refs(schema, root)?;
+        }
+    }
+    for name in [
+        "items",
+        "additionalProperties",
+        "unevaluatedProperties",
+        "propertyNames",
+        "contains",
+        "unevaluatedItems",
+        "not",
+        "if",
+        "then",
+        "else",
+        "contentSchema",
+    ] {
+        if let Some(schema) = node.get(name) {
+            local_refs(schema, root)?;
+        }
     }
     Ok(())
 }
@@ -29,7 +63,7 @@ fn local_refs(node: &Value, root: &Value) -> Result<()> {
 impl Types {
     fn new(defs: &Value) -> Result<Self> {
         let root = json!({"$defs":defs});
-        local_refs(defs, &root)?;
+        local_refs(&root, &root)?;
         jsonschema::draft202012::meta::validate(&root)
             .map_err(|err| anyhow::anyhow!("Invalid domain schema: {err}"))?;
         Ok(Self { root })

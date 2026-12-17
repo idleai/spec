@@ -15,9 +15,15 @@ features:
       validate-project:
         as: operator
         story: Check the merged Compose configuration before starting anything.
+        inputs: {files: 'Name[]'}
+        returns: validate
         steps:
           - files: Supply the Compose files in override order.
-          - validate: {perform: validateConfig, intent: Run docker compose config --quiet.}
+          - validate:
+              perform: validateConfig
+              intent: Run docker compose config --quiet.
+              inputs: {files: {input: files}}
+              expect: {result: true}
         checks:
           quiet:
             expect: A valid project passes validation without printing the rendered configuration.
@@ -32,9 +38,14 @@ features:
       select-services:
         as: operator
         story: Run a migration service assigned to the tools profile without starting every tool.
+        inputs: {target: Name, enabledProfiles: 'Name[]'}
+        returns: resolve
         steps:
           - target: Name the migration service explicitly and leave the tools profile disabled.
-          - resolve: {perform: selectServices}
+          - resolve:
+              perform: selectServices
+              inputs: {target: {input: target}, enabledProfiles: {input: enabledProfiles}}
+              expect: {check: explicit-target}
         checks:
           explicit-target:
             expect: Include the target and its required database. Omit unrelated tools in the same profile.
@@ -52,21 +63,40 @@ features:
       bring-up-stack:
         as: operator
         story: Validate the project, bring it up and inspect the resulting containers.
+        inputs: {files: 'Name[]', container: Name, service: Name, migration: Name, includeStopped: Flag}
+        returns: inspect
         steps:
-          - validate: {use: validate-project}
+          - validate:
+              use: validate-project
+              inputs: {files: {input: files}}
           - request: Run docker compose up in detached mode for the web service and its dependencies.
-          - database: {as: compose, use: wait-for-database}
-          - migrate: {as: compose, use: finish-migration, when: The database is healthy.}
+          - database:
+              as: compose
+              use: wait-for-database
+              inputs: {container: {input: container}, service: {input: service}}
+          - migrate:
+              as: compose
+              use: finish-migration
+              when: The database is healthy.
+              inputs: {container: {input: migration}}
           - launch: Start web after the required migration succeeds.
-          - inspect: {use: inspect-services}
+          - inspect:
+              use: inspect-services
+              inputs: {includeStopped: {input: includeStopped}}
 
       wait-for-database:
         as: compose
         story: Decide whether the web service can proceed past a required service_healthy dependency.
         when: A single database container has a configured health check.
+        inputs: {container: Name, service: Name}
+        returns: decide
         steps:
-          - inspect: {perform: readHealth}
-          - decide: {perform: checkDependency}
+          - inspect:
+              perform: readHealth
+              inputs: {container: {input: container}}
+          - decide:
+              perform: checkDependency
+              inputs: {health: {step: inspect}, service: {input: service}}
         checks:
           wait:
             when: The database reports starting.
@@ -91,19 +121,34 @@ features:
           checkDependency:
             kind: command
             allow: [compose]
-            inputs: {health: Health}
+            inputs: {health: Health, service: Name}
             result: Dependency
             errors: {unhealthy_dependency: stop}
             changes:
-              - {entity: Dependency, field: state, from: waiting, to: satisfied, when: The database is healthy.}
-              - {entity: Dependency, field: state, from: waiting, to: failed, when: The database is unhealthy.}
+              - entity: Dependency
+                field: state
+                from: waiting
+                to: satisfied
+                when: The database is healthy.
+                target: {input: service}
+              - entity: Dependency
+                field: state
+                from: waiting
+                to: failed
+                when: The database is unhealthy.
+                target: {input: service}
 
       finish-migration:
         as: compose
         story: Wait for a required one-off service with the service_completed_successfully condition.
+        inputs: {container: Name}
+        returns: result
         steps:
           - wait: Wait for the migration container to exit.
-          - result: {perform: checkExit}
+          - result:
+              perform: checkExit
+              inputs: {container: {input: container}}
+              expect: {result: 0}
         checks:
           migration:
             expect: Exit code zero satisfies the dependency. A nonzero exit blocks web and reports the code.
@@ -120,9 +165,16 @@ features:
         as: compose
         story: Continue startup when an optional metrics service is unhealthy.
         when: The service_healthy dependency has required set to false.
+        inputs: {metrics: Name, service: Name}
         steps:
-          - inspect: {perform: readHealth}
-          - skip: {perform: skipDependency, when: The metrics container is unhealthy.}
+          - inspect:
+              perform: readHealth
+              inputs: {container: {input: metrics}}
+          - skip:
+              perform: skipDependency
+              when: The metrics container is unhealthy.
+              inputs: {service: {input: service}}
+              expect: {check: optional}
         checks:
           optional:
             expect: Warn about the failed optional service and continue past this dependency.
@@ -134,7 +186,36 @@ features:
             inputs: {service: Name}
             result: Dependency
             changes:
-              - {entity: Dependency, field: state, from: waiting, to: skipped}
+              - entity: Dependency
+                field: state
+                from: waiting
+                to: skipped
+                target: {input: service}
+
+      wait-for-database-on-unhealthyDependency:
+        as: compose
+        story: Fail startup and identify the unhealthy container.
+        when: The required database reports unhealthy.
+        inputs: {health: Health, service: Name}
+        steps:
+          - attempt:
+              perform: checkDependency
+              inputs:
+                health: {input: health}
+                service: {input: service}
+              expect: {error: unhealthy_dependency}
+
+      finish-migration-on-migrationFailed:
+        as: compose
+        story: Exit code zero satisfies the dependency. A nonzero exit blocks web and reports the code.
+        when: The migration container exits with a nonzero code.
+        inputs: {container: Name}
+        steps:
+          - attempt:
+              perform: checkExit
+              inputs:
+                container: {input: container}
+              expect: {error: migration_failed}
 
   manage-stack:
     goal: Inspect and change an existing application while controlling what survives.
@@ -142,9 +223,18 @@ features:
       inspect-services:
         as: operator
         story: Find a stopped container after a startup failure.
+        inputs: {defaultList: Flag, includeStopped: Flag}
+        returns: all
         steps:
-          - running: {perform: listContainers, intent: Run docker compose ps with the defaults.}
-          - all: {perform: listContainers, intent: Repeat with --all.}
+          - running:
+              perform: listContainers
+              intent: Run docker compose ps with the defaults.
+              inputs: {all: {input: defaultList}}
+              expect: {check: stopped-visible}
+          - all:
+              perform: listContainers
+              intent: Repeat with --all.
+              inputs: {all: {input: includeStopped}}
         checks:
           stopped-visible:
             expect: The default list shows running containers. The second list also includes stopped ones.
@@ -159,9 +249,17 @@ features:
       apply-config-change:
         as: operator
         story: Apply an edited environment variable to an existing service.
+        inputs: {service: Name}
+        returns: update
         steps:
-          - restart: {perform: restartService, intent: Restart the existing container.}
-          - update: {perform: recreateService, intent: Run up with default recreation behavior.}
+          - restart:
+              perform: restartService
+              intent: Restart the existing container.
+              inputs: {service: {input: service}}
+          - update:
+              perform: recreateService
+              intent: Run up with default recreation behavior.
+              inputs: {service: {step: restart, path: /service}}
         checks:
           old-config:
             expect: Restart leaves the existing container's environment unchanged.
@@ -186,9 +284,16 @@ features:
       stop-service:
         as: operator
         story: Take a running service offline temporarily.
+        inputs: {service: Name, includeStopped: Flag}
+        returns: stop
         steps:
-          - stop: {perform: stopService}
-          - inspect: {use: inspect-services}
+          - stop:
+              perform: stopService
+              inputs: {service: {input: service}}
+              expect: {check: retained}
+          - inspect:
+              use: inspect-services
+              inputs: {includeStopped: {input: includeStopped}}
         checks:
           retained:
             expect: Stop leaves the container available for a subsequent start.
@@ -200,18 +305,26 @@ features:
             inputs: {service: Name}
             result: Container
             changes:
-              - {entity: Container, field: state, from: running, to: exited}
+              - entity: Container
+                field: state
+                from: running
+                to: exited
 
       remove-stack:
         as: operator
         story: Take the entire project down and decide whether to remove its data volumes.
+        inputs: {volumes: Flag}
+        returns: remove
         steps:
           - choose: Decide whether to include --volumes.
-          - remove: {perform: takeDown}
+          - remove:
+              perform: takeDown
+              inputs: {volumes: {input: volumes}}
+              expect: {check: volume-lifetime}
         checks:
           volume-lifetime:
-            expect: Down keeps named volumes by default. With --volumes it removes declared project volumes.
-              External volumes survive both forms.
+            expect: Down keeps named volumes by default. With --volumes it removes declared project volumes. External
+              volumes survive both forms.
             basis: documented
         actions:
           takeDown:
@@ -227,10 +340,12 @@ features:
       identify-client:
         as: operator
         story: Decide which Compose client produced a CI report.
+        returns: client-version
         steps:
           - client-version:
               perform: clientVersion
               intent: Read the version without a display prefix.
+              expect: {check: identify-client}
         checks:
           identify-client:
             expect: With version --short the output is the version alone.
@@ -244,17 +359,41 @@ features:
       render-config:
         as: operator
         story: Compare how three config modes interpret the same migration target.
+        when: db and web are active. The disabled tools profile contains migrate and unrelated. Only migrate depends
+          on db.
+        inputs: {files: 'Name[]', interpolate: Flag, target: Name, namesOnly: Flag, servicesOnly: Flag, rawInterpolation: Flag}
+        returns: render-config
         steps:
-          - validate: {use: validate-project}
+          - validate:
+              use: validate-project
+              inputs: {files: {input: files}}
           - render-config:
               perform: renderConfig
               intent: Render config --format json migrate with an override file.
+              inputs:
+                files: {input: files}
+                interpolate: {input: interpolate}
+                target: {input: target}
+                namesOnly: {input: namesOnly}
+              expect: {check: merge-files}
           - list:
               perform: renderConfig
               intent: Repeat as config --services migrate with the same profile selection.
+              inputs:
+                files: {input: files}
+                interpolate: {input: interpolate}
+                target: {input: target}
+                namesOnly: {input: servicesOnly}
+              expect: {check: list-active}
           - raw:
               perform: renderConfig
               intent: Repeat as config --no-interpolate migrate.
+              inputs:
+                files: {input: files}
+                interpolate: {input: rawInterpolation}
+                target: {input: target}
+                namesOnly: {input: namesOnly}
+              expect: {check: defer-variables}
         checks:
           merge-files:
             expect: The rendered model contains migrate and db with merged settings and expanded short forms.
@@ -276,17 +415,19 @@ features:
             allow: [operator]
             inputs: {files: 'Name[]', interpolate: Flag, target: Name, namesOnly: Flag}
             result: Text
-        when: db and web are active. The disabled tools profile contains migrate and unrelated. Only migrate depends
-          on db.
 
       choose-environment:
         as: operator
         story: Override an image setting in a one-off container without editing the project.
         when: The same variable has distinct values at each level.
+        inputs: {service: Name, variable: Name}
+        returns: effective-environment
         steps:
           - effective-environment:
               perform: effectiveEnvironment
               intent: Compare the value read inside the container with the supplied command-line override.
+              inputs: {service: {input: service}, variable: {input: variable}}
+              expect: {check: choose-environment}
         checks:
           choose-environment:
             expect: An explicit run -e value wins over the service value and the value inherited from an env file.
@@ -301,9 +442,15 @@ features:
       lock-images:
         as: operator
         story: Prepare an override that pins mutable tags for a release.
+        inputs: {services: 'Name[]'}
+        returns: lock-images
         steps:
-          - review: {use: validate-project}
-          - lock-images: {perform: lockImages}
+          - review:
+              use: validate-project
+          - lock-images:
+              perform: lockImages
+              inputs: {services: {input: services}}
+              expect: {check: lock-images}
         checks:
           lock-images:
             expect: config --lock-image-digests emits an override with resolved image digests for the selected
@@ -320,11 +467,17 @@ features:
       preview-update:
         as: operator
         story: Review a proposed rollout before applying it.
+        inputs: {files: 'Name[]'}
+        returns: dry-run
         steps:
-          - validate: {use: validate-project}
+          - validate:
+              use: validate-project
+              inputs: {files: {input: files}}
           - dry-run:
               perform: dryRun
               intent: Run up with the project-wide --dry-run switch.
+              inputs: {files: {input: files}}
+              expect: {check: preview-update}
         checks:
           preview-update:
             expect: The dry run reports planned operations without creating, starting or deleting containers.
@@ -339,8 +492,17 @@ features:
       reject-conflicting-options:
         as: operator
         story: Catch incompatible CLI options before changing a running project.
+        inputs: {wait: Flag, attach: Flag, forceRecreate: Flag, noRecreate: Flag}
+        returns: validate-up
         steps:
-          - validate-up: {perform: validateUp}
+          - validate-up:
+              perform: validateUp
+              inputs:
+                wait: {input: wait}
+                attach: {input: attach}
+                forceRecreate: {input: forceRecreate}
+                noRecreate: {input: noRecreate}
+              expect: {check: reject-conflicting-options}
         checks:
           reject-conflicting-options:
             expect: An independent wait or force-recreate option can be used with compatible flags.
@@ -364,15 +526,22 @@ features:
       pass-unset-variable:
         as: operator
         story: Determine what the image sees when the model passes through a variable that the caller omitted.
+        inputs: {service: Name, variable: Name}
+        returns: run-environment-probe
         steps:
-          - build: {as: developer, use: build-target}
+          - build:
+              as: developer
+              use: build-target
           - with-value:
               as: developer
               perform: runTask
               intent: Supply EMPTY=hello to the service.
+              inputs: {service: {input: service}}
           - run-environment-probe:
               perform: runEnvironmentProbe
               intent: Run the same service without the caller value.
+              inputs: {service: {input: service}, variable: {input: variable}}
+              expect: {check: pass-unset-variable}
         checks:
           pass-unset-variable:
             expect: With EMPTY=hello passed explicitly, the probe prints =hello=. With the caller value absent,
@@ -388,9 +557,16 @@ features:
       limit-up-targets:
         as: operator
         story: Start selected services without implicitly including their dependencies.
+        inputs: {selected: 'Name[]', noDeps: Flag, includeStopped: Flag}
+        returns: up-selected
         steps:
-          - up-selected: {perform: upSelected}
-          - list: {use: inspect-services}
+          - up-selected:
+              perform: upSelected
+              inputs: {selected: {input: selected}, noDeps: {input: noDeps}}
+              expect: {check: limit-up-targets}
+          - list:
+              use: inspect-services
+              inputs: {includeStopped: {input: includeStopped}}
         checks:
           limit-up-targets:
             expect: The no-deps selection ignores dependency expansion. A requested foo can run without creating
@@ -402,6 +578,36 @@ features:
             allow: [operator]
             inputs: {selected: 'Name[]', noDeps: Flag}
             result: Container[]
+
+      reject-conflicting-options-on-attachedWait:
+        as: operator
+        story: Reject the invocation before starting containers.
+        when: An explicit attach list is combined with --wait.
+        inputs: {wait: Flag, attach: Flag, forceRecreate: Flag, noRecreate: Flag}
+        steps:
+          - attempt:
+              perform: validateUp
+              inputs:
+                wait: {input: wait}
+                attach: {input: attach}
+                forceRecreate: {input: forceRecreate}
+                noRecreate: {input: noRecreate}
+              expect: {error: attached_wait}
+
+      reject-conflicting-options-on-conflictingRecreate:
+        as: operator
+        story: Report the incompatible flags.
+        when: Force and no-recreate are both requested.
+        inputs: {wait: Flag, attach: Flag, forceRecreate: Flag, noRecreate: Flag}
+        steps:
+          - attempt:
+              perform: validateUp
+              inputs:
+                wait: {input: wait}
+                attach: {input: attach}
+                forceRecreate: {input: forceRecreate}
+                noRecreate: {input: noRecreate}
+              expect: {error: conflicting_recreate}
     uses: [validate-project, select-services]
 
   supply-images:
@@ -410,20 +616,45 @@ features:
       release-stack:
         as: developer
         story: Build the selected application and publish its images and Compose definition.
+        inputs: {files: 'Name[]', services: 'Name[]', withDependencies: Flag, noCache: Flag, ignoreMissing: Flag,
+          repository: Name, includeImages: Flag}
+        returns: publish
         steps:
-          - resolve: {as: operator, use: validate-project}
-          - build: {use: build-target}
-          - push: {use: push-images}
-          - freeze: {as: operator, use: lock-images}
-          - publish: {use: publish-project}
+          - resolve:
+              as: operator
+              use: validate-project
+              inputs: {files: {input: files}}
+          - build:
+              use: build-target
+              inputs:
+                services: {input: services}
+                withDependencies: {input: withDependencies}
+                noCache: {input: noCache}
+          - push:
+              use: push-images
+              inputs: {services: {input: services}, ignoreMissing: {input: ignoreMissing}}
+          - freeze:
+              as: operator
+              use: lock-images
+              inputs: {services: {input: services}}
+          - publish:
+              use: publish-project
+              inputs: {repository: {input: repository}, includeImages: {input: includeImages}}
 
       build-target:
         as: developer
         story: Build a named service with the dependencies needed to reproduce its image.
+        inputs: {services: 'Name[]', withDependencies: Flag, noCache: Flag}
+        returns: build-services
         steps:
           - build-services:
               perform: buildServices
               intent: Pass the target and dependency policy to compose build.
+              inputs:
+                services: {input: services}
+                withDependencies: {input: withDependencies}
+                noCache: {input: noCache}
+              expect: {check: build-target}
         checks:
           build-target:
             expect: With --with-dependencies the build includes the selected service and its buildable dependencies.
@@ -438,8 +669,13 @@ features:
       inspect-build-plan:
         as: developer
         story: Review the build definition without producing release images.
+        inputs: {services: 'Name[]'}
+        returns: print-bake
         steps:
-          - print-bake: {perform: printBake}
+          - print-bake:
+              perform: printBake
+              inputs: {services: {input: services}}
+              expect: {check: inspect-build-plan}
         checks:
           inspect-build-plan:
             expect: build --print returns the equivalent Bake definition.
@@ -454,10 +690,21 @@ features:
       fetch-images:
         as: developer
         story: Prepare a machine that has no project containers.
+        inputs: {target: Name, enabledProfiles: 'Name[]', includeDependencies: Flag}
+        returns: pull-images
         steps:
-          - select: {as: operator, use: select-services}
-          - pull-images: {perform: pullImages, intent: Apply the missing-image policy.}
-          - verify: {as: operator, use: inspect-services}
+          - select:
+              as: operator
+              use: select-services
+              inputs: {target: {input: target}, enabledProfiles: {input: enabledProfiles}}
+          - pull-images:
+              perform: pullImages
+              intent: Apply the missing-image policy.
+              inputs: {services: {step: select}, includeDependencies: {input: includeDependencies}}
+              expect: {check: fetch-images}
+          - verify:
+              as: operator
+              use: inspect-services
         checks:
           fetch-images:
             expect: Pull retrieves the selected images without starting containers. With --include-deps it includes
@@ -474,9 +721,14 @@ features:
       push-images:
         as: developer
         story: Upload built service images to a registry.
+        inputs: {services: 'Name[]', ignoreMissing: Flag}
+        returns: push-images
         steps:
           - tag: Set explicit image names and registry tags on the services to publish.
-          - push-images: {perform: pushImages}
+          - push-images:
+              perform: pushImages
+              inputs: {services: {input: services}, ignoreMissing: {input: ignoreMissing}}
+              expect: {check: push-images}
         checks:
           push-images:
             expect: With --ignore-missing an eligible image can be pushed despite another selected service having
@@ -493,8 +745,14 @@ features:
       publish-project:
         as: developer
         story: Distribute a Compose application as an OCI artifact.
+        inputs: {repository: Name, includeImages: Flag}
+        returns: publish-project
         steps:
-          - publish-project: {perform: publishProject, intent: Choose a target repository and tag.}
+          - publish-project:
+              perform: publishProject
+              intent: Choose a target repository and tag.
+              inputs: {repository: {input: repository}, includeImages: {input: includeImages}}
+              expect: {check: publish-project}
         checks:
           publish-project:
             expect: Publishing with --app includes the referenced images in the application.
@@ -510,8 +768,13 @@ features:
       list-images:
         as: developer
         story: Identify exactly which images existing containers use.
+        inputs: {services: 'Name[]'}
+        returns: list-images
         steps:
-          - list-images: {perform: listImages}
+          - list-images:
+              perform: listImages
+              inputs: {services: {input: services}}
+              expect: {check: list-images}
         checks:
           list-images:
             expect: The result lists images used by containers for the selected services, including their image
@@ -527,11 +790,20 @@ features:
       commit-changes:
         as: developer
         story: Save changes from a particular service replica in a separate image.
+        inputs: {service: Name, replica: Index, target: Name}
+        returns: commit-container
         steps:
-          - find: {as: operator, use: inspect-services}
+          - find:
+              as: operator
+              use: inspect-services
           - commit-container:
               perform: commitContainer
               intent: Pass the replica index to compose commit.
+              inputs:
+                service: {input: service}
+                replica: {input: replica}
+                target: {input: target}
+              expect: {check: commit-changes}
         checks:
           commit-changes:
             expect: The selected container supplies the changes for the new image at the requested reference.
@@ -549,20 +821,41 @@ features:
       prepare-then-serve:
         as: operator
         story: Prepare a release in a stopped state, start it and confirm the running replicas.
+        inputs: {files: 'Name[]', timeout: Seconds, worker: Name, requested: Replicas, includeStopped: Flag}
+        returns: status
         steps:
-          - check: {use: validate-project}
-          - preview: {use: preview-update}
-          - create: {use: create-services}
-          - start: {use: start-created}
-          - replicas: {use: resize-service, intent: Exercise a two-replica starting count.}
-          - status: {use: inspect-services}
+          - check:
+              use: validate-project
+              inputs: {files: {input: files}}
+          - preview:
+              use: preview-update
+              inputs: {files: {input: files}}
+          - create:
+              use: create-services
+              inputs: {services: {step: preview, path: /selected}}
+          - start:
+              use: start-created
+              inputs: {project: {step: create, path: /name}, timeout: {input: timeout}}
+          - replicas:
+              use: resize-service
+              intent: Exercise a two-replica starting count.
+              inputs: {service: {input: worker}, count: {input: requested}}
+          - status:
+              use: inspect-services
+              inputs: {includeStopped: {input: includeStopped}}
 
       create-services:
         as: operator
         story: Stage a project for a later start.
+        inputs: {services: 'Name[]'}
+        returns: create-services
         steps:
-          - create-services: {perform: createServices}
-          - verify: {use: inspect-services}
+          - create-services:
+              perform: createServices
+              inputs: {services: {input: services}}
+              expect: {check: create-services}
+          - verify:
+              use: inspect-services
         checks:
           create-services:
             expect: Create leaves new service containers present but stopped.
@@ -585,10 +878,19 @@ features:
         as: operator
         story: Resume existing containers and wait for readiness.
         when: The project has been created and its containers are still present.
+        inputs: {includeStopped: Flag, project: Name, timeout: Seconds}
+        returns: start-created
         steps:
-          - check: {use: inspect-services}
-          - start-created: {perform: startCreated}
-          - status: {use: inspect-services}
+          - check:
+              use: inspect-services
+              inputs: {includeStopped: {input: includeStopped}}
+          - start-created:
+              perform: startCreated
+              inputs: {project: {input: project}, timeout: {input: timeout}}
+              expect: {check: start-created}
+          - status:
+              use: inspect-services
+              inputs: {includeStopped: {input: includeStopped}}
         checks:
           start-created:
             expect: Start waits for the selected services to be running or healthy with --wait.
@@ -607,16 +909,22 @@ features:
                   - stopped
                 to: started
                 when: The containers start successfully.
+                target: {input: project}
             service: engine
 
       wait-for-startup:
         as: operator
         story: Bound the time a deployment pipeline spends waiting for a stack.
+        inputs: {timeout: Seconds}
+        returns: up-and-wait
         steps:
-          - options: {use: reject-conflicting-options}
+          - options:
+              use: reject-conflicting-options
           - up-and-wait:
               perform: upAndWait
               intent: Use up --wait with a positive wait timeout.
+              inputs: {timeout: {input: timeout}}
+              expect: {check: wait-for-startup}
         checks:
           wait-for-startup:
             expect: Healthy dependencies permit the dependent service to start.
@@ -636,10 +944,26 @@ features:
       resize-service:
         as: operator
         story: Scale a two-replica service down to one, then back to two.
+        inputs: {service: Name, count: Replicas, noDeps: Flag, largerCount: Replicas}
+        returns: grow
         steps:
-          - scale-service: {perform: scaleService, intent: Reduce the count to one.}
-          - grow: {perform: scaleService, intent: Request two replicas again.}
-          - verify: {use: inspect-services}
+          - scale-service:
+              perform: scaleService
+              intent: Reduce the count to one.
+              inputs:
+                service: {input: service}
+                count: {input: count}
+                noDeps: {input: noDeps}
+              expect: {check: resize-service}
+          - grow:
+              perform: scaleService
+              intent: Request two replicas again.
+              inputs:
+                service: {input: service}
+                count: {input: largerCount}
+                noDeps: {input: noDeps}
+          - verify:
+              use: inspect-services
         checks:
           resize-service:
             expect: The remaining replica keeps number one and the next scale-up reuses number two.
@@ -652,14 +976,22 @@ features:
             result: Container[]
             service: engine
             checks: [resize-service, preserve-dependency-count]
+            changes:
+              - entity: ServiceScale
+                field: replicas
+                set: {input: count}
+                when: A valid scale request succeeds.
+                target: {input: service}
 
       preserve-dependency-count:
         as: operator
         story: Scale the API without overwriting a temporary database replica count.
         when: The model declares one database replica but an earlier run requested two.
         steps:
-          - scale-service: {perform: scaleService}
-          - check: {use: inspect-services}
+          - scale-service:
+              perform: scaleService
+          - check:
+              use: inspect-services
         checks:
           preserve-dependency-count:
             expect: Scaling the API with --no-deps keeps the two database replicas. A plain scale also reconciles
@@ -669,8 +1001,13 @@ features:
       validate-scale:
         as: operator
         story: Reject invalid replica counts before reconciliation.
+        inputs: {specification: Text}
+        returns: parse-scale
         steps:
-          - parse-scale: {perform: parseScale}
+          - parse-scale:
+              perform: parseScale
+              inputs: {specification: {input: specification}}
+              expect: {check: validate-scale}
         checks:
           validate-scale:
             expect: A service name and a nonnegative integer form a valid scale instruction.
@@ -690,10 +1027,14 @@ features:
       reuse-existing-containers:
         as: operator
         story: Adjust capacity without recreating unchanged replicas.
+        inputs: {service: Name, count: Replicas}
+        returns: up-no-recreate
         steps:
           - up-no-recreate:
               perform: upNoRecreate
               intent: Change the scale override on an existing service.
+              inputs: {service: {input: service}, count: {input: count}}
+              expect: {check: reuse-existing-containers}
         checks:
           reuse-existing-containers:
             expect: With --no-recreate, up can still add missing replicas and remove surplus replicas.
@@ -708,8 +1049,12 @@ features:
       propagate-restart:
         as: operator
         story: Restart a dependency whose dependent service explicitly requests a restart.
+        inputs: {service: Name, noDeps: Flag}
+        returns: restart-dependency
         steps:
-          - restart-dependency: {perform: restartDependency}
+          - restart-dependency:
+              perform: restartDependency
+              inputs: {service: {input: service}, noDeps: {input: noDeps}}
         checks:
           restart-order:
             when: Propagation is enabled.
@@ -737,6 +1082,30 @@ features:
                 from: restarting
                 to: running
                 when: The restarted container runs again.
+
+      wait-for-startup-on-timeout:
+        as: operator
+        story: The command fails instead of reporting a successful deployment.
+        when: A required dependency stays unready beyond the timeout.
+        inputs: {timeout: Seconds}
+        steps:
+          - attempt:
+              perform: upAndWait
+              inputs:
+                timeout: {input: timeout}
+              expect: {error: timeout}
+
+      validate-scale-on-invalidScale:
+        as: operator
+        story: Reject the scale request.
+        when: The replica count is negative or nonnumeric.
+        inputs: {specification: Text}
+        steps:
+          - attempt:
+              perform: parseScale
+              inputs:
+                specification: {input: specification}
+              expect: {error: invalid_scale}
     uses: [wait-for-database, finish-migration]
 
   execute-tasks:
@@ -745,20 +1114,45 @@ features:
       test-release:
         as: developer
         story: Run integration tests against a fresh stack and pass the test result to CI.
+        inputs: {files: 'Name[]', target: Name, enabledProfiles: 'Name[]', includeDependencies: Flag, removeVolumes: Flag}
+        returns: test
         steps:
-          - validate: {as: operator, use: validate-project}
-          - images: {use: fetch-images}
-          - test: {use: return-test-status}
-          - logs: {as: operator, use: read-logs}
-          - cleanup: {as: operator, use: remove-stack}
+          - validate:
+              as: operator
+              use: validate-project
+              inputs: {files: {input: files}}
+          - images:
+              use: fetch-images
+              inputs:
+                target: {input: target}
+                enabledProfiles: {input: enabledProfiles}
+                includeDependencies: {input: includeDependencies}
+          - test:
+              use: return-test-status
+              inputs: {target: {input: target}}
+          - logs:
+              as: operator
+              use: read-logs
+              inputs: {service: {input: target}}
+          - cleanup:
+              as: operator
+              use: remove-stack
+              inputs: {volumes: {input: removeVolumes}}
 
       run-task:
         as: developer
         story: Apply a one-off migration without starting a sibling service.
+        inputs: {service: Name, argv: 'Text[]', noDeps: Flag, servicePorts: Flag}
+        returns: run-task
         steps:
           - run-task:
               perform: runTask
               intent: Override the service command and remove the container on exit.
+              inputs:
+                service: {input: service}
+                argv: {input: argv}
+                noDeps: {input: noDeps}
+                servicePorts: {input: servicePorts}
         checks:
           task-dependencies:
             when: A sibling also depends on the database.
@@ -783,12 +1177,20 @@ features:
       return-test-status:
         as: developer
         story: Make the test service determine the exit status of up.
+        inputs: {target: Name}
+        returns: run-test-stack
         steps:
           - start: Select a failure service whose test process exits with code 42.
           - run-test-stack:
               perform: runTestStack
               intent: Choose the failure service as the source of the exit status.
-          - fast: {when: It exits before subscription., use: capture-fast-exit}
+              inputs: {target: {input: target}}
+              expect: {result: 42}
+          - fast:
+              when: It exits before subscription.
+              use: capture-fast-exit
+              inputs: {service: {input: target}}
+              expect: {result: 42}
         checks:
           return-test-status:
             when: The selected test service exits with status 42.
@@ -804,9 +1206,20 @@ features:
       exec-in-replica:
         as: developer
         story: Run a noninteractive diagnostic against the second instance.
+        inputs: {service: Name, index: Index, argv: 'Text[]', tty: Flag}
+        returns: exec-in-service
         steps:
-          - find: {as: operator, use: inspect-services}
-          - exec-in-service: {perform: execInService}
+          - find:
+              as: operator
+              use: inspect-services
+          - exec-in-service:
+              perform: execInService
+              inputs:
+                service: {input: service}
+                index: {input: index}
+                argv: {input: argv}
+                tty: {input: tty}
+              expect: {check: exec-in-replica}
         checks:
           exec-in-replica:
             expect: exec --index 2 -T runs in the second existing container without allocating a terminal.
@@ -822,9 +1235,19 @@ features:
       attach-console:
         as: developer
         story: Observe a running process while keeping its input disconnected.
+        inputs: {service: Name, index: Index, stdin: Flag}
+        returns: attach-console
         steps:
-          - identify: {as: operator, use: inspect-services}
-          - attach-console: {perform: attachConsole}
+          - identify:
+              as: operator
+              use: inspect-services
+          - attach-console:
+              perform: attachConsole
+              inputs:
+                service: {input: service}
+                index: {input: index}
+                stdin: {input: stdin}
+              expect: {check: attach-console}
         checks:
           attach-console:
             expect: attach --no-stdin connects to output without forwarding local input to the selected replica.
@@ -839,9 +1262,20 @@ features:
       collect-files:
         as: developer
         story: Retrieve a generated file from a specific replica.
+        inputs: {service: Name, index: Index, source: Name, destination: Name}
+        returns: copy-files
         steps:
-          - produce: {use: exec-in-replica}
-          - copy-files: {perform: copyFiles}
+          - produce:
+              use: exec-in-replica
+              inputs: {service: {input: service}, index: {input: index}}
+          - copy-files:
+              perform: copyFiles
+              inputs:
+                service: {input: service}
+                index: {input: index}
+                source: {input: source}
+                destination: {input: destination}
+              expect: {check: collect-files}
         checks:
           collect-files:
             expect: The copy selects the requested container index. --all includes containers created by run.
@@ -856,9 +1290,19 @@ features:
       archive-filesystem:
         as: developer
         story: Save a container filesystem for offline inspection.
+        inputs: {service: Name, index: Index, path: Name}
+        returns: export-archive
         steps:
-          - choose: {as: operator, use: inspect-services}
-          - export-archive: {perform: exportArchive}
+          - choose:
+              as: operator
+              use: inspect-services
+          - export-archive:
+              perform: exportArchive
+              inputs:
+                service: {input: service}
+                index: {input: index}
+                path: {input: path}
+              expect: {check: archive-filesystem}
         checks:
           archive-filesystem:
             expect: export --output writes a tar archive from the requested service replica to the target path.
@@ -873,6 +1317,8 @@ features:
       capture-fast-exit:
         as: developer
         story: Do not strand CI when a short-lived container exits before the event subscription opens.
+        inputs: {service: Name}
+        returns: monitor-exit
         steps:
           - snapshot:
               as: compose
@@ -882,6 +1328,8 @@ features:
               as: compose
               perform: monitorExit
               intent: Subscribe from the saved time and account for the exit.
+              inputs: {service: {input: service}}
+              expect: {check: capture-fast-exit}
         checks:
           capture-fast-exit:
             expect: The monitor receives the missed exit through the event history and finishes even without another
@@ -903,18 +1351,29 @@ features:
         as: operator
         story: Find a busy service and correlate its process activity with recent events.
         steps:
-          - projects: {use: locate-project}
-          - compare: {use: sample-resource-use}
-          - replicas: {use: inspect-services}
-          - processes: {use: inspect-processes}
-          - events: {use: read-events}
-          - details: {use: read-logs}
+          - projects:
+              use: locate-project
+          - compare:
+              use: sample-resource-use
+          - replicas:
+              use: inspect-services
+          - processes:
+              use: inspect-processes
+          - events:
+              use: read-events
+          - details:
+              use: read-logs
 
       locate-project:
         as: operator
         story: Locate a stopped project by name.
+        inputs: {includeStopped: Flag, filter: Text}
+        returns: list-projects
         steps:
-          - list-projects: {perform: listProjects}
+          - list-projects:
+              perform: listProjects
+              inputs: {includeStopped: {input: includeStopped}, filter: {input: filter}}
+              expect: {check: locate-project}
         checks:
           locate-project:
             expect: ls --all includes stopped projects in the list, subject to the requested filter.
@@ -929,9 +1388,18 @@ features:
       resolve-port:
         as: operator
         story: Connect a client to a scaled service bound to an ephemeral host port.
+        inputs: {service: Name, index: Index, private: Port}
+        returns: resolve-port
         steps:
-          - select: {use: inspect-services}
-          - resolve-port: {perform: resolvePort}
+          - select:
+              use: inspect-services
+          - resolve-port:
+              perform: resolvePort
+              inputs:
+                service: {input: service}
+                index: {input: index}
+                private: {input: private}
+              expect: {check: resolve-port}
         checks:
           resolve-port:
             expect: An exposed but unpublished port preceding the published port is skipped. The result is the
@@ -947,8 +1415,13 @@ features:
       read-events:
         as: operator
         story: Feed project events into a consumer over a bounded time interval.
+        inputs: {since: Name, until: Name}
+        returns: stream-events
         steps:
-          - stream-events: {perform: streamEvents}
+          - stream-events:
+              perform: streamEvents
+              inputs: {since: {input: since}, until: {input: until}}
+              expect: {check: read-events}
         checks:
           read-events:
             expect: events --json prints a separate JSON object for each matching container event in the requested
@@ -964,8 +1437,16 @@ features:
       read-logs:
         as: operator
         story: Investigate the last lines from one failing replica.
+        inputs: {service: Name, index: Index, tail: Replicas}
+        returns: tail-logs
         steps:
-          - tail-logs: {perform: tailLogs}
+          - tail-logs:
+              perform: tailLogs
+              inputs:
+                service: {input: service}
+                index: {input: index}
+                tail: {input: tail}
+              expect: {check: read-logs}
         checks:
           read-logs:
             expect: --index limits output to the selected replica and --tail bounds the number of recent lines
@@ -981,8 +1462,13 @@ features:
       sample-resource-use:
         as: operator
         story: Compare resource pressure across projects at one point in time.
+        inputs: {aggregate: Flag, format: OutputKind}
+        returns: sample-stats
         steps:
-          - sample-stats: {perform: sampleStats}
+          - sample-stats:
+              perform: sampleStats
+              inputs: {aggregate: {input: aggregate}, format: {input: format}}
+              expect: {check: sample-resource-use}
         checks:
           sample-resource-use:
             expect: With --no-stream, --all-projects and --aggregate, the table or JSON reports one summed usage
@@ -998,8 +1484,13 @@ features:
       inspect-processes:
         as: operator
         story: Identify processes running inside a service.
+        inputs: {services: 'Name[]'}
+        returns: list-processes
         steps:
-          - list-processes: {perform: listProcesses}
+          - list-processes:
+              perform: listProcesses
+              inputs: {services: {input: services}}
+              expect: {check: inspect-processes}
         checks:
           inspect-processes:
             expect: top limits the running process listing to the requested services.
@@ -1014,8 +1505,13 @@ features:
       inventory-volumes:
         as: operator
         story: Record the volumes associated with a project before dismantling it.
+        inputs: {project: Name}
+        returns: list-volumes
         steps:
-          - list-volumes: {perform: listVolumes}
+          - list-volumes:
+              perform: listVolumes
+              inputs: {project: {input: project}}
+              expect: {check: inventory-volumes}
         checks:
           inventory-volumes:
             expect: volumes --quiet prints volume names without the other display columns.
@@ -1035,22 +1531,43 @@ features:
       watch-edit-cycle:
         as: developer
         story: Start an edit session, sync ordinary changes, and reconcile overlapping rebuilds.
+        inputs: {services: 'Name[]', noUp: Flag, service: Name, change: WatchChange}
+        returns: test
         steps:
-          - listen: {use: start-watch}
-          - scan: {use: initial-sync}
-          - filter: {use: filter-edit}
-          - sync: {when: The edit matches a sync rule., use: sync-path}
-          - build: {when: A build input changes., use: rebuild-target}
+          - listen:
+              use: start-watch
+              inputs: {services: {input: services}, noUp: {input: noUp}}
+          - scan:
+              use: initial-sync
+              inputs: {service: {input: service}}
+          - filter:
+              use: filter-edit
+              inputs: {event: {input: change}}
+          - sync:
+              when: The edit matches a sync rule.
+              use: sync-path
+              inputs: {event: {input: change}}
+          - build:
+              when: A build input changes.
+              use: rebuild-target
+              inputs: {event: {input: change}}
           - pending:
               when: Other build inputs change before completion.
               use: queue-rebuild
-          - test: {use: exec-in-replica}
+          - test:
+              use: exec-in-replica
+              inputs: {service: {input: service}}
 
       start-watch:
         as: developer
         story: Watch a stack that has already been started with custom options.
+        inputs: {services: 'Name[]', noUp: Flag}
+        returns: watch-services
         steps:
-          - watch-services: {perform: watchServices}
+          - watch-services:
+              perform: watchServices
+              inputs: {services: {input: services}, noUp: {input: noUp}}
+              expect: {check: start-watch}
         checks:
           start-watch:
             expect: --no-up starts the watch session without first building and starting services.
@@ -1065,8 +1582,13 @@ features:
       initial-sync:
         as: developer
         story: Populate a target directory with matching source files.
+        inputs: {service: Name, root: Name}
+        returns: initial-sync
         steps:
-          - initial-sync: {perform: initialSync}
+          - initial-sync:
+              perform: initialSync
+              inputs: {service: {input: service}, root: {input: root}}
+              expect: {check: initial-sync}
         checks:
           initial-sync:
             expect: Initial synchronization excludes the Dockerfile and Compose files from the copied set.
@@ -1081,8 +1603,13 @@ features:
       filter-edit:
         as: developer
         story: Ignore version-control changes below a watched directory.
+        inputs: {event: WatchChange}
+        returns: match-edit
         steps:
-          - match-edit: {perform: matchEdit}
+          - match-edit:
+              perform: matchEdit
+              inputs: {event: {input: event}}
+              expect: {check: filter-edit}
         checks:
           filter-edit:
             expect: A path through a .git directory is ignored at any depth.
@@ -1097,8 +1624,13 @@ features:
       sync-path:
         as: developer
         story: Sync a changed file into a symlinked directory in the service.
+        inputs: {event: WatchChange, target: Name}
+        returns: sync-path
         steps:
-          - sync-path: {perform: syncPath}
+          - sync-path:
+              perform: syncPath
+              inputs: {event: {input: event}, target: {input: target}}
+              expect: {check: sync-path}
         checks:
           sync-path:
             expect: A subsequent read at the target in the container observes the edited contents.
@@ -1113,8 +1645,13 @@ features:
       rebuild-target:
         as: developer
         story: Rebuild the affected service without rebuilding its dependencies.
+        inputs: {event: WatchChange}
+        returns: rebuild-target
         steps:
-          - rebuild-target: {perform: rebuildTarget}
+          - rebuild-target:
+              perform: rebuildTarget
+              inputs: {event: {input: event}}
+              expect: {check: rebuild-target}
         checks:
           rebuild-target:
             expect: An edit to the watched service rebuilds that service and leaves its unchanged dependencies
@@ -1130,10 +1667,22 @@ features:
       queue-rebuild:
         as: developer
         story: Edit two more services while an earlier rebuild is running.
+        inputs: {change: WatchChange, pending: 'Name[]', edits: 'WatchChange[]', service: Name}
+        returns: enqueue-rebuild
         steps:
-          - start: {use: rebuild-target}
-          - enqueue-rebuild: {perform: enqueueRebuild}
-          - check: {as: operator, use: inspect-services}
+          - start:
+              use: rebuild-target
+              inputs: {event: {input: change}}
+          - enqueue-rebuild:
+              perform: enqueueRebuild
+              inputs:
+                pending: {input: pending}
+                edits: {input: edits}
+                service: {input: service}
+              expect: {check: queue-rebuild}
+          - check:
+              as: operator
+              use: inspect-services
         checks:
           queue-rebuild:
             expect: The active build finishes first. Pending requests coalesce into a trailing rebuild containing
@@ -1143,7 +1692,7 @@ features:
           enqueueRebuild:
             kind: command
             allow: [developer]
-            inputs: {pending: 'Name[]', edits: 'WatchChange[]'}
+            inputs: {pending: 'Name[]', edits: 'WatchChange[]', service: Name}
             result: Name[]
             changes:
               - entity: WatchedService
@@ -1151,11 +1700,13 @@ features:
                 from: false
                 to: true
                 when: A further rebuild is requested during the active build.
+                target: {input: service}
               - entity: WatchedService
                 field: pending
                 from: true
                 to: false
                 when: The scheduler consumes the pending request for the trailing rebuild.
+                target: {input: service}
 
   control-lifetime:
     goal: Suspend work, collect completion status and release resources at the correct boundary.
@@ -1163,20 +1714,40 @@ features:
       recover-stalled-worker:
         as: operator
         story: Pause a worker, collect its state and decide whether it needs a forced stop.
+        inputs: {service: Name, signal: Name, timeout: Seconds}
+        returns: restore
         steps:
-          - pause: {use: freeze-worker}
-          - evidence: {use: inspect-services}
-          - resume: {use: thaw-worker}
-          - signal: {when: The worker remains unresponsive., use: signal-worker}
-          - remove: {when: It has exited., use: remove-stopped}
-          - restore: {use: wait-for-startup}
+          - pause:
+              use: freeze-worker
+              inputs: {service: {input: service}}
+          - evidence:
+              use: inspect-services
+          - resume:
+              use: thaw-worker
+              inputs: {service: {input: service}}
+          - signal:
+              when: The worker remains unresponsive.
+              use: signal-worker
+              inputs: {service: {input: service}, signal: {input: signal}}
+          - remove:
+              when: It has exited.
+              use: remove-stopped
+          - restore:
+              use: wait-for-startup
+              inputs: {timeout: {input: timeout}}
 
       freeze-worker:
         as: operator
         story: Suspend the running worker without deleting it.
+        inputs: {service: Name}
+        returns: pause-service
         steps:
-          - pause-service: {perform: pauseService}
-          - verify: {use: inspect-services}
+          - pause-service:
+              perform: pauseService
+              inputs: {service: {input: service}}
+              expect: {check: freeze-worker}
+          - verify:
+              use: inspect-services
         checks:
           freeze-worker:
             expect: The selected service containers become paused.
@@ -1197,9 +1768,15 @@ features:
       thaw-worker:
         as: operator
         story: Resume execution in the same container.
+        inputs: {service: Name}
+        returns: resume-service
         steps:
-          - resume-service: {perform: resumeService}
-          - verify: {use: inspect-services}
+          - resume-service:
+              perform: resumeService
+              inputs: {service: {input: service}}
+              expect: {check: thaw-worker}
+          - verify:
+              use: inspect-services
         checks:
           thaw-worker:
             expect: The selected paused service containers resume.
@@ -1220,9 +1797,15 @@ features:
       signal-worker:
         as: operator
         story: Send a specific signal to a running service.
+        inputs: {service: Name, signal: Name}
+        returns: signal-service
         steps:
-          - signal-service: {perform: signalService}
-          - status: {use: inspect-services}
+          - signal-service:
+              perform: signalService
+              inputs: {service: {input: service}, signal: {input: signal}}
+              expect: {check: signal-worker}
+          - status:
+              use: inspect-services
         checks:
           signal-worker:
             expect: kill delivers the specified signal, defaulting to SIGKILL when none is supplied.
@@ -1238,9 +1821,15 @@ features:
       remove-stopped:
         as: operator
         story: Discard a stopped service container.
+        inputs: {services: 'Name[]', volumes: Flag}
+        returns: remove-stopped
         steps:
-          - remove-stopped: {perform: removeStopped}
-          - verify: {use: inspect-services}
+          - remove-stopped:
+              perform: removeStopped
+              inputs: {services: {input: services}, volumes: {input: volumes}}
+              expect: {check: remove-stopped}
+          - verify:
+              use: inspect-services
         checks:
           remove-stopped:
             expect: rm removes stopped containers. With -v it also removes anonymous volumes attached to them.
@@ -1256,8 +1845,13 @@ features:
       await-job:
         as: operator
         story: Wait for a selected short job alongside a long-running service.
+        inputs: {services: 'Name[]'}
+        returns: await-service
         steps:
-          - await-service: {perform: awaitService}
+          - await-service:
+              perform: awaitService
+              inputs: {services: {input: services}}
+              expect: {check: await-job}
         checks:
           await-job:
             expect: The selected job exiting unblocks wait even though the unrelated service is still running.
@@ -1272,8 +1866,13 @@ features:
       close-sandbox:
         as: operator
         story: Take a sandbox down after the first selected container exits.
+        inputs: {services: 'Name[]'}
+        returns: wait-and-drop
         steps:
-          - wait-and-drop: {perform: waitAndDrop}
+          - wait-and-drop:
+              perform: waitAndDrop
+              inputs: {services: {input: services}}
+              expect: {check: close-sandbox}
         checks:
           close-sandbox:
             expect: wait --down-project drops the project when the first container stops.
@@ -1294,8 +1893,12 @@ features:
       teardown-in-order:
         as: operator
         story: Preserve the database until the API has stopped.
+        inputs: {project: Name, removeOrphans: Flag}
+        returns: stop-project
         steps:
-          - stop-project: {perform: stopProject}
+          - stop-project:
+              perform: stopProject
+              inputs: {project: {input: project}, removeOrphans: {input: removeOrphans}}
         checks:
           dependent-first:
             expect: When the API depends on the database, down stops the API first.
@@ -1314,11 +1917,21 @@ features:
       clean-selected-volumes:
         as: operator
         story: Remove the web cache without losing database data during a partial reset.
+        inputs: {project: Name, services: 'Name[]'}
+        returns: remove-owned-volumes
         steps:
-          - before: {use: inventory-volumes}
-          - stop: {use: remove-stack}
-          - remove-owned-volumes: {perform: removeOwnedVolumes}
-          - after: {use: inventory-volumes}
+          - before:
+              use: inventory-volumes
+              inputs: {project: {input: project}}
+          - stop:
+              use: remove-stack
+          - remove-owned-volumes:
+              perform: removeOwnedVolumes
+              inputs: {services: {input: services}}
+              expect: {check: clean-selected-volumes}
+          - after:
+              use: inventory-volumes
+              inputs: {project: {input: project}}
         checks:
           clean-selected-volumes:
             expect: After down retains all volumes, down -v web removes the private cache and keeps both the database
@@ -1340,12 +1953,23 @@ features:
       retain-busy-resources:
         as: operator
         story: Tear down a project while an outside container still uses its resources.
+        inputs: {project: Name}
+        returns: release-project
         steps:
-          - resources: {use: inventory-volumes}
-          - release-project: {perform: releaseProject}
+          - resources:
+              use: inventory-volumes
+              inputs: {project: {input: project}}
+          - release-project:
+              perform: releaseProject
+              inputs: {project: {input: project}}
+              expect: {check: retain-busy-resources}
           - release: Wait for the other project to release its mounts and network.
-          - retry: {perform: releaseProject}
-          - confirm: {use: inventory-volumes}
+          - retry:
+              perform: releaseProject
+              inputs: {project: {input: project}}
+          - confirm:
+              use: inventory-volumes
+              inputs: {project: {input: project}}
         checks:
           retain-busy-resources:
             expect: The first down -v succeeds and leaves the busy network and volume intact. A second down -v
@@ -1371,18 +1995,34 @@ features:
       customize-deployment:
         as: developer
         story: Generate manifests using a local copy of a transformation.
+        inputs: {files: 'Name[]', quiet: Flag, directory: Name}
+        returns: convert
         steps:
-          - review: {as: operator, use: validate-project}
-          - discover: {use: list-transformations}
-          - seed: {use: copy-transformation}
+          - review:
+              as: operator
+              use: validate-project
+              inputs: {files: {input: files}}
+          - discover:
+              use: list-transformations
+              inputs: {quiet: {input: quiet}}
+          - seed:
+              use: copy-transformation
+              inputs: {source: {step: discover, path: /0}, directory: {input: directory}}
           - edit: Adjust the copied templates for the target environment.
-          - convert: {use: convert-manifests}
+          - convert:
+              use: convert-manifests
+              inputs: {output: {input: directory}, transformation: {step: seed}}
 
       list-transformations:
         as: developer
         story: Find transformations for Bridge.
+        inputs: {quiet: Flag}
+        returns: list-transformations
         steps:
-          - list-transformations: {perform: listTransformations}
+          - list-transformations:
+              perform: listTransformations
+              inputs: {quiet: {input: quiet}}
+              expect: {check: list-transformations}
         checks:
           list-transformations:
             expect: Bridge lists available transformations and supports quiet output.
@@ -1397,8 +2037,13 @@ features:
       copy-transformation:
         as: developer
         story: Start from an existing transformation.
+        inputs: {source: Name, directory: Name}
+        returns: copy-transformation
         steps:
-          - copy-transformation: {perform: copyTransformation}
+          - copy-transformation:
+              perform: copyTransformation
+              inputs: {source: {input: source}, directory: {input: directory}}
+              expect: {check: copy-transformation}
         checks:
           copy-transformation:
             expect: --from selects the transformation to copy. The Kubernetes transformation is the default.
@@ -1413,9 +2058,18 @@ features:
       convert-manifests:
         as: developer
         story: Write a transformed deployment into a destination under version control.
+        inputs: {input: Name, output: Name, transformation: Name, confirm: Flag}
+        returns: bridge-convert
         steps:
           - review: Review existing destination files before consenting to replacement.
-          - bridge-convert: {perform: bridgeConvert}
+          - bridge-convert:
+              perform: bridgeConvert
+              inputs:
+                input: {input: input}
+                output: {input: output}
+                transformation: {input: transformation}
+                confirm: {input: confirm}
+              expect: {check: convert-manifests}
         checks:
           convert-manifests:
             expect: An approved conversion writes the transformed model into the destination.
@@ -1431,6 +2085,21 @@ features:
             inputs: {input: Name, output: Name, transformation: Name, confirm: Flag}
             result: ExitCode
             errors: {declined: convert-manifests-declined}
+
+      convert-manifests-on-declined:
+        as: developer
+        story: Return exit code 1 and leave the existing files unchanged.
+        when: The destination contains files and replacement is declined.
+        inputs: {input: Name, output: Name, transformation: Name, confirm: Flag}
+        steps:
+          - attempt:
+              perform: bridgeConvert
+              inputs:
+                input: {input: input}
+                output: {input: output}
+                transformation: {input: transformation}
+                confirm: {input: confirm}
+              expect: {error: declined}
 
 includes:
   model: {file: model.yaml}

@@ -187,8 +187,11 @@ types:
     type: object
     required: [name, watched]
     properties:
-      name: {$ref: '#/$defs/Key'}
-      watched: {$ref: '#/$defs/Flag'}
+      name:
+        $ref: '#/$defs/Key'
+      watched:
+        $ref: '#/$defs/Flag'
+      balance: {$ref: '#/$defs/Signed'}
   Membership:
     type: object
     required: [key, member, included]
@@ -197,19 +200,32 @@ types:
       member: {$ref: '#/$defs/Text'}
       included: {$ref: '#/$defs/Flag'}
 
+  HashCounter:
+    type: object
+    required: [key, field, value]
+    properties:
+      key: {$ref: '#/$defs/Key'}
+      field: {$ref: '#/$defs/Text'}
+      value: {$ref: '#/$defs/Signed'}
+  Audience:
+    type: object
+    required: [key, members]
+    properties:
+      key: {$ref: '#/$defs/Key'}
+      members: {type: array, items: {$ref: '#/$defs/Text'}}
 storage:
-  resources: [Connection, Delivery, Subscription, Snapshot, StringKey, Payload, Counter, Membership]
+  resources: [Connection, Delivery, Subscription, Snapshot, StringKey, Payload, Counter, Membership, HashCounter,
+    Audience]
   keys:
-    Delivery:
-      - stream
-      - group
-      - id
+    Delivery: [stream, group, id]
     Subscription: [client, channel]
     Snapshot: [server]
     StringKey: [name]
     Payload: [stream, id]
     Counter: [name]
     Membership: [key, member]
+    HashCounter: [key, field]
+    Audience: [key]
 
 sources:
   set:

@@ -25,13 +25,22 @@ A flow needs `as`, a `story` and at least one step or check. This excerpt from `
 ```yaml
 as: attendee
 story: Register and retrieve an issued ticket.
+inputs: {admission: Id, order: Id, price: Count}
+returns: retrieve
 when: Tickets are on sale for an event in the attendee app.
 steps:
   - choose: Select the ticket and enter registration details.
   - order:
       intent: Place the order and check the resulting order confirmation.
       perform: issueOrder
-  - retrieve: {use: retrieve-ticket}
+      inputs:
+        admission: {input: admission}
+        order: {input: order}
+        price: {input: price}
+      expect: {check: buy}
+  - retrieve:
+      use: retrieve-ticket
+      inputs: {order: {step: order, path: /id}}
 ```
 
 Give each step one ID. Write a sentence, call an action with `perform` or call another flow with `use`. Add `when` for a condition or `intent` to explain a call. Flow calls cannot form cycles.
