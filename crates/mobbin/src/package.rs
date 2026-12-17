@@ -179,8 +179,7 @@ pub fn write(dir: &Path, r: &Value, records: &Value) -> Result<()> {
     } else {
         tasks.join(" · ")
     };
-    let entry = json!({"format":"spec/product","product":{"name":r["product"],"purpose":purpose,
-        "scope":"Observed tasks in one release. Roles and business effects still need review.","roles":roles},
+    let entry = json!({"format":"spec/product","product":{"name":r["product"],"purpose":purpose,"roles":roles},
         "features":{"observed-tasks":{"goal":goal,"flows":flows}},
         "platforms":{(pf):{"file":file,"view_format":if pf=="web"{"html"}else{"swiftui"}}}});
     fs::write(dir.join(file), serde_yaml_ng::to_string(&doc)?)?;

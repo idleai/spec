@@ -3,8 +3,6 @@ format: spec/product
 product:
   name: Expedia
   purpose: Help travelers and travel partners commit to bookable trips on terms they can verify.
-  scope: Follow a saved stay into a priced itinerary. Lodging rates, airline fares, activity cancellations
-    and post-travel rewards follow distinct rules.
   roles:
     traveler: The person selecting travel, saving options and managing an itinerary or its rewards.
     integration: A lodging distribution partner verifying a quoted rate before booking.

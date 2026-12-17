@@ -4,8 +4,6 @@ product:
   name: Fresha
   purpose: Keep the appointment, its availability and the client's records consistent when a service booking
     changes.
-  scope: Follow a treatment from the venue’s available slots through checkout, staff calendar changes
-    and any separate deposit refund.
   roles:
     client: The person booking, paying for or changing a treatment.
     scheduler: A team member who manages appointments, calendars and payment adjustments for a venue.

@@ -3,8 +3,6 @@ format: spec/product
 product:
   name: Duolingo
   purpose: Help learners choose a course, complete meaningful practice and sustain a learning routine.
-  scope: Follow one learner across course setup, placement, lessons and practice. Streaks, finite Energy
-    and family access each have their own conditions.
   roles:
     learner: The person choosing a language, completing lessons and maintaining a practice routine.
     manager: The subscriber who can invite separate accounts to a family plan.

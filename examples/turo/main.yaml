@@ -3,8 +3,6 @@ format: spec/product
 product:
   name: Turo
   purpose: Help guests and hosts complete a car-sharing trip with clear terms and a verified handover.
-  scope: Follow a guest and host from vehicle selection and checkout to driver verification, changes and
-    documenting the car after return.
   roles:
     guest: The primary driver looking for a car, agreeing to a trip and completing handover.
     host: The owner listing a vehicle, checking the driver and documenting its condition.

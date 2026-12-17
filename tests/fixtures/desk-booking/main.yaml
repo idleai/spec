@@ -3,7 +3,6 @@ format: spec/product
 product:
   name: Daydesk
   purpose: Let coworkers share a small office without promising the same desk to two people.
-  scope: A desk is reserved for one office day. A member can hold several bookings.
   roles:
     member: A coworker who can book a desk and manage their own reservations.
 

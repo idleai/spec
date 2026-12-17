@@ -3,8 +3,6 @@ format: spec/product
 product:
   name: Eventbrite
   purpose: Help organizers issue and honor the right admissions and account for registrations and proceeds.
-  scope: Follow a dated ticket from publication through sale, admission and organizer payout. The attendee
-    and organizer have different options for changing a registration.
   roles:
     organizer: The person publishing events, managing ticket inventory and deciding paid refund requests.
     attendee: The person registering, holding a ticket and requesting changes to an order.

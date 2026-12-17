@@ -5,12 +5,11 @@ platform-part-entries → platform-id ":" platform-part platform-part-entries?
 platforms             → "platforms:" "{" platform-part-entries? "}"
 includes-field        → "includes:" includes
 
-product               → "{" "name:" single-line "purpose:" prose roles id-field? revision? scope? checks-field? "}"
+product               → "{" "name:" single-line "purpose:" prose roles id-field? revision? checks-field? "}"
 roles-entries         → id ":" prose roles-entries?
 roles                 → "roles:" "{" roles-entries "}"
 id-field              → "id:" id
 revision              → "revision:" positive
-scope                 → "scope:" prose
 checks-field          → "checks:" checks
 
 feature               → "{" "goal:" prose membership platform-list? checks-field? "}"
@@ -119,6 +118,7 @@ publisher             → "publisher:" prose
 checked               → "checked:" date
 locator               → "locator:" prose
 kind                  → "kind:" prose
+scope                 → "scope:" prose
 
 platform              → "{" "platform:" platform-id platform-flows screens listing? coverage? releases? "}"
 trace-entries         → id ":" trace trace-entries?

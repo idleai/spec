@@ -11,7 +11,7 @@ spec = {
 }
 product = {
   name: single-line, purpose: prose, roles: {+ id => prose},
-  ? id: id, ? revision: positive, ? scope: prose, ? checks: checks
+  ? id: id, ? revision: positive, ? checks: checks
 }
 feature = {goal: prose, membership, ? platforms: [+ platform-id], ? checks: checks}
 membership = (flows: {+ id => flow}, ? uses: ids // uses: ids)

@@ -6,7 +6,6 @@ product:
   revision: 4
   purpose: Let an account owner connect services, turn a trigger and action into an Applet, and find out
     what ran.
-  scope: Product behavior and captured web and iOS experiences for the automation workspace starter.
   roles:
     visitor: A person starting or resuming account access.
     member: The signed-in person who owns the Applets and service connections.

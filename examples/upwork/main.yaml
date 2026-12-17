@@ -3,8 +3,6 @@ format: spec/product
 product:
   name: Upwork
   purpose: Help clients and freelancers turn a job into agreed work and payment under the contract terms.
-  scope: Follow a job from publication through proposals and accepted terms, then distinguish funded milestones
-    from protected hourly work.
   roles:
     client: A hiring business that publishes work, compares applicants and agrees to contract terms.
     freelancer: The professional who applies for work, accepts an offer and submits work or time for payment.

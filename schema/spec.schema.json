@@ -70,9 +70,6 @@
         "revision": {
           "$ref": "#/$defs/positive"
         },
-        "scope": {
-          "$ref": "#/$defs/prose"
-        },
         "checks": {
           "$ref": "#/$defs/checks"
         }

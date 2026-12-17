@@ -4,8 +4,6 @@ product:
   name: Booking.com
   purpose: Connect a traveler's selected accommodation and terms to a reservation the traveler and property
     can identify and manage.
-  scope: Follow a traveler from search and price disclosure through confirmation. Room, flight and rental-car
-    changes have different terms and partner responsibilities.
   roles:
     traveler: The guest comparing accommodations, travel benefits and flight terms.
     integration: The Demand integration partner presenting prices and creating orders for travelers.

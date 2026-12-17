@@ -4,8 +4,6 @@ product:
   name: Wise
   purpose: Help people move money on understandable terms and know what happens when timing, funding or
     eligibility changes.
-  scope: Follow money from recipient and currency selection through funding and delivery. The options
-    for changing a transfer depend on its current status.
   roles:
     sender: The account holder who pays for a transfer and tracks it through delivery.
     recipient: The beneficiary who can contact their receiving bank about returning a delivered payment.
