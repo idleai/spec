@@ -91,12 +91,8 @@ fn compatible(left: &Value, right: &Value, label: &str) -> Result<()> {
     Ok(())
 }
 
-fn declarations<'a>(
-    root: &'a Value,
-    model: &Value,
-    view: &mut Value,
-) -> Result<HashMap<&'a str, &'a str>> {
-    let mut owners = HashMap::new();
+fn declarations(root: &Value, view: &mut Value) -> Result<Value> {
+    let mut actions = json!({});
     collect_checks(&mut view["checks"], &root["product"])?;
     for (name, feature) in root["features"].obj() {
         let mut members: Vec<Value> = feature["flows"]
@@ -124,13 +120,10 @@ fn declarations<'a>(
         view["features"][name] = record;
         collect_checks(&mut view["checks"], feature)?;
         for (id, flow) in feature["flows"].obj() {
-            ensure!(
-                owners.insert(id.as_str(), name.as_str()).is_none(),
-                "Duplicate shared flow: {id}"
-            );
+            ensure!(!view["flows"].has(id), "Duplicate shared flow: {id}");
             root["product"]["roles"].knows(flow["as"].text(), "flow role")?;
             if let Some(service) = flow.get("service") {
-                model["services"].knows(service.text(), "flow service")?;
+                view["services"].knows(service.text(), "flow service")?;
             }
             let mut built = flow.clone();
             let scope = feature.get("platforms").unwrap_or(&root["platforms"]);
@@ -139,6 +132,14 @@ fn declarations<'a>(
             }
             if feature.has("platforms") && !flow.has("platforms") {
                 built["platforms"] = feature["platforms"].clone();
+            }
+            for (key, action) in flow["actions"].obj() {
+                ensure!(!actions.has(key), "Duplicate action: {key}");
+                let mut entry = indexed(json!({"feature":name,"flow":id}), action);
+                if let Some(platforms) = built.get("platforms") {
+                    entry["platforms"] = platforms.clone();
+                }
+                actions[key] = entry;
             }
             let steps: Vec<_> = flow["steps"]
                 .items()
@@ -164,23 +165,22 @@ fn declarations<'a>(
             compatible(feature, &view["flows"][f.text()], name)?;
         }
     }
-    Ok(owners)
+    Ok(actions)
 }
 
-fn actions(model: &Value, view: &mut Value, owners: &HashMap<&str, &str>) -> Result<Value> {
-    let mut actions = json!({});
-    for (name, action) in model["actions"].obj() {
-        let fid = action["flow"].text();
-        view["flows"].knows(fid, "owning flow")?;
-        let owner = owners[fid];
+// An action can reference checks declared in later flows.
+fn link_actions(actions: &Value, view: &mut Value) -> Result<()> {
+    for (name, action) in actions.obj() {
+        for role in action["allow"].items() {
+            ensure!(
+                view["product"]["roles"].has(role.text()),
+                "{name}.allow: unknown role {}",
+                role.text()
+            );
+        }
         if let Some(service) = action.get("service") {
-            model["services"].knows(service.text(), name)?;
+            view["services"].knows(service.text(), name)?;
         }
-        actions[name] = indexed(json!({"feature":owner}), action);
-        if let Some(platforms) = view["flows"][fid].get("platforms") {
-            actions[name]["platforms"] = platforms.clone();
-        }
-        view["features"][owner]["actions"][name] = action.clone();
         for check in action["checks"].items() {
             view["checks"].knows(check.text(), "action check")?;
             view["checks"][check.text()]["actions"]
@@ -196,7 +196,7 @@ fn actions(model: &Value, view: &mut Value, owners: &HashMap<&str, &str>) -> Res
             view["changes"].as_array_mut().unwrap().push(item);
         }
     }
-    Ok(actions)
+    Ok(())
 }
 
 fn evidence(model: &Value, checks: &Value) -> Result<()> {
@@ -239,9 +239,19 @@ impl FlowGraph {
                 if let Some(role) = step.get("as") {
                     view["product"]["roles"].knows(role.text(), "step role")?;
                 }
-                if let Some(a) = step.get("perform") {
-                    actions.knows(a.text(), "step action")?;
-                    compatible(flow, &actions[a.text()], id)?;
+                if let Some(name) = step["perform"].as_str() {
+                    actions.knows(name, "step action")?;
+                    let action = &actions[name];
+                    if let Some(allow) = action.get("allow") {
+                        let role = step.get("as").unwrap_or(&flow["as"]);
+                        ensure!(
+                            allow.items().contains(role),
+                            "{id}.{}: role {} is not allowed to perform {name}",
+                            step["id"].text(),
+                            role.text()
+                        );
+                    }
+                    compatible(flow, action, id)?;
                 }
                 if let Some(child) = step.get("use").and_then(Value::as_str) {
                     flows.knows(child, "component flow")?;
@@ -265,9 +275,9 @@ pub(super) fn index(root: &Value) -> Result<(Value, Value, FlowGraph)> {
             view[key] = model[key].clone();
         }
     }
-    let owners = declarations(root, model, &mut view)?;
+    let actions = declarations(root, &mut view)?;
     evidence(model, &view["checks"])?;
-    let actions = actions(model, &mut view, &owners)?;
+    link_actions(&actions, &mut view)?;
     let graph = FlowGraph::build(&view, &actions)?;
     Ok((view, actions, graph))
 }

@@ -47,6 +47,16 @@ features:
             when: A guest has a destination, travel dates and a party size.
             expect: The results use the selected trip criteria and offer filters to refine the stays.
             basis: documented
+        actions:
+          searchHomes:
+            kind: query
+            allow: [guest]
+            inputs:
+              criteria: SearchCriteria
+              at: Instant
+            result: Id[]
+            checks: [filter, documented-discover]
+
       price-stay:
         as: guest
         story: See what the nights, fees and taxes add up to before I commit.
@@ -59,6 +69,15 @@ features:
         checks:
           price: Before commitment, show the payable total and its breakdown in the quoted currency. The
             nights, fees and taxes sum to that total.
+        actions:
+          quoteStay:
+            kind: query
+            allow: [guest]
+            inputs:
+              stay: StaySelection
+            result: Quote
+            checks: [price]
+
       message-host:
         as: guest
         story: Ask the host a question about this home or stay and find their answer in the same conversation.
@@ -83,6 +102,23 @@ features:
               question.
             expect: The question goes to the host in an Airbnb conversation associated with that listing.
             basis: documented
+        actions:
+          openThread:
+            kind: query
+            allow: [guest]
+            inputs:
+              context: ThreadRef
+            result: Thread
+            checks: [thread-context, documented-contact]
+          sendMessage:
+            kind: command
+            allow: [guest, host]
+            inputs:
+              context: ThreadRef
+              body: Text
+            result: Thread
+            checks: [inquiry, thread-context, documented-contact]
+
       open-account:
         as: visitor
         story: Open an account so I can explore homes as a guest.
@@ -131,6 +167,16 @@ features:
         checks:
           pending: Submitting a host-approval request leaves the booking pending until the host responds
             and payment succeeds.
+        actions:
+          requestStay:
+            kind: command
+            allow: [guest]
+            inputs:
+              stay: StaySelection
+              at: Instant
+            result: BookingView
+            checks: [pending, decision]
+
       instant-book:
         as: guest
         story: Book an eligible home immediately at the price I reviewed.
@@ -152,6 +198,16 @@ features:
               31 nights.
             expect: The reservation is confirmed without waiting for the host to approve a request.
             basis: documented
+        actions:
+          bookInstantly:
+            kind: command
+            allow: [guest]
+            inputs:
+              stay: StaySelection
+              at: Instant
+            result: BookingView
+            checks: [instant, documented-instant]
+
       manage-calendar:
         as: host
         story: Keep a night free for maintenance without closing it on another home’s calendar.
@@ -164,6 +220,16 @@ features:
         checks:
           block: A manually blocked night prevents a stay spanning that night on that listing. The same
             date on another listing keeps its own availability.
+        actions:
+          blockNight:
+            kind: command
+            allow: [host]
+            inputs:
+              homeId: Id
+              date: Date
+            result: Night
+            checks: [block]
+
       decide-request:
         as: host
         story: Accept or decline a guest’s request while the nights are available.
@@ -191,6 +257,59 @@ features:
             when: A guest has paid when submitting a request for a home that needs host approval.
             expect: The request expires and Airbnb refunds the original payment method.
             basis: documented
+        actions:
+          decideBooking:
+            kind: command
+            allow: [host]
+            inputs:
+              requestId: Id
+              decision: Decision
+              at: Instant
+            result: BookingView
+            checks: [accept, decline, hold, decision, payment]
+            changes:
+              - entity: Request
+                field: state
+                from: pending
+                to: accepted
+                when: Host accepts and payment succeeds.
+              - entity: Request
+                field: state
+                from: pending
+                to: declined
+                when: Host declines.
+              - entity: Request
+                field: state
+                from: pending
+                to: awaiting-payment
+                when: Host accepts and payment fails.
+          expireRequest:
+            kind: command
+            allow: [system]
+            inputs:
+              requestId: Id
+              at: Instant
+            result: BookingView
+            checks: [expire-request, decision]
+            changes:
+              - entity: Request
+                field: state
+                from: pending
+                to: expired
+                when: The host-response window closes.
+          refundExpiredRequest:
+            kind: command
+            allow: [system]
+            inputs:
+              requestId: Id
+            result: RequestCharge
+            checks: [documented-expiry]
+            changes:
+              - entity: RequestCharge
+                field: state
+                from: collected
+                to: refunded
+
       withdraw-request:
         as: guest
         story: Withdraw my unanswered request when I decide on a different home.
@@ -202,6 +321,22 @@ features:
           - status: Read back the closed request.
         checks:
           withdraw: The booking guest can withdraw an unanswered request before host acceptance.
+        actions:
+          withdrawRequest:
+            kind: command
+            allow: [guest]
+            inputs:
+              requestId: Id
+              at: Instant
+            result: BookingView
+            checks: [withdraw, decision]
+            changes:
+              - entity: Request
+                field: state
+                from: pending
+                to: withdrawn
+                when: Guest withdraws before acceptance.
+
       recover-payment:
         as: guest
         story: Correct my payment while the dates are held and see whether the stay is confirmed.
@@ -231,6 +366,38 @@ features:
             expect: Airbnb withdraws the request and the previously blocked dates become available for
               other guests to request.
             basis: documented
+        actions:
+          retryPayment:
+            kind: command
+            allow: [guest]
+            inputs:
+              requestId: Id
+              at: Instant
+            result: BookingView
+            service: payments
+            checks: [recover, decision, payment]
+            changes:
+              - entity: Request
+                field: state
+                from: awaiting-payment
+                to: accepted
+                when: A replacement payment succeeds in time.
+          expirePayment:
+            kind: command
+            allow: [system]
+            inputs:
+              requestId: Id
+              at: Instant
+            result: BookingView
+            service: payments
+            checks: [release, documented-payment, decision, payment]
+            changes:
+              - entity: Request
+                field: state
+                from: awaiting-payment
+                to: withdrawn
+                when: The separate payment window closes.
+
     uses: [price-stay]
 
   manage-a-stay:
@@ -281,6 +448,27 @@ features:
           booker-only: Only the guest who booked the reservation can send a guest-side change.
           change-pending: While a date change awaits the host, the original reservation dates and price
             still apply. The initial booking’s 24-hour response deadline does not apply to this proposal.
+        actions:
+          quoteChange:
+            kind: query
+            allow: [guest]
+            inputs:
+              reservationId: Id
+              proposed: StaySelection
+            result: ChangeQuote
+            checks: [change-quote]
+          proposeChange:
+            kind: command
+            allow: [guest]
+            inputs:
+              reservationId: Id
+              proposed: StaySelection
+              at: Instant
+            result: Change
+            checks: [booker-only, change-pending, terms]
+            errors:
+              booking_guest_required: booker-only
+
       decide-change:
         as: host
         story: Check the proposed dates against my calendar and tell the guest whether I can accommodate
@@ -294,6 +482,27 @@ features:
         checks:
           amend: Host approval applies the revised dates to the same reservation.
           decline-change: If the host declines the change, the original dates and price still apply.
+        actions:
+          decideChange:
+            kind: command
+            allow: [host]
+            inputs:
+              changeId: Id
+              decision: Decision
+            result: Change
+            checks: [amend, decline-change, documented-change, terms]
+            changes:
+              - entity: Change
+                field: state
+                from: pending
+                to: accepted
+                when: The host accepts the proposal.
+              - entity: Change
+                field: state
+                from: pending
+                to: declined
+                when: The host declines the proposal.
+
       reconcile-change:
         as: guest
         story: See the refund or extra charge that goes with the approved change.
@@ -324,6 +533,24 @@ features:
               compare: eq
               target: 0
             basis: proposed
+        actions:
+          reconcileChange:
+            kind: command
+            allow: [system]
+            inputs:
+              changeId: Id
+            result: Adjustment
+            service: payments
+            checks: [settle, reconcile-once, documented-change, net-error]
+          readBalance:
+            kind: query
+            allow: [guest]
+            inputs:
+              reservationId: Id
+            result: Balance
+            service: payments
+            checks: [documented-change, net-error]
+
       read-trip:
         as: guest
         story: Read the booking status and the dates, party and price that apply now.
@@ -337,6 +564,18 @@ features:
           booking-lookup:
             expect: Looking up a missing request or reservation returns a business failure.
             basis: proposed
+        actions:
+          readBooking:
+            kind: query
+            allow: [guest]
+            inputs:
+              id: Id
+              at: Instant
+            result: BookingView
+            checks: [pending, change-pending, booking-lookup, terms]
+            errors:
+              booking_unavailable: booking-lookup
+
       cancel-stay:
         as: guest
         story: See the refund I would receive before deciding whether to give up the stay.
@@ -360,6 +599,30 @@ features:
               time.
             expect: The booking is canceled with no cancellation charge under that policy.
             basis: documented
+        actions:
+          previewCancellation:
+            kind: query
+            allow: [guest]
+            inputs:
+              reservationId: Id
+              at: Instant
+            result: CancellationQuote
+            checks: [preview]
+          cancelStay:
+            kind: command
+            allow: [guest]
+            inputs:
+              reservationId: Id
+              at: Instant
+            result: BookingView
+            checks: [cancel, documented-cancel]
+            changes:
+              - entity: Reservation
+                field: state
+                from: confirmed
+                to: canceled
+                when: The guest explicitly confirms cancellation.
+
       arrive:
         as: traveler
         story: Find the entry instructions for the home I was invited to, even if I arrive before the
@@ -376,6 +639,18 @@ features:
           arrival-window:
             expect: The detailed entry instructions are unavailable before the local release time.
             basis: proposed
+        actions:
+          getArrival:
+            kind: query
+            allow: [traveler]
+            inputs:
+              reservationId: Id
+              at: Instant
+            result: ArrivalDetails
+            checks: [arrival, arrival-window]
+            errors:
+              arrival_not_released: arrival-window
+
       resolve-money-request:
         as: guest
         story: Respond to a financial request about a stay.
@@ -390,6 +665,33 @@ features:
             when: One party sends a monetary request to the other through the Resolution Center.
             expect: The recipient can pay the requested sum, counter with another amount or decline.
             basis: documented
+        actions:
+          respondToMoneyRequest:
+            kind: command
+            allow: [guest]
+            inputs:
+              requestId: Id
+              response: MoneyResponse
+              counterCents: Cents
+            result: MoneyRequest
+            checks: [documented-resolution]
+            changes:
+              - entity: MoneyRequest
+                field: response
+                from: open
+                to: pay
+                when: The recipient selects pay.
+              - entity: MoneyRequest
+                field: response
+                from: open
+                to: counter
+                when: The recipient selects counter.
+              - entity: MoneyRequest
+                field: response
+                from: open
+                to: decline
+                when: The recipient selects decline.
+
     uses: [request-stay, message-host]
 
   finish-a-stay:
@@ -406,6 +708,15 @@ features:
         checks:
           checkout: Show the checkout date and local time for the current reservation together with the
             host’s departure instructions.
+        actions:
+          getCheckout:
+            kind: query
+            allow: [guest]
+            inputs:
+              reservationId: Id
+            result: CheckoutDetails
+            checks: [checkout]
+
       exchange-reviews:
         as: guest
         story: Review the stay independently so the host and I can each describe our experience.
@@ -433,6 +744,32 @@ features:
             expect: A submitted review stays unpublished until the other eligible party submits or the
               14-day review window closes, whichever happens first.
             basis: proposed
+        actions:
+          submitReview:
+            kind: command
+            allow: [guest, host]
+            inputs:
+              reservationId: Id
+              body: Text
+              at: Instant
+            result: Review
+            checks: [blind, ineligible, reviews]
+            errors:
+              ineligible_review: ineligible
+          publishReviews:
+            kind: command
+            allow: [system]
+            inputs:
+              reservationId: Id
+              at: Instant
+            result: Review[]
+            checks: [publish, reviews]
+            changes:
+              - entity: Review
+                field: state
+                from: unpublished
+                to: published
+                when: Both parties submit or the review window closes.
 
 platforms:
   web:

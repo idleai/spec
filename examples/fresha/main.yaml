@@ -40,6 +40,23 @@ features:
           bookSlot-slot-taken:
             expect: Competing bookings cannot occupy the same slot.
             basis: proposed
+        actions:
+          bookSlot:
+            kind: command
+            allow: [client]
+            inputs:
+              appointment: Id
+              slot: Id
+            result: Appointment
+            checks: [book, bookSlot-slot-taken]
+            errors:
+              slot_taken: bookSlot-slot-taken
+            changes:
+              - entity: Appointment
+                field: status
+                from: null
+                to: confirmed
+
       find-available-time:
         as: scheduler
         story: Intersect service and staff availability.
@@ -54,6 +71,18 @@ features:
           availability:
             expect: No 08:00 slot is offered. The first possible start is 09:00 within the shared availability.
             basis: documented
+        actions:
+          findOpenSlots:
+            kind: query
+            allow: [scheduler]
+            inputs:
+              serviceOpens: Count
+              staffStarts: Count
+              resourceOpens: Count
+              locationOpens: Count
+            result: Slot[]
+            checks: [availability]
+
       join-as-client:
         as: client
         story: Create an account and discover salons I can book.
@@ -84,6 +113,23 @@ features:
           moveBooking-slot-taken:
             expect: A failed move preserves the original slot and linked records.
             basis: proposed
+        actions:
+          moveBooking:
+            kind: command
+            allow: [scheduler]
+            inputs:
+              appointment: Id
+              slot: Id
+            result: Appointment
+            checks: [reschedule, moveBooking-slot-taken]
+            errors:
+              slot_taken: moveBooking-slot-taken
+            changes:
+              - entity: Appointment
+                from: original slot
+                to: new slot
+                when: The new slot is available. Preserve the appointment ID, notes and forms.
+
       cancel-appointment:
         as: scheduler
         story: Free a canceled appointment slot.
@@ -101,6 +147,27 @@ features:
             expect: The slot is freed and the cancellation remains in the appointment list and the client's
               profile.
             basis: documented
+        actions:
+          cancelBooking:
+            kind: command
+            allow: [scheduler]
+            inputs:
+              appointment: Id
+            result: Appointment
+            checks: [cancel]
+            changes:
+              - entity: Appointment
+                field: status
+                from: confirmed
+                to: canceled
+          readBooking:
+            kind: query
+            allow: [scheduler]
+            inputs:
+              appointment: Id
+            result: Appointment
+            checks: [cancel]
+
       assign-team-access:
         as: administrator
         story: Give named roles different access.
@@ -117,6 +184,28 @@ features:
             expect: Access to managing the catalog and to payments is governed by the permissions assigned
               to each role.
             basis: documented
+        actions:
+          setRoleAccess:
+            kind: command
+            allow: [administrator]
+            inputs:
+              role: Role
+              catalog: Flag
+              payments: Flag
+            result: RoleAccess
+            checks: [permission]
+            changes:
+              - entity: RolePolicy
+                from: configured
+                to: updated
+          roleAccess:
+            kind: query
+            allow: [administrator]
+            inputs:
+              role: Role
+            result: RoleAccess
+            checks: [permission]
+
       inspect-calendar:
         as: scheduler
         story: See the schedule across staff and open one appointment in context.
@@ -158,6 +247,16 @@ features:
           protect:
             expect: The client must supply the required payment or card details to secure the appointment.
             basis: documented
+        actions:
+          bookingRequirements:
+            kind: query
+            allow: [client]
+            inputs:
+              requiresCard: Flag
+              deposit: Count
+            result: Protection
+            checks: [protect]
+
       price-late-cancellation:
         as: scheduler
         story: Limit the late cancellation charge.
@@ -171,6 +270,17 @@ features:
           fee:
             expect: The amount the business may charge is bounded by the fee the client agreed to.
             basis: documented
+        actions:
+          cancellationCharge:
+            kind: query
+            allow: [scheduler]
+            inputs:
+              requested: Count
+              agreed: Count
+            result: Count
+            service: payments
+            checks: [fee]
+
       refund-deposit:
         as: scheduler
         story: Return a deposit while retaining the booking.
@@ -185,6 +295,19 @@ features:
             expect: The refund goes back to the original payment method and the appointment stays in the
               calendar.
             basis: documented
+        actions:
+          refundDeposit:
+            kind: command
+            allow: [scheduler]
+            inputs:
+              appointment: Id
+            result: DepositReturn
+            service: payments
+            checks: [deposit]
+            changes:
+              - entity: Appointment
+                from: deposit-held
+                to: deposit-returned
 
 platforms:
   web:

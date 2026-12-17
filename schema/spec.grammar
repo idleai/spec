@@ -22,9 +22,11 @@ flow-entries          → id ":" flow flow-entries?
 flows                 → "flows:" "{" flow-entries "}"
 uses                  → "uses:" ids
 
-flow                  → "{" "as:" id "story:" prose when? flow-service? platform-list? flow-body "}"
+flow                  → "{" "as:" id "story:" prose when? flow-service? platform-list? flow-body actions? "}"
 when                  → "when:" prose
 flow-service          → "service:" id
+action-entries        → id ":" action action-entries?
+actions               → "actions:" "{" action-entries "}"
 
 flow-body             → step-list checks-field?
 flow-body             → "checks:" checks
@@ -50,6 +52,25 @@ basis-field           → "basis:" basis
 metric                → "metric:" object
 
 basis                 → "observed" | "documented" | "proposed"
+action                → "{" signature "kind:" "query" empty-changes? "}"
+action                → "{" signature "kind:" "command" change-list? "}"
+empty-changes         → "changes:" "[" "]"
+changes               → change changes?
+change-list           → "changes:" "[" changes? "]"
+
+signature             → allow? "result:" type-name inputs? signature-service? check-list? errors?
+allow                 → "allow:" ids
+type-name-entries     → id ":" type-name type-name-entries?
+inputs                → "inputs:" "{" type-name-entries? "}"
+signature-service     → "service:" id
+id-items              → id id-items?
+check-list            → "checks:" "[" id-items? "]"
+id-pairs              → id ":" id id-pairs?
+errors                → "errors:" "{" id-pairs? "}"
+
+change                → "{" "entity:" id field? "from:" value "to:" value when? "}"
+field                 → "field:" id
+
 includes              → "{" includes-model? "}"
 includes-model        → "model:" "{" model-source "}"
 
@@ -63,11 +84,9 @@ platform-source       → "file:" prose
 platform-source       → "document:" platform
 
 view-format           → "html" | "swiftui" | "json"
-model                 → "{" types? actions? storage-field? services? context? sources? notes? "}"
+model                 → "{" types? storage-field? services? context? sources? notes? "}"
 domain-schema-entries → id ":" domain-schema domain-schema-entries?
 types                 → "types:" "{" domain-schema-entries? "}"
-action-entries        → id ":" action action-entries?
-actions               → "actions:" "{" action-entries? "}"
 storage-field         → "storage:" storage
 service-entries       → id ":" service service-entries?
 services              → "services:" "{" service-entries? "}"
@@ -78,24 +97,6 @@ sources               → "sources:" "{" source-entries? "}"
 notes                 → "notes:" object
 
 domain-schema         → object | boolean
-action                → "{" signature "kind:" "query" empty-changes? "}"
-action                → "{" signature "kind:" "command" change-list? "}"
-empty-changes         → "changes:" "[" "]"
-changes               → change changes?
-change-list           → "changes:" "[" changes? "]"
-
-signature             → "flow:" id "result:" type-name inputs? signature-service? check-list? errors?
-type-name-entries     → id ":" type-name type-name-entries?
-inputs                → "inputs:" "{" type-name-entries? "}"
-signature-service     → "service:" id
-id-items              → id id-items?
-check-list            → "checks:" "[" id-items? "]"
-id-pairs              → id ":" id id-pairs?
-errors                → "errors:" "{" id-pairs? "}"
-
-change                → "{" "entity:" id field? "from:" value "to:" value when? "}"
-field                 → "field:" id
-
 storage               → "{" resource-list partition? key? keys? relationship-list? "}"
 resource-list         → "resources:" "[" id-items? "]"
 partition             → "partition:" prose

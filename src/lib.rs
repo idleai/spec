@@ -42,7 +42,7 @@ impl Spec {
         &self.view
     }
 
-    /// Actions with their declaring feature and effective platform scope.
+    /// Product-wide action index with the declaring feature, flow and effective platform scope.
     pub fn actions(&self) -> &Value {
         &self.actions
     }
@@ -122,18 +122,28 @@ fn shape(doc: &Value) -> Result<()> {
         validator(&schema).expect("embedded product schema")
     });
     SCHEMA.validate(doc).map_err(|err| {
-        let value = err.instance();
         if err.schema_path().as_str() == "/$defs/action/anyOf"
-            && value["kind"] == "query"
-            && !value["changes"].items().is_empty()
+            && let jsonschema::error::ValidationErrorKind::AnyOf { context } = err.kind()
         {
-            anyhow::anyhow!(
-                "{}: a query cannot change stored state",
-                err.instance_path()
-            )
-        } else {
-            validation_error(err)
+            let value = err.instance();
+            if value["kind"] == "query" && !value["changes"].items().is_empty() {
+                return anyhow::anyhow!(
+                    "{}: a query cannot change stored state",
+                    err.instance_path()
+                );
+            }
+            // Report the offending field from the branch matching the action's kind.
+            for branch in context {
+                if !branch
+                    .iter()
+                    .any(|e| e.instance_path().as_str().ends_with("/kind"))
+                    && let Some(cause) = branch.first()
+                {
+                    return validation_error(cause);
+                }
+            }
         }
+        validation_error(&err)
     })
 }
 
@@ -150,7 +160,7 @@ fn validator(schema: &Value) -> Result<jsonschema::Validator> {
         })
 }
 
-fn validation_error(err: jsonschema::ValidationError<'_>) -> anyhow::Error {
+fn validation_error(err: &jsonschema::ValidationError<'_>) -> anyhow::Error {
     anyhow::anyhow!(
         "{}: {}",
         err.instance_path(),

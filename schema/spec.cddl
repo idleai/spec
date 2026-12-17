@@ -17,7 +17,7 @@ feature = {goal: prose, membership, ? platforms: [+ platform-id], ? checks: chec
 membership = (flows: {+ id => flow}, ? uses: ids // uses: ids)
 flow = {
   as: id, story: prose, ? when: prose, ? service: id, ? platforms: [+ platform-id],
-  flow-body
+  flow-body, ? actions: {+ id => action}
 }
 flow-body = (steps: [+ step], ? checks: checks // checks: checks)
 step = {id => step-body}
@@ -29,6 +29,15 @@ check = prose / structured-check
 structured-check = {expect: prose, ? when: prose, ? basis: basis, ? metric: object}
 basis = "observed" / "documented" / "proposed"
 
+; A flow declares an action once. Any flow may refer to it by ID.
+action = {signature, kind: "query", ? changes: []}
+       / {signature, kind: "command", ? changes: [* change]}
+signature = (
+  ? allow: ids, result: type-name, ? inputs: {* id => type-name},
+  ? service: id, ? checks: [* id], ? errors: {* id => id}
+)
+change = {entity: id, ? field: id, from: any, to: any, ? when: prose}
+
 ; Package references
 includes = {? model: {model-source}}
 model-source = (file: prose // document: model)
@@ -38,18 +47,11 @@ view-format = "html" / "swiftui" / "json"
 
 ; Shared model
 model = {
-  ? types: {* id => domain-schema}, ? actions: {* id => action}, ? storage: storage,
+  ? types: {* id => domain-schema}, ? storage: storage,
   ? services: {* id => service}, ? context: {* id => slot},
   ? sources: {* id => source}, ? notes: object
 }
 domain-schema = object / bool
-action = {signature, kind: "query", ? changes: []}
-       / {signature, kind: "command", ? changes: [* change]}
-signature = (
-  flow: id, result: type-name, ? inputs: {* id => type-name},
-  ? service: id, ? checks: [* id], ? errors: {* id => id}
-)
-change = {entity: id, ? field: id, from: any, to: any, ? when: prose}
 storage = {
   resources: [* id], ? partition: prose, ? key: id, ? keys: {* id => ids},
   ? relationships: [* relationship]

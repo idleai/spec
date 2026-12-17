@@ -12,33 +12,6 @@ types:
       day: {$ref: '#/$defs/Day'}
       status: {enum: [confirmed, canceled]}
 
-actions:
-  reserveDesk:
-    flow: book-desk
-    kind: command
-    inputs: {desk: Id, day: Day}
-    result: Booking
-    checks: [confirmed, conflict, released]
-    errors: {occupied: conflict}
-    changes:
-      - {entity: Booking, field: status, from: null, to: confirmed}
-  readBooking:
-    flow: read-booking
-    kind: query
-    inputs: {id: Id}
-    result: Booking
-    checks: [confirmed, private, released]
-    errors: {unavailable: private}
-  cancelBooking:
-    flow: cancel-booking
-    kind: command
-    inputs: {id: Id}
-    result: Booking
-    checks: [released, owner-only]
-    errors: {unavailable: owner-only}
-    changes:
-      - {entity: Booking, field: status, from: confirmed, to: canceled}
-
 storage:
   resources: [Booking]
   keys: {Booking: [id]}

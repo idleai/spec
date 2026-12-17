@@ -38,6 +38,27 @@ features:
           trips:
             expect: The saved property is available there for the traveler to revisit.
             basis: documented
+        actions:
+          saveStay:
+            kind: command
+            allow: [traveler]
+            inputs:
+              trip: Id
+              property: Id
+            result: Trip
+            checks: [trips]
+            changes:
+              - entity: Trip
+                from: planning
+                to: planning
+          readTrip:
+            kind: query
+            allow: [traveler]
+            inputs:
+              trip: Id
+            result: Trip
+            checks: [trips]
+
       choose-payment-timing:
         as: traveler
         story: Select how a stay is paid for.
@@ -52,6 +73,16 @@ features:
             expect: The traveler can see the rate and terms. The property normally collects payment in
               local currency at the stay or at the time disclosed during booking.
             basis: documented
+        actions:
+          collectionTerms:
+            kind: query
+            allow: [traveler]
+            inputs:
+              timing: Timing
+              currency: Text
+            result: Collection
+            checks: [timing]
+
       check-booked-fare:
         as: traveler
         story: Evaluate a separate flight fare.
@@ -66,6 +97,15 @@ features:
             expect: The airline's fare restrictions govern the available change or cancellation and associated
               charges.
             basis: documented
+        actions:
+          readFare:
+            kind: query
+            allow: [traveler]
+            inputs:
+              fare: Id
+            result: Fare
+            checks: [flight]
+
       start-travel-account:
         as: traveler
         story: Enter Expedia with an account or reach the travel search form.
@@ -98,6 +138,17 @@ features:
             expect: The partner receives the updated price for the traveler to review before proceeding
               with the booking link.
             basis: documented
+        actions:
+          checkRate:
+            kind: query
+            allow: [integration]
+            inputs:
+              rate: Id
+              quoted: Count
+            result: PriceCheck
+            service: rapid
+            checks: [reprice]
+
       update-room-supply:
         as: property
         story: Update sellable rooms and rates.
@@ -111,6 +162,21 @@ features:
           supply:
             expect: The partner can manage the property's sellable inventory and prices in Partner Central.
             basis: documented
+        actions:
+          updateRate:
+            kind: command
+            allow: [property]
+            inputs:
+              rate: Id
+              price: Count
+              inventory: Count
+            result: RoomRate
+            service: rapid
+            checks: [supply]
+            changes:
+              - entity: RoomRate
+                from: available
+                to: updated
 
   manage-a-booking:
     goal: Manage a booked itinerary and its financial consequences.
@@ -130,6 +196,21 @@ features:
             expect: Expedia sends the confirmation to that address with the travel service and its price.
             basis: documented
             when: A traveler has completed a stay booking and supplied a contact email address.
+        actions:
+          queueConfirmation:
+            kind: command
+            allow: [system]
+            inputs:
+              reservation: Id
+            result: Notice
+            service: mail
+            checks: [confirm]
+            changes:
+              - entity: Notice
+                field: state
+                from: null
+                to: queued
+
       review-hotel-cancellation:
         as: traveler
         story: Price a cancellation before committing.
@@ -144,6 +225,16 @@ features:
             expect: The property's cancellation terms apply, and any additional Expedia administration
               fee is disclosed before the traveler agrees.
             basis: documented
+        actions:
+          priceCancellation:
+            kind: query
+            allow: [traveler]
+            inputs:
+              supplierFee: Count
+              administration: Count
+            result: CancellationPrice
+            checks: [cancel]
+
       settle-trip-rewards:
         as: traveler
         story: Convert pending loyalty earnings after travel.
@@ -159,6 +250,21 @@ features:
             expect: Pending rewards cannot be redeemed. They become available after completed travel and
               the applicable posting period.
             basis: documented
+        actions:
+          postEarnings:
+            kind: command
+            allow: [system]
+            inputs:
+              reservation: Id
+              traveled: Flag
+              postingWindowElapsed: Flag
+            result: Reward
+            checks: [rewards]
+            changes:
+              - entity: Reward
+                from: pending
+                to: available
+
       cancel-activity:
         as: traveler
         story: Look up an activity booking, inspect its supplier's rules and find the canceled activity.

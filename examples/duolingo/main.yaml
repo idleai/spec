@@ -36,6 +36,20 @@ features:
             basis: documented
             when: A learner already has a course in the mobile app.
         when: An existing learner opens the course picker.
+        actions:
+          addCourse:
+            kind: command
+            allow: [learner]
+            inputs:
+              course: Id
+            result: Course
+            checks: [course]
+            changes:
+              - entity: Course
+                field: current
+                from: null
+                to: 1
+
       find-starting-level:
         as: learner
         story: Place an experienced learner ahead.
@@ -50,6 +64,21 @@ features:
             expect: The learner can skip units based on their result and revisit content marked complete
               by placement.
             basis: documented
+        actions:
+          placeLearner:
+            kind: command
+            allow: [learner]
+            inputs:
+              course: Id
+              firstUnit: Count
+            result: Course
+            checks: [placement]
+            changes:
+              - entity: Course
+                from: first unit
+                to: assigned starting unit
+                when: An assessment places the learner ahead.
+
       start-learning:
         as: learner
         story: Choose a language, daily goal and starting point for a new learning path.
@@ -74,6 +103,21 @@ features:
           earn:
             expect: The learner earns XP for completion.
             basis: documented
+        actions:
+          finishLesson:
+            kind: command
+            allow: [learner]
+            inputs:
+              learner: Id
+              lesson: Id
+              xpAward: Count
+            result: Progress
+            checks: [earn]
+            changes:
+              - entity: Progress
+                from: in-practice
+                to: credited
+
       revisit-section:
         as: learner
         story: Revisit a previous course section.
@@ -91,6 +135,18 @@ features:
           openSection-locked:
             expect: An unearned future unit cannot be opened by the review flow in this example.
             basis: proposed
+        actions:
+          openSection:
+            kind: query
+            allow: [learner]
+            inputs:
+              course: Id
+              unit: Count
+            result: Course
+            checks: [review, openSection-locked]
+            errors:
+              locked: openSection-locked
+
       practice-a-skill:
         as: learner
         story: Find targeted skill practice on mobile.
@@ -105,6 +161,16 @@ features:
             expect: The learner can start that targeted skill independently of the next lesson in the
               path.
             basis: documented
+        actions:
+          startPractice:
+            kind: query
+            allow: [learner]
+            inputs:
+              skill: Skill
+              offered: Flag
+            result: Practice
+            checks: [practice]
+
       account-for-energy:
         as: learner
         story: Treat end-of-lesson mistake review differently.
@@ -118,6 +184,17 @@ features:
           energy:
             expect: Regular lesson activity uses Energy and the end-of-lesson mistake review costs none.
             basis: documented
+        actions:
+          exerciseCost:
+            kind: query
+            allow: [learner]
+            inputs:
+              mode: Meter
+              phase: Phase
+              regularUnits: Count
+            result: ExerciseCost
+            checks: [energy]
+
       review-mistakes:
         as: learner
         story: Return to mistakes from earlier exercises for another attempt.
@@ -141,6 +218,21 @@ features:
           streak:
             expect: The freeze covers the gap so the existing streak continues.
             basis: documented
+        actions:
+          advancePracticeDay:
+            kind: command
+            allow: [learner]
+            inputs:
+              learner: Id
+              day: Count
+              practiced: Flag
+            result: Progress
+            checks: [streak]
+            changes:
+              - entity: Progress
+                from: active
+                to: advanced
+
       share-family-plan:
         as: manager
         story: Share a subscription using separate accounts.
@@ -159,6 +251,22 @@ features:
           acceptFamilyInvite-plan-full:
             expect: A full plan cannot admit another separate learner.
             basis: proposed
+        actions:
+          acceptFamilyInvite:
+            kind: command
+            allow: [learner]
+            inputs:
+              plan: Id
+              learner: Id
+            result: Subscription
+            checks: [family, acceptFamilyInvite-plan-full]
+            errors:
+              plan_full: acceptFamilyInvite-plan-full
+            changes:
+              - entity: Subscription
+                from: invited
+                to: joined
+
       manage-freezes:
         as: learner
         story: Check freeze coverage and the options for refilling it.

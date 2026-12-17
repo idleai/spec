@@ -28,6 +28,18 @@ features:
             expect: The sender can review the proposed transfer for that recipient, amount and currency
               before paying.
             basis: documented
+        actions:
+          previewTransfer:
+            kind: query
+            allow: [sender]
+            inputs:
+              recipient: Id
+              amount: Count
+              source: Text
+              target: Text
+            result: TransferPreview
+            checks: [send]
+
       verify-address:
         as: sender
         story: Supply acceptable proof of address.
@@ -42,6 +54,19 @@ features:
             expect: The document must show the account holder's full name and the same home address recorded
               on the account.
             basis: documented
+        actions:
+          checkAddressProof:
+            kind: query
+            allow: [sender]
+            inputs:
+              profileName: Text
+              profileAddress: Text
+              documentName: Text
+              documentAddress: Text
+              clear: Flag
+            result: AddressMatch
+            checks: [address]
+
       receive-domestic-usd:
         as: sender
         story: Receive a domestic USD payment.
@@ -58,6 +83,15 @@ features:
           receive:
             expect: The payer can use those details for an eligible domestic ACH credit.
             basis: documented
+        actions:
+          domesticUsdDetails:
+            kind: query
+            allow: [sender]
+            inputs:
+              account: Id
+            result: AccountDetails
+            checks: [receive]
+
       open-wise:
         as: sender
         story: Open Wise and find the sign-in and registration choices.
@@ -101,6 +135,19 @@ features:
             expect: Wise uses the live rate at receipt once the guarantee has expired, subject to its
               protective rate limits.
             basis: documented
+        actions:
+          chooseRate:
+            kind: query
+            allow: [sender]
+            inputs:
+              deadlineMinute: Count
+              receivedMinute: Count
+              guaranteed: Count
+              live: Count
+              withinLimit: Flag
+            result: FxDecision
+            checks: [quote]
+
       fund-scheduled-transfer:
         as: sender
         story: Handle an underfunded scheduled transfer.
@@ -114,6 +161,27 @@ features:
           funding:
             expect: The scheduled payment fails when its funding balance cannot cover the transfer.
             basis: documented
+        actions:
+          dispatchScheduled:
+            kind: command
+            allow: [sender]
+            inputs:
+              transfer: Id
+              available: Count
+            result: Transfer
+            checks: [funding]
+            changes:
+              - entity: Transfer
+                field: state
+                from: scheduled
+                to: failed
+                when: The balance falls below the sending amount.
+              - entity: Transfer
+                field: state
+                from: scheduled
+                to: dispatched
+                when: The balance covers the transfer at dispatch.
+
       add-money:
         as: sender
         story: Choose an amount to add to a currency balance and see whether it was credited.
@@ -159,6 +227,23 @@ features:
             expect: After the cancellation cutoff this scheduled instruction cannot be canceled through
               the example action.
             basis: proposed
+        actions:
+          cancelSchedule:
+            kind: command
+            allow: [sender]
+            inputs:
+              transfer: Id
+              minute: Count
+            result: Transfer
+            checks: [schedule, cancelSchedule-cutoff-passed]
+            errors:
+              cutoff_passed: cancelSchedule-cutoff-passed
+            changes:
+              - entity: Transfer
+                field: state
+                from: scheduled
+                to: canceled
+
       request-return:
         as: sender
         story: Handle a completed payment sent in error.
@@ -175,6 +260,16 @@ features:
             expect: The sender cannot cancel it in Wise. The recipient must ask their bank to reject the
               payment for a return.
             basis: documented
+        actions:
+          returnRoute:
+            kind: query
+            allow: [recipient]
+            inputs:
+              transfer: Id
+            result: ReturnRoute
+            service: bank
+            checks: [recall]
+
       cancel-unpaid-transfer:
         as: sender
         story: Act on the current transfer status.
@@ -194,6 +289,28 @@ features:
           cancelUnpaid-already-completed:
             expect: A completed transfer cannot be canceled through its unpaid-transfer action.
             basis: proposed
+        actions:
+          readTransfer:
+            kind: query
+            allow: [sender]
+            inputs:
+              transfer: Id
+            result: Transfer
+            checks: [inflight]
+          cancelUnpaid:
+            kind: command
+            allow: [sender]
+            inputs:
+              transfer: Id
+            result: Transfer
+            checks: [inflight, cancelUnpaid-already-completed]
+            errors:
+              already_completed: cancelUnpaid-already-completed
+            changes:
+              - entity: Transfer
+                field: state
+                from: unpaid
+                to: canceled
 
 platforms:
   web:

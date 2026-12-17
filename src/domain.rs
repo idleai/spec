@@ -124,7 +124,7 @@ impl Types {
                 {
                     schema
                         .validate(value)
-                        .map_err(validation_error)
+                        .map_err(|err| validation_error(&err))
                         .with_context(|| format!("Invalid value for {name}.{field}"))?;
                 }
             }

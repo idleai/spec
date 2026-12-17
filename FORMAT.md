@@ -10,7 +10,7 @@ Write the `spec/product` entry in [main.yaml](examples/eventbrite/main.yaml). Th
 | `product` | A `name`, a `purpose` and a `roles` map describing at least one role. |
 | `features` | One or more features, each with a `goal` and at least one flow defined in `flows` or referenced in `uses`. |
 
-Feature, flow and step order matters. Flow IDs and check IDs must each be unique across the product. Step IDs must be unique within their flow.
+Feature, flow and step order matters. Flow IDs, action IDs and check IDs must each be unique across the product. Step IDs must be unique within their flow.
 
 ## Roles
 
@@ -56,12 +56,33 @@ buy-ticket:
     issueOrder-sold-out:
       expect: An exhausted date cannot issue another ticket.
       basis: proposed
+  actions:
+    issueOrder:
+      kind: command
+      allow: [attendee]
+      inputs: {admission: Id, order: Id, price: Count}
+      result: Order
+      checks: [buy, issueOrder-sold-out]
+      errors: {sold_out: issueOrder-sold-out}
+      changes:
+        - {entity: Order, field: status, from: null, to: issued}
 ```
 
 - Give each step one key. Describe it in prose or with `intent`. A step may also call an action with `perform` or a flow with `use`, never both.
 - A feature’s `uses` shares an existing flow. A step’s `use` calls it at that point. Calls cannot form cycles.
 - Write conditions in plain language under `when` on a flow, step or check.
 - Flows inherit their feature’s `platforms` and may narrow the list.
+
+## Actions
+
+Declare each action once under its flow’s `actions`. Any flow can call it by ID with `perform`, even before its declaration. Screen bindings use the same ID. For example, in [Airbnb](examples/airbnb/main.yaml), `message-host` defines `sendMessage` and `choose-a-home` reuses it for the host’s reply.
+
+- Set `allow` to a nonempty list of distinct IDs from `product.roles`. For each `perform`, the compiler checks the step’s `as`, falling back to the calling flow’s `as`. In Airbnb, `allow: [guest, host]` lets both parties send a message.
+- Omitting `allow` leaves the action without a role restriction. The compiler checks the written steps. The application still handles permissions and record ownership at runtime.
+- Each action needs a `kind` and a `result` type. Map `inputs` to types and `errors` to IDs in the action’s `checks`.
+- A `query` reads state. A `command` may declare `changes` to a stored `entity`. Supply a `field` to validate `from` and `to` against its type. A null origin means creation and a list gives alternative origins.
+
+To migrate an older package, move each `model.actions` entry into the flow named by its `flow` field, then remove that field. Review every `perform` that calls the action when choosing its `allow` list.
 
 ## Checks
 
@@ -85,13 +106,11 @@ includes:
   model: {file: model.yaml}
 ```
 
-### Types and actions
+### Shared model
 
 Define [model types](examples/eventbrite/model.yaml) with JSON Schema. Use `#/$defs/Ticket` inside a schema and `Ticket[]` for an array in an action signature.
 
-Each action declares its owning `flow`, `kind` and `result`. Map `inputs` to types and `errors` to IDs in the action’s `checks`.
-
-A `query` reads state. A `command` may declare `changes` to a stored `entity`. Supply a `field` to validate `from` and `to` against its type. A null origin means creation and a list gives alternative origins.
+The model also declares stored resources and relationships, services used by flows and actions, context for screen bindings and sources for documented checks.
 
 ### Platform mapping
 

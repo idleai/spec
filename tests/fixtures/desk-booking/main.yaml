@@ -24,6 +24,17 @@ features:
         checks:
           confirmed: The saved booking identifies the desk, date and member.
           conflict: A second booking for the same desk and day fails while the first is active.
+        actions:
+          reserveDesk:
+            kind: command
+            allow: [member]
+            inputs: {desk: Id, day: Day}
+            result: Booking
+            checks: [confirmed, conflict, released]
+            errors: {occupied: conflict}
+            changes:
+              - {entity: Booking, field: status, from: null, to: confirmed}
+
       read-booking:
         as: member
         story: Look up one of my bookings by its reference.
@@ -31,6 +42,14 @@ features:
           - open: {perform: readBooking}
         checks:
           private: Only the owner can read a booking. Other members receive the same error as for an unknown reference.
+        actions:
+          readBooking:
+            kind: query
+            allow: [member]
+            inputs: {id: Id}
+            result: Booking
+            checks: [confirmed, private, released]
+            errors: {unavailable: private}
 
   release:
     goal: Make my desk available to a coworker when my plans change.
@@ -47,6 +66,16 @@ features:
         checks:
           released: The original booking remains canceled when a coworker books the same desk and date.
           owner-only: Another member cannot cancel the booking or learn whether it exists.
+        actions:
+          cancelBooking:
+            kind: command
+            allow: [member]
+            inputs: {id: Id}
+            result: Booking
+            checks: [released, owner-only]
+            errors: {unavailable: owner-only}
+            changes:
+              - {entity: Booking, field: status, from: confirmed, to: canceled}
 
 platforms:
   web: {file: web.yaml, view_format: html}

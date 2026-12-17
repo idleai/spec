@@ -2,7 +2,7 @@
 
 `spec` is a format for **spec-driven development**. Our goal is to build a library of static product blueprints that humans and AI agents can read, refine and use as a shared source of truth for what to build.
 
-Each blueprint should capture as much product behavior as possible in files you can review without running the application. `main.yaml` describes who the product is for, what they can do and what each flow should achieve. An optional `model.yaml` defines the data types, actions and state changes behind those flows.
+Each blueprint should capture as much product behavior as possible in files you can review without running the application. In `main.yaml`, flows describe what each role does and define the actions that read or change state. An optional `model.yaml` supplies shared types, storage, services, context and sources.
 
 The CLI validates blueprints. The [Rust library](src/lib.rs) also supports dependency analysis and self-contained exports.
 
@@ -40,13 +40,13 @@ cargo run --locked -- check examples/eventbrite/main.yaml
 cargo run --locked -- check examples
 ```
 
-In Eventbrite’s [`check-in-ticket` flow](examples/eventbrite/main.yaml), the first scan admits the ticket holder. The [model](examples/eventbrite/model.yaml) connects a second scan’s `already_used` error to the check that prevents a second admission.
+In Eventbrite’s [`check-in-ticket` flow](examples/eventbrite/main.yaml), `scanTicket` allows staff to admit a ticket holder. The action connects a second scan’s `already_used` error to the check that prevents a second admission.
 
 ## Author a product
 
 Imagine a café that gives customers one stamp per paid order. Sometimes the register retries a request after a timeout. How do you make sure the same order never earns two stamps?
 
-**Describe the rule.** Create a `coffee/` directory at the repository root and save this as `coffee/main.yaml`. Start with one customer's card.
+**Describe the rule and action.** Create a `coffee/` directory at the repository root and save this as `coffee/main.yaml`. The `earn-stamp` flow defines `stampOrder`. Its `allow` list names the roles that can perform it.
 
 ```yaml
 format: spec/product
@@ -67,9 +67,16 @@ features:
           - stamp: {perform: stampOrder}
         checks:
           one-per-order: Scanning the same receipt again leaves the count unchanged.
+        actions:
+          stampOrder:
+            kind: command
+            allow: [barista]
+            inputs: {order: OrderId}
+            result: StampCount
+            checks: [one-per-order]
 ```
 
-**Define the action.** Append this block to the same file, with `includes` aligned with `features`. The model defines the input and result of `stampOrder` and links it to the `one-per-order` check.
+**Define the types.** Append this block to the same file, with `includes` aligned with `features`. The model defines the input and result types used by `stampOrder`.
 
 ```yaml
 includes:
@@ -78,13 +85,6 @@ includes:
       types:
         OrderId: {type: string}
         StampCount: {type: integer, minimum: 0}
-      actions:
-        stampOrder:
-          kind: command
-          flow: earn-stamp
-          inputs: {order: OrderId}
-          result: StampCount
-          checks: [one-per-order]
 ```
 
 **Validate the blueprint.** Check the package from the repository root.

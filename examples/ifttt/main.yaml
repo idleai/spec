@@ -35,6 +35,15 @@ features:
               intent: Inspect suggested automations.
               perform: getRecommendations
           - explore: Continue exploring the catalog.
+        actions:
+          getRecommendations:
+            kind: query
+            allow: [member]
+            result: Recommendation[]
+            checks: [authenticated]
+            errors:
+              sign_in_required: authenticated
+
       browse-services:
         as: member
         story: Before configuring an automation, see which service accounts are available.
@@ -43,6 +52,14 @@ features:
           - browse:
               intent: Inspect the service entries.
               perform: listConnections
+        actions:
+          listConnections:
+            kind: query
+            allow: [member]
+            result: Connection[]
+            checks: [authenticated]
+            errors:
+              sign_in_required: authenticated
 
   applets:
     goal: Choose a trigger and an action, save the Applet, and manage it later.
@@ -79,6 +96,23 @@ features:
               a song to a playlist.
             expect: The completed Applet becomes available in My Applets.
             basis: documented
+        actions:
+          createApplet:
+            kind: command
+            allow: [member]
+            inputs:
+              draft: AppletDraft
+            result: Applet
+            checks: [valid-applet, authenticated, recorded-runs, documented-create]
+            errors:
+              incomplete_draft: valid-applet
+              sign_in_required: authenticated
+            changes:
+              - entity: Applet
+                field: state
+                from: null
+                to: active
+
       inspect-applet:
         as: member
         story: Find a saved Applet and inspect its current configuration.
@@ -97,6 +131,25 @@ features:
           saved-readable:
             expect: The owner can read back the saved Applet and its current state.
             basis: proposed
+        actions:
+          listApplets:
+            kind: query
+            allow: [member]
+            result: Applet[]
+            checks: [authenticated, documented-create]
+            errors:
+              sign_in_required: authenticated
+          getApplet:
+            kind: query
+            allow: [member]
+            inputs:
+              appletId: Id
+            result: Applet
+            checks: [archive-state, private-applet, authenticated, saved-readable]
+            errors:
+              unavailable: private-applet
+              sign_in_required: authenticated
+
       archive-applet:
         as: member
         story: Retire an automation and see its archived state when reading it again.
@@ -123,6 +176,47 @@ features:
           service-required:
             expect: Restoring the example Applet requires both of its service connections.
             basis: proposed
+        actions:
+          archiveApplet:
+            kind: command
+            allow: [member]
+            inputs:
+              appletId: Id
+            result: Applet
+            checks: [archive-state, private-applet, authenticated, documented-archive]
+            errors:
+              unavailable: private-applet
+              sign_in_required: authenticated
+            changes:
+              - entity: Applet
+                field: state
+                from: [active, disabled, archived]
+                to: archived
+          listActiveApplets:
+            kind: query
+            allow: [member]
+            result: Applet[]
+            checks: [documented-archive, authenticated]
+            errors:
+              sign_in_required: authenticated
+          restoreApplet:
+            kind: command
+            allow: [member]
+            inputs:
+              appletId: Id
+            result: Applet
+            checks: [documented-archive, authenticated, private-applet, service-required]
+            errors:
+              sign_in_required: authenticated
+              unavailable: private-applet
+              service_required: service-required
+            changes:
+              - entity: Applet
+                field: state
+                from: archived
+                to: active
+                when: All required connections are present.
+
       authorize-service:
         as: member
         story: Grant an Applet access to my service account.
@@ -137,6 +231,22 @@ features:
             when: An Applet requires an external service that the user has not connected.
             expect: The service connection is available for the Applet after the user grants access.
             basis: documented
+        actions:
+          authorizeService:
+            kind: command
+            allow: [member]
+            inputs:
+              service: Id
+              label: Id
+            result: Connection
+            checks: [documented-connect, authenticated]
+            errors:
+              sign_in_required: authenticated
+            changes:
+              - entity: Connection
+                from: new
+                to: authorized
+
       suspend-applet:
         as: member
         story: Pause an Applet and resume it with the same configuration.
@@ -153,6 +263,31 @@ features:
             when: An enabled Applet appears in My Applets.
             expect: The owner can temporarily disable and later re-enable the same Applet.
             basis: documented
+        actions:
+          setAppletEnabled:
+            kind: command
+            allow: [member]
+            inputs:
+              appletId: Id
+              enabled: Enabled
+            result: Applet
+            checks: [documented-off, authenticated, private-applet, service-required]
+            errors:
+              sign_in_required: authenticated
+              unavailable: private-applet
+              service_required: service-required
+            changes:
+              - entity: Applet
+                field: state
+                from: active
+                to: disabled
+                when: Pause the Applet.
+              - entity: Applet
+                field: state
+                from: disabled
+                to: active
+                when: Resume the Applet.
+
       remove-service:
         as: member
         story: Remove a service and recover affected Applets after reconnecting.
@@ -174,6 +309,23 @@ features:
             expect: The affected Applets are archived. Reconnecting the service makes it possible to restore
               them from the archive.
             basis: documented
+        actions:
+          removeConnection:
+            kind: command
+            allow: [member]
+            inputs:
+              service: Id
+            result: Applet[]
+            checks: [documented-disconnect, authenticated]
+            errors:
+              sign_in_required: authenticated
+            changes:
+              - entity: Applet
+                field: state
+                from: [active, disabled]
+                to: archived
+                when: The Applet uses the removed service.
+
     uses: [browse-services]
 
   activity:
@@ -199,6 +351,25 @@ features:
             expect: The activity feed distinguishes the run's status and lets the owner investigate the
               affected Applet.
             basis: documented
+        actions:
+          listActivity:
+            kind: query
+            allow: [member]
+            result: ActivityItem[]
+            checks: [authenticated, recorded-runs, documented-history]
+            errors:
+              sign_in_required: authenticated
+          listRuns:
+            kind: query
+            allow: [member]
+            inputs:
+              appletId: Id
+            result: Run[]
+            checks: [private-applet, authenticated, recorded-runs, documented-history]
+            errors:
+              unavailable: private-applet
+              sign_in_required: authenticated
+
       check-polling-interval:
         as: member
         story: Estimate when a polling trigger can pick up a new event on my plan.
@@ -212,6 +383,17 @@ features:
             when: The user is choosing between a polling trigger on Free and one on Pro.
             expect: Free polling checks about hourly and Pro polling checks about every five minutes.
             basis: documented
+        actions:
+          pollingInterval:
+            kind: query
+            allow: [member]
+            inputs:
+              plan: PollingPlan
+            result: Interval
+            checks: [documented-poll, authenticated]
+            errors:
+              sign_in_required: authenticated
+
       filter-action:
         as: member
         story: Skip an action when the trigger data and query results meet my filter condition.
@@ -227,6 +409,17 @@ features:
               event.
             expect: The filter can skip the action after the trigger and any queries have run.
             basis: documented
+        actions:
+          evaluateFilter:
+            kind: query
+            allow: [member]
+            inputs:
+              conditionMatches: Enabled
+              skipOnMatch: Enabled
+            result: FilterResult
+            checks: [documented-filter, authenticated]
+            errors:
+              sign_in_required: authenticated
 
 platforms:
   web:

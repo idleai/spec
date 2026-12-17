@@ -25,6 +25,20 @@ features:
           post:
             expect: The job becomes a posted opportunity for freelancers to submit proposals.
             basis: documented
+        actions:
+          publishJob:
+            kind: command
+            allow: [client]
+            inputs:
+              job: Id
+            result: Job
+            checks: [post]
+            changes:
+              - entity: Job
+                field: state
+                from: draft
+                to: published
+
       submit-proposal:
         as: freelancer
         story: Apply with price and cover letter.
@@ -41,6 +55,26 @@ features:
           submitProposal-job-closed:
             expect: A proposal can be submitted only to a published opening.
             basis: proposed
+        actions:
+          submitProposal:
+            kind: command
+            allow: [freelancer]
+            inputs:
+              proposal: Id
+              bid: Count
+              letter: Text
+              required: Count
+              boost: Count
+            result: Proposal
+            checks: [submit, submitProposal-job-closed, boost]
+            errors:
+              job_closed: submitProposal-job-closed
+            changes:
+              - entity: Proposal
+                field: state
+                from: draft
+                to: submitted
+
       choose-boost:
         as: freelancer
         story: Choose whether to boost a proposal.
@@ -57,6 +91,16 @@ features:
             expect: The regular proposal reaches the client without an optional boost charge. A positive
               bid would add to the required Connects.
             basis: documented
+        actions:
+          priceBoost:
+            kind: query
+            allow: [freelancer]
+            inputs:
+              required: Count
+              optional: Count
+            result: ConnectsCost
+            checks: [boost]
+
       withdraw-and-reapply:
         as: freelancer
         story: Withdraw and reapply to an eligible job.
@@ -76,6 +120,36 @@ features:
             expect: The replacement example requires a withdrawn, unboosted proposal on the still-open
               job.
             basis: proposed
+        actions:
+          withdrawProposal:
+            kind: command
+            allow: [freelancer]
+            inputs:
+              proposal: Id
+            result: Proposal
+            checks: [withdraw]
+            changes:
+              - entity: Proposal
+                field: state
+                from: submitted
+                to: withdrawn
+          reapply:
+            kind: command
+            allow: [freelancer]
+            inputs:
+              previous: Id
+              replacement: Id
+              required: Count
+            result: Proposal
+            checks: [withdraw, reapply-ineligible]
+            errors:
+              ineligible: reapply-ineligible
+            changes:
+              - entity: Proposal
+                field: state
+                from: null
+                to: submitted
+
       shortlist-applicant:
         as: client
         story: Shortlist a submitted applicant.
@@ -89,6 +163,20 @@ features:
           review:
             expect: The client can find that proposal in the shortlisted group.
             basis: documented
+        actions:
+          shortlistProposal:
+            kind: command
+            allow: [client]
+            inputs:
+              proposal: Id
+            result: Proposal
+            checks: [review]
+            changes:
+              - entity: Proposal
+                field: state
+                from: submitted
+                to: shortlisted
+
       set-up-account:
         as: freelancer
         story: Create an account and reach the profile builder.
@@ -156,6 +244,29 @@ features:
           acceptOffer-wrong-freelancer:
             expect: Only the freelancer addressed by the example offer can accept its terms.
             basis: proposed
+        actions:
+          acceptOffer:
+            kind: command
+            allow: [freelancer]
+            inputs:
+              offer: Id
+            result: Offer
+            checks: [hire, acceptOffer-wrong-freelancer]
+            errors:
+              wrong_freelancer: acceptOffer-wrong-freelancer
+            changes:
+              - entity: Offer
+                field: status
+                from: sent
+                to: accepted
+          readContract:
+            kind: query
+            allow: [client]
+            inputs:
+              offer: Id
+            result: Contract
+            checks: [hire]
+
     uses: [publish-job, submit-proposal, shortlist-applicant]
 
   get-paid:
@@ -176,6 +287,22 @@ features:
           milestone:
             expect: The funds release automatically to the freelancer after the review period.
             basis: documented
+        actions:
+          settleMilestone:
+            kind: command
+            allow: [system]
+            inputs:
+              milestone: Id
+              elapsedDays: Count
+            result: Milestone
+            service: escrow
+            checks: [milestone]
+            changes:
+              - entity: Milestone
+                field: state
+                from: review
+                to: released
+
       record-work-time:
         as: freelancer
         story: Distinguish manual time from tracked time.
@@ -189,6 +316,20 @@ features:
           hourly:
             expect: Manual hours appear in the work diary and lack Upwork Hourly Protection.
             basis: documented
+        actions:
+          recordTime:
+            kind: command
+            allow: [freelancer]
+            inputs:
+              entry: Id
+              minutes: Count
+              source: TimeSource
+            result: TimeEntry
+            checks: [hourly]
+            changes:
+              - entity: TimeEntry
+                from: new
+                to: recorded
 
 platforms:
   web:

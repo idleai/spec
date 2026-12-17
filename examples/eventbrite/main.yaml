@@ -26,6 +26,21 @@ features:
             expect: A public event is discoverable through the directory. A private event is restricted
               to the configured link or password.
             basis: documented
+        actions:
+          publishEvent:
+            kind: command
+            allow: [organizer]
+            inputs:
+              event: Id
+              visibility: Visibility
+            result: Event
+            checks: [publish]
+            changes:
+              - entity: Event
+                field: published
+                from: false
+                to: true
+
       allocate-ticket-capacity:
         as: organizer
         story: Limit multi-date admissions.
@@ -41,6 +56,14 @@ features:
             expect: Ticket types distinguish the dates and capacity must reflect the tickets available
               across them.
             basis: documented
+        actions:
+          remainingForDate:
+            kind: query
+            allow: [organizer]
+            inputs:
+              admission: Id
+            result: Admission
+            checks: [capacity]
 
   get-and-manage-tickets:
     goal: Give attendees tickets and handle registration changes.
@@ -63,6 +86,24 @@ features:
           issueOrder-sold-out:
             expect: An exhausted date cannot issue another ticket.
             basis: proposed
+        actions:
+          issueOrder:
+            kind: command
+            allow: [attendee]
+            inputs:
+              admission: Id
+              order: Id
+              price: Count
+            result: Order
+            checks: [buy, issueOrder-sold-out]
+            errors:
+              sold_out: issueOrder-sold-out
+            changes:
+              - entity: Order
+                field: status
+                from: null
+                to: issued
+
       cancel-free-order:
         as: attendee
         story: Cancel a whole free registration.
@@ -79,6 +120,22 @@ features:
           cancelFreeOrder-paid-order:
             expect: A paid order must follow the refund-request flow in this example.
             basis: proposed
+        actions:
+          cancelFreeOrder:
+            kind: command
+            allow: [attendee]
+            inputs:
+              order: Id
+            result: Order
+            checks: [cancel, cancelFreeOrder-paid-order]
+            errors:
+              paid_order: cancelFreeOrder-paid-order
+            changes:
+              - entity: Order
+                field: status
+                from: issued
+                to: canceled
+
       release-one-ticket:
         as: attendee
         story: Release one ticket from a multi-ticket free order.
@@ -93,6 +150,15 @@ features:
             expect: Self-service cancellation applies to the whole order. The organizer handles the single-ticket
               request.
             basis: documented
+        actions:
+          singleTicketOptions:
+            kind: query
+            allow: [attendee]
+            inputs:
+              order: Id
+            result: SingleChange
+            checks: [single]
+
       request-paid-refund:
         as: attendee
         story: Request a paid-ticket refund.
@@ -110,6 +176,32 @@ features:
             expect: The request goes to the organizer for a decision. Submitting the request does not
               itself complete the refund.
             basis: documented
+        actions:
+          requestRefund:
+            kind: command
+            allow: [attendee]
+            inputs:
+              order: Id
+            result: Refund
+            checks: [refund]
+            changes:
+              - entity: Refund
+                field: state
+                from: null
+                to: requested
+          decideRefund:
+            kind: command
+            allow: [organizer]
+            inputs:
+              order: Id
+            result: Refund
+            checks: [refund]
+            changes:
+              - entity: Refund
+                field: state
+                from: requested
+                to: approved
+
       personalize-discovery:
         as: attendee
         story: Choose a location and interests so I can find events and follow organizers.
@@ -136,6 +228,15 @@ features:
           - finish:
               intent: Read the ticket with its admission code.
               perform: retrieveTicket
+        actions:
+          retrieveTicket:
+            kind: query
+            allow: [attendee]
+            inputs:
+              order: Id
+            result: Ticket
+            checks: [buy]
+
       cancel-as-organizer:
         as: organizer
         story: Cancel an order from event management and see the order-list status.
@@ -177,6 +278,22 @@ features:
           scanTicket-already-used:
             expect: The same ticket cannot admit a second attendee.
             basis: proposed
+        actions:
+          scanTicket:
+            kind: command
+            allow: [staff]
+            inputs:
+              ticket: Id
+            result: Ticket
+            checks: [admit, scanTicket-already-used]
+            errors:
+              already_used: scanTicket-already-used
+            changes:
+              - entity: Ticket
+                field: used
+                from: false
+                to: true
+
       reconcile-payout:
         as: organizer
         story: Track a first paid event's settlement.
@@ -191,6 +308,17 @@ features:
             expect: Eventbrite sends the default payout three business days after the event ends. Bank
               processing adds further time.
             basis: documented
+        actions:
+          payoutStatus:
+            kind: query
+            allow: [organizer]
+            inputs:
+              businessDaysSinceEnd: Count
+              bankConfirmed: Flag
+            result: Settlement
+            service: settlement
+            checks: [payout]
+
     uses: [publish-event, buy-ticket, retrieve-ticket]
 
 platforms:

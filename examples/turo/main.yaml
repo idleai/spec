@@ -25,6 +25,16 @@ features:
             expect: The results distinguish cars at the specified pickup location from vehicles available
               nearby.
             basis: documented
+        actions:
+          findPickupCars:
+            kind: query
+            allow: [guest]
+            inputs:
+              location: Text
+              exact: Flag
+            result: Vehicle[]
+            checks: [search]
+
       qualify-to-list:
         as: host
         story: Check US host and vehicle eligibility.
@@ -39,6 +49,18 @@ features:
             expect: Listing requires a Turo account, a host aged at least 21, an eligible vehicle and
               valid insurance.
             basis: documented
+        actions:
+          eligibility:
+            kind: query
+            allow: [host]
+            inputs:
+              hasAccount: Flag
+              age: Count
+              eligibleCar: Flag
+              insured: Flag
+            result: Eligibility
+            checks: [list]
+
       enroll-in-orientation:
         as: host
         story: Register for a host orientation and keep my attendee link.
@@ -74,6 +96,17 @@ features:
           checkout:
             expect: The guest can see the charges for that trip before committing to the booking.
             basis: documented
+        actions:
+          tripCharges:
+            kind: query
+            allow: [guest]
+            inputs:
+              rental: Count
+              protection: Count
+              fee: Count
+            result: Charges
+            checks: [checkout]
+
       cancel-trip:
         as: guest
         story: Review the selected rate’s cancellation terms and see the refund outcome.
@@ -94,6 +127,23 @@ features:
           cancelRefundableTrip-outside-example-window:
             expect: The one-hour full-refund example routes other timings to the applicable rate policy.
             basis: proposed
+        actions:
+          cancelRefundableTrip:
+            kind: command
+            allow: [guest]
+            inputs:
+              trip: Id
+              atMinute: Count
+            result: Cancellation
+            checks: [cancel, cancelRefundableTrip-outside-example-window]
+            errors:
+              outside_example_window: cancelRefundableTrip-outside-example-window
+            changes:
+              - entity: Trip
+                field: state
+                from: booked
+                to: canceled
+
       extend-trip:
         as: guest
         story: Process a guest's trip extension.
@@ -107,6 +157,27 @@ features:
           extend:
             expect: Turo either automatically applies the change or routes it to the host for a decision.
             basis: documented
+        actions:
+          extendTrip:
+            kind: command
+            allow: [guest]
+            inputs:
+              trip: Id
+              untilHour: Count
+              autoEligible: Flag
+            result: Extension
+            checks: [extend]
+            changes:
+              - entity: Extension
+                field: outcome
+                from: null
+                to: pending
+                when: Host review is required.
+              - entity: Extension
+                field: outcome
+                from: null
+                to: applied
+                when: The automatic extension is eligible.
 
   take-and-return-car:
     goal: Manage handover and trip accountability.
@@ -138,6 +209,36 @@ features:
           verifyDriver-missing-photos:
             expect: Handover in this example requires both primary-driver photos and a verifier decision.
             basis: proposed
+        actions:
+          submitDriverPhotos:
+            kind: command
+            allow: [guest]
+            inputs:
+              trip: Id
+              license: Flag
+              selfie: Flag
+            result: Trip
+            checks: [checkin]
+            changes:
+              - entity: Trip
+                from: awaiting-documents
+                to: submitted
+          verifyDriver:
+            kind: command
+            allow: [host]
+            inputs:
+              trip: Id
+            result: Trip
+            checks: [checkin, verifyDriver-missing-photos]
+            errors:
+              missing_photos: verifyDriver-missing-photos
+            changes:
+              - entity: Trip
+                field: verified
+                from: false
+                to: true
+                when: The host accepts both primary-driver photos.
+
       report-trip-damage:
         as: host
         story: Report post-trip damage in time.
@@ -151,6 +252,20 @@ features:
           damage:
             expect: The report meets the reporting deadline. A later report may be ineligible for reimbursement.
             basis: documented
+        actions:
+          fileDamageReport:
+            kind: command
+            allow: [host]
+            inputs:
+              trip: Id
+              reportHour: Count
+            result: DamageReport
+            checks: [damage]
+            changes:
+              - entity: DamageReport
+                from: new
+                to: filed
+
       change-return-location:
         as: guest
         story: Request a different return location.
@@ -168,6 +283,24 @@ features:
           requestReturnPlace-unsupported:
             expect: A return-location request identifies a location supported by the host.
             basis: proposed
+        actions:
+          requestReturnPlace:
+            kind: command
+            allow: [guest]
+            inputs:
+              trip: Id
+              place: Text
+              supported: Flag
+            result: ReturnChange
+            checks: [handover, requestReturnPlace-unsupported]
+            errors:
+              unsupported: requestReturnPlace-unsupported
+            changes:
+              - entity: ReturnChange
+                field: outcome
+                from: null
+                to: pending
+
     uses: [book-car]
 
 platforms:

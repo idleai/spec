@@ -145,8 +145,46 @@ fn recursive_composition_and_duplicates_are_rejected() {
         root["features"]["reserve"]["flows"]["book-desk"].clone();
     reject(root, "Duplicate shared flow");
     let mut root = state();
+    root["features"]["release"]["flows"]["cancel-booking"]["actions"]["readBooking"] =
+        root["features"]["reserve"]["flows"]["read-booking"]["actions"]["readBooking"].clone();
+    reject(root, "Duplicate action: readBooking");
+    let mut root = state();
     root["product"]["checks"] = json!({"confirmed":"Duplicate."});
     reject(root, "Duplicate check");
+}
+
+#[test]
+fn shared_actions_check_the_role_at_each_call() -> Result<()> {
+    let mut doc = state();
+    doc["product"]["roles"]["visitor"] = json!("A guest at the office.");
+    // The caller precedes the flow that declares readBooking.
+    let book = &mut doc["features"]["reserve"]["flows"]["book-desk"];
+    book["as"] = json!("visitor");
+    book["steps"][0]["choose"] = json!({"perform":"readBooking"});
+    book["steps"][1]["confirm"]["as"] = json!("member");
+    reject(
+        doc.clone(),
+        "role visitor is not allowed to perform readBooking",
+    );
+
+    doc["features"]["reserve"]["flows"]["read-booking"]["actions"]["readBooking"]
+        .as_object_mut()
+        .unwrap()
+        .shift_remove("allow");
+    resolve(doc.clone())?;
+    doc["features"]["reserve"]["flows"]["read-booking"]["actions"]["readBooking"]["allow"] =
+        json!(["member", "visitor"]);
+    let spec = resolve(doc.clone())?;
+    let read = &spec.actions()["readBooking"];
+    assert_eq!(read["feature"], "reserve");
+    assert_eq!(read["flow"], "read-booking");
+    assert_eq!(read["allow"], json!(["member", "visitor"]));
+
+    doc["features"]["reserve"]["flows"]["book-desk"]["as"] = json!("member");
+    doc["features"]["reserve"]["flows"]["book-desk"]["steps"][1]["confirm"]["as"] =
+        json!("visitor");
+    reject(doc, "role visitor is not allowed to perform reserveDesk");
+    Ok(())
 }
 
 #[test]
@@ -171,6 +209,18 @@ fn named_references_and_exclusive_steps() {
         "step role",
     );
     flow("steps/1/confirm/perform", json!("unknown"), "step action");
+    let allow = "actions/reserveDesk/allow";
+    flow(
+        allow,
+        json!(["member", "missing"]),
+        "reserveDesk.allow: unknown role missing",
+    );
+    flow(
+        allow,
+        json!(["member", "member"]),
+        "/actions/reserveDesk/allow",
+    );
+    flow(allow, json!([]), "/actions/reserveDesk/allow");
     flow("steps/2/verify/use", json!("unknown"), "component flow");
     flow(
         "steps/2/verify",
@@ -230,6 +280,13 @@ fn grammar_checks_names_and_package_references() {
     let root = invalid_at("");
     root("product/name", json!("a\nb"), "/product/name");
     root("product/roles", json!({}), "/product/roles");
+    let mut doc = state();
+    doc["includes"]["model"]["document"]["actions"] = json!({});
+    reject(doc, "/includes/model/document");
+    let mut doc = state();
+    doc["features"]["reserve"]["flows"]["book-desk"]["actions"]["reserveDesk"]["flow"] =
+        json!("book-desk");
+    reject(doc, "/actions/reserveDesk");
     root(
         "includes",
         json!({"examples":{"file":"examples.yaml"}}),
@@ -284,17 +341,10 @@ fn types_storage_and_state_transitions() {
     model(reference, json!("https://example.org"), "must be local");
     model("storage/keys/Booking", json!(["unknown"]), "Unknown field");
     model("context/bookingId/type", json!("Day"), "context type");
-    model(
-        "actions/readBooking/result",
-        json!("Unknown[]"),
-        "domain type",
-    );
-    model(
-        "actions/readBooking/errors/unavailable",
-        json!("conflict"),
-        "failure check",
-    );
-    let action = invalid_at("/includes/model/document/actions/cancelBooking");
+    let read = invalid_at("/features/reserve/flows/read-booking/actions/readBooking");
+    read("result", json!("Unknown[]"), "domain type");
+    read("errors/unavailable", json!("conflict"), "failure check");
+    let action = invalid_at("/features/release/flows/cancel-booking/actions/cancelBooking");
     action("kind", json!("query"), "cannot change");
     action("changes/0/to", json!("missing"), "Booking.status");
     action("changes/0/field", json!("missing"), "Booking.missing");

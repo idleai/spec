@@ -27,6 +27,16 @@ features:
             expect: The traveler can compare accommodation options that match the search and inspect a
               property before booking.
             basis: documented
+        actions:
+          findRooms:
+            kind: query
+            allow: [traveler]
+            inputs:
+              destination: Text
+              nights: Text[]
+            result: Room[]
+            checks: [discover]
+
       earn-genius-level:
         as: traveler
         story: Reach the second Genius level.
@@ -40,6 +50,22 @@ features:
           genius:
             expect: Five completed bookings in the two-year window qualify for Level 2.
             basis: documented
+        actions:
+          completeQualifyingStay:
+            kind: command
+            allow: [traveler]
+            inputs:
+              member: Id
+              booking: Id
+            result: Membership
+            checks: [genius]
+            changes:
+              - entity: Membership
+                field: level
+                from: 1
+                to: 2
+                when: A fifth distinct qualifying stay completes within the window.
+
       disclose-room-total:
         as: integration
         story: Show the full amount payable for a room.
@@ -55,6 +81,15 @@ features:
             expect: The display price includes required charges and the booking total also reflects the
               applicable additional charges paid through or at the property.
             basis: documented
+        actions:
+          roomAmounts:
+            kind: query
+            allow: [integration]
+            inputs:
+              room: Id
+            result: Amounts
+            checks: [price]
+
       review-genius-benefits:
         as: traveler
         story: Find the benefits and requirements attached to my traveler loyalty level.
@@ -117,6 +152,24 @@ features:
           confirmRoom-unknown-token:
             expect: A room can only be confirmed from an issued preview in this integration example.
             basis: proposed
+        actions:
+          confirmRoom:
+            kind: command
+            allow: [traveler]
+            inputs:
+              token: Id
+              guest: Id
+            result: Order
+            service: demand
+            checks: [book, confirmRoom-unknown-token]
+            errors:
+              unknown_token: confirmRoom-unknown-token
+            changes:
+              - entity: Order
+                field: state
+                from: null
+                to: confirmed
+
       preview-and-order:
         as: integration
         story: Keep preview and order creation distinct.
@@ -140,6 +193,27 @@ features:
             expect: The preview creates no reservation. A successful creation is required before displaying
               an order confirmation.
             basis: documented
+        actions:
+          previewOrder:
+            kind: command
+            allow: [integration]
+            inputs:
+              room: Id
+            result: Preview
+            service: demand
+            checks: [quote]
+            changes:
+              - entity: Preview
+                from: new
+                to: issued
+          guestOrders:
+            kind: query
+            allow: [integration]
+            inputs:
+              guest: Id
+            result: Order[]
+            checks: [quote]
+
     uses: [find-accommodation, disclose-room-total]
 
   manage-reservations:
@@ -159,6 +233,16 @@ features:
             expect: The applicable room policy determines whether cancellation is free and what fee would
               be due.
             basis: documented
+        actions:
+          roomPenalty:
+            kind: query
+            allow: [traveler]
+            inputs:
+              room: Id
+              at: Count
+            result: Count
+            checks: [cancel]
+
       check-flight-cancellation:
         as: traveler
         story: Apply the airline's flight cancellation rules.
@@ -173,6 +257,15 @@ features:
             expect: The airline's terms govern cancellation and remain available from Manage Booking following
               confirmation.
             basis: documented
+        actions:
+          flightConditions:
+            kind: query
+            allow: [traveler]
+            inputs:
+              fare: Id
+            result: FlightFare
+            checks: [flight]
+
       acknowledge-reservation-change:
         as: property
         story: Acknowledge changed or canceled orders.
@@ -187,6 +280,21 @@ features:
             expect: The provider receives Booking.com's success acknowledgement for the modification or
               cancellation message.
             basis: documented
+        actions:
+          acknowledgeChange:
+            kind: command
+            allow: [property]
+            inputs:
+              message: Id
+            result: Message
+            service: connectivity
+            checks: [delivery]
+            changes:
+              - entity: Message
+                field: acknowledged
+                from: false
+                to: true
+
       cancel-rental-car:
         as: traveler
         story: Review the refund for a car rental and confirm that the car booking was canceled.
