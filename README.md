@@ -6,7 +6,7 @@ Each blueprint should capture as much product behavior as possible in files you 
 
 The CLI validates blueprints. The [Rust library](src/lib.rs) also supports dependency analysis and self-contained exports.
 
-In this Eventbrite flow, an attendee opens an order to retrieve a ticket. The admission code must match the selected event and ticket type.
+In this small version of [Eventbrite’s ticket flow](examples/eventbrite/main.yaml), an attendee looks up a ticket by order ID. The `retrieveTicket` query inherits the flow’s `matching-ticket` check. Save the block as `my-product/main.yaml`.
 
 ```yaml
 format: spec/product
@@ -24,9 +24,23 @@ features:
         story: Find an upcoming order and open the admission code for its ticket.
         steps:
           - start: Open the upcoming tickets list.
-          - finish: Read the ticket with its admission code.
+          - finish:
+              intent: Read the ticket with its admission code.
+              perform: retrieveTicket
         checks:
           matching-ticket: The code belongs to the selected event and ticket type.
+        actions:
+          retrieveTicket:
+            kind: query
+            allow: [attendee]
+            inputs: {order: Id}
+            result: Ticket
+includes:
+  model:
+    document:
+      types:
+        Id: {type: string, minLength: 1}
+        Ticket: {type: object, required: [id, order, used]}
 ```
 
 ## Check a specification
@@ -46,7 +60,7 @@ In Eventbrite’s [`check-in-ticket` flow](examples/eventbrite/main.yaml), `scan
 
 Imagine a café that gives customers one stamp per paid order. Sometimes the register retries a request after a timeout. How do you make sure the same order never earns two stamps?
 
-**Describe the rule and action.** Create a `coffee/` directory at the repository root and save this as `coffee/main.yaml`. The `stampOrder` action inherits the `one-per-order` check from its flow. Its `allow` list names the roles that can perform it.
+Create a `coffee/` directory at the repository root and save this as `coffee/main.yaml`. The `stampOrder` command inherits the flow’s `one-per-order` check. Only a barista can perform it. The inline model defines its input and result types.
 
 ```yaml
 format: spec/product
@@ -73,11 +87,6 @@ features:
             allow: [barista]
             inputs: {order: OrderId}
             result: StampCount
-```
-
-**Define the types.** Append this block to the same file, with `includes` aligned with `features`. The model defines the input and result types used by `stampOrder`.
-
-```yaml
 includes:
   model:
     document:
@@ -86,7 +95,7 @@ includes:
         StampCount: {type: integer, minimum: 0}
 ```
 
-**Validate the blueprint.** Check the package from the repository root.
+Check the package from the repository root.
 
 ```sh
 cargo run --locked -- check coffee
@@ -119,7 +128,7 @@ The generator supports the CDDL constructs used here, including named group choi
 
 ## Tests
 
-`cargo test --locked` runs the [compiler tests](tests/compiler.rs) against the [examples](examples/README.md). Use `--workspace` to include Mobbin capture.
+`cargo test --locked` checks the [ten product packages](examples/README.md), compiles each YAML example in this README and compares the [format guide](FORMAT.md) excerpts with Eventbrite. Use `--workspace` to include Mobbin capture.
 
 ```sh
 cargo test --locked --workspace

@@ -61,6 +61,37 @@ fn grammar_outputs_match_the_source() -> Result<()> {
 }
 
 #[test]
+fn guide_yaml_matches_the_compiler_and_eventbrite() -> Result<()> {
+    fn examples(markdown: &str) -> Result<Vec<Value>> {
+        markdown
+            .split("```yaml\n")
+            .skip(1)
+            .map(|block| parse_yaml(block.split_once("\n```").expect("unclosed YAML block").0))
+            .collect()
+    }
+
+    for entry in examples(include_str!("../README.md"))? {
+        resolve(entry)?;
+    }
+
+    // FORMAT.md quotes parts of the same documents that `spec check examples` validates.
+    let main = read_yaml(Path::new("examples/eventbrite/main.yaml"))?;
+    let web = read_yaml(Path::new("examples/eventbrite/web.yaml"))?;
+    let flow = &main["features"]["get-and-manage-tickets"]["flows"]["buy-ticket"];
+    let sources = [&main, flow, &web["flows"]["buy-ticket"]];
+    for excerpt in examples(include_str!("../FORMAT.md"))? {
+        let fields = excerpt.as_object().expect("expected a YAML mapping");
+        assert!(
+            sources.iter().any(|source| fields
+                .iter()
+                .all(|(key, value)| source.get(key) == Some(value))),
+            "FORMAT.md differs from Eventbrite: {excerpt}"
+        );
+    }
+    Ok(())
+}
+
+#[test]
 fn check_requires_one_file_or_directory() {
     cli(&["check"], false);
     cli(&["check", ENTRY, ENTRY], false);

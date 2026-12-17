@@ -20,12 +20,17 @@ Define each role once in `product.roles`. A role can represent a person, team or
 
 ## Flows and steps
 
-A flow needs `as`, a `story` and at least one step or check. Eventbrite’s `buy-ticket` flow shows three ways to write a step.
+A flow needs `as`, a `story` and at least one step or check. This excerpt from `buy-ticket` in [main.yaml](examples/eventbrite/main.yaml) shows all three ways to write a step.
 
 ```yaml
+as: attendee
+story: Register and retrieve an issued ticket.
+when: Tickets are on sale for an event in the attendee app.
 steps:
   - choose: Select the ticket and enter registration details.
-  - order: {perform: issueOrder}
+  - order:
+      intent: Place the order and check the resulting order confirmation.
+      perform: issueOrder
   - retrieve: {use: retrieve-ticket}
 ```
 
@@ -62,14 +67,14 @@ Set `basis` to `observed` for something you saw, `proposed` for a design choice 
 
 ## Package files
 
-Register optional parts in `main.yaml`. Use a relative `file` inside the package or an inline `document`. The supported view formats are `html`, `swiftui` and `json`.
+Register optional parts at the top level of `main.yaml`. Use a relative `file` inside the package or an inline `document`. The supported view formats are `html`, `swiftui` and `json`.
 
 ```yaml
-includes:
-  model: {file: model.yaml}
 platforms:
   web: {file: web.yaml, view_format: html}
   ios: {file: ios.yaml, view_format: swiftui}
+includes:
+  model: {file: model.yaml}
 ```
 
 ### Shared model
@@ -80,9 +85,16 @@ Define [types](examples/eventbrite/model.yaml) with JSON Schema. Use `#/$defs/Ti
 
 List screen `visits` in order. After the first visit, `via` names a control on the previous screen or records `unresolved-hotspot` or `sequence-only`.
 
-Map steps to visit numbers starting at 1. In [Eventbrite’s web flow](examples/eventbrite/web.yaml), ticket selection is the first screen and order confirmation is the third.
+Map steps to visit numbers starting at 1. This is the `buy-ticket` entry under `flows` in [Eventbrite’s web.yaml](examples/eventbrite/web.yaml).
 
 ```yaml
+title: Purchasing a ticket
+visits:
+  - screen: ticket-selection
+  - screen: checkout
+    via: {kind: sequence-only}
+  - screen: order-confirmation
+    via: {kind: sequence-only}
 implements:
   buy-ticket: {choose: 1, order: 3}
 ```
