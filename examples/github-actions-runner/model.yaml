@@ -189,6 +189,26 @@ types:
       status: {$ref: '#/$defs/Status'}
       outputs: {$ref: '#/$defs/Mapping'}
 
+  RepositoryPath:
+    type: object
+    required: [name, directory]
+    properties:
+      name: {$ref: '#/$defs/Id'}
+      directory: {$ref: '#/$defs/Id'}
+  TrackingRecord:
+    type: object
+    required: [root, workspace, repositories]
+    properties:
+      root: {$ref: '#/$defs/Id'}
+      workspace: {$ref: '#/$defs/Id'}
+      repositories: {type: array, items: {$ref: '#/$defs/RepositoryPath'}}
+  WorkspaceLayout:
+    type: object
+    required: [tracking, directories]
+    properties:
+      tracking: {$ref: '#/$defs/TrackingRecord'}
+      directories: {type: array, items: {$ref: '#/$defs/Id'}}
+
 storage:
   resources: [StepResult, Output, ActionState, Installation, Assignment, ServiceContainer, Task, Summary]
   partition: One job execution
@@ -887,6 +907,27 @@ sources:
     kind: code
     url: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Runner.Worker/Handlers/CompositeActionHandler.cs#L507-L533
     supports: [tolerate-nested-failure]
+
+  reuse-tracking:
+    title: Tracking record lookup and update
+    kind: code
+    url: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Runner.Worker/PipelineDirectoryManager.cs#L26-L64
+    supports: [recover-tracking]
+  cleanup-scopes:
+    title: Workspace cleanup choices
+    kind: code
+    url: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Runner.Worker/PipelineDirectoryManager.cs#L65-L119
+    supports: [keep-checkout, reset-repositories, recreate-root]
+  track-relative:
+    title: Repository and workspace paths
+    kind: code
+    url: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Runner.Worker/PipelineDirectoryManager.cs#L122-L181
+    supports: [record-relative]
+  cleanup-scope-tests:
+    title: Cleanup and tracking tests
+    kind: code
+    url: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Test/L0/Worker/PipelineDirectoryManagerL0.cs#L24-L183
+    supports: [recover-tracking, keep-checkout, reset-repositories, recreate-root, record-relative]
 
 notes:
   issue: https://github.com/actions/runner/issues/1596

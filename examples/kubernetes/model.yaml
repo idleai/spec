@@ -272,6 +272,34 @@ types:
       name: {$ref: '#/$defs/Name'}
       immutable: {$ref: '#/$defs/Flag'}
 
+  ResourcePair:
+    type: object
+    properties:
+      request: {$ref: '#/$defs/Quantity'}
+      limit: {$ref: '#/$defs/Quantity'}
+  ContainerBudget:
+    type: object
+    required: [name, cpu, memory]
+    properties:
+      name: {$ref: '#/$defs/Name'}
+      cpu: {$ref: '#/$defs/ResourcePair'}
+      memory: {$ref: '#/$defs/ResourcePair'}
+  PodBudget:
+    type: object
+    required: [namespace, name, regular, init]
+    properties:
+      namespace: {$ref: '#/$defs/Name'}
+      name: {$ref: '#/$defs/Name'}
+      regular: {type: array, items: {$ref: '#/$defs/ContainerBudget'}}
+      init: {type: array, items: {$ref: '#/$defs/ContainerBudget'}}
+      hugepages2Mi: {$ref: '#/$defs/ResourcePair'}
+  ContainerDefaults:
+    type: object
+    required: [cpu, memory]
+    properties:
+      cpu: {$ref: '#/$defs/ResourcePair'}
+      memory: {$ref: '#/$defs/ResourcePair'}
+
 storage:
   resources: [Job, Pod, Deployment, CronJob, Claim, Resource, Endpoint, Service, Config]
   key: name
@@ -1292,6 +1320,27 @@ sources:
     supports: [terminate-namespace]
     locator: DELETE /api/v1/namespaces/{name}
     scope: API route and operation identity only.
+
+  default-missing-quantities:
+    title: Independent resource defaults, init containers and annotations
+    kind: code
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/plugin/pkg/admission/limitranger/admission.go#L284-L350
+    supports: [preserve-requests, explain-defaults]
+  limit-ratio:
+    title: Positive operands and ratio comparison
+    kind: code
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/plugin/pkg/admission/limitranger/admission.go#L410-L426
+    supports: [require-ratio-operands, ratio-bound]
+  container-limit-tests:
+    title: Default requirement and merge tests
+    kind: code
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/plugin/pkg/admission/limitranger/admission_test.go#L196-L288
+    supports: [preserve-requests, explain-defaults]
+  pod-hugepage-tests:
+    title: Canonical Pod-level resource set and hugepage limits
+    kind: code
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/plugin/pkg/admission/limitranger/admission_test.go#L1643-L1747
+    supports: [pod-hugepages]
 
 notes:
   issue: https://github.com/kubernetes/kubernetes/issues/102959

@@ -1,0 +1,481 @@
+surface	group	arguments	reviewed_checks
+ACL	server	-	-
+ACL CAT	server	category	-
+ACL DELUSER	server	username	-
+ACL DRYRUN	server	username,command,arg	-
+ACL GENPASS	server	bits	-
+ACL GETUSER	server	username	-
+ACL HELP	server	-	-
+ACL LIST	server	-	-
+ACL LOAD	server	-	-
+ACL LOG	server	operation	-
+ACL SAVE	server	-	-
+ACL SETUSER	server	username,rule	-
+ACL USERS	server	-	-
+ACL WHOAMI	server	-	-
+APPEND	string	key,value	-
+ARCOUNT	array	key	measure-sparse
+ARDEL	array	key,index	-
+ARDELRANGE	array	key,range	-
+ARGET	array	key,index	write-sparse measure-sparse
+ARGETRANGE	array	key,start,end	-
+ARGREP	array	key,start,end,predicate,options	-
+ARINFO	array	key,full	-
+ARINSERT	array	key,value	-
+ARLASTITEMS	array	key,count,rev	-
+ARLEN	array	key	measure-sparse
+ARMGET	array	key,index	-
+ARMSET	array	key,data	-
+ARNEXT	array	key	-
+AROP	array	key,start,end,operation	-
+ARRING	array	key,size,value	-
+ARSCAN	array	key,start,end,limit	-
+ARSEEK	array	key,index	-
+ARSET	array	key,index,value	write-sparse
+ASKING	cluster	-	-
+AUTH	connection	username,password	-
+BACKUP	server	-	-
+BACKUP ABORT	server	-	-
+BACKUP CLEANUP	server	-	-
+BACKUP HELP	server	-	-
+BACKUP LIST	server	-	-
+BACKUP SEAL	server	-	-
+BACKUP START	server	-	-
+BACKUP STATUS	server	-	-
+BGREWRITEAOF	server	-	-
+BGSAVE	server	schedule	start-snapshot
+BITCONVERT	bitmap	key	-
+BITCOUNT	bitmap	key,range	count-days
+BITFIELD	bitmap	key,operation	storage-grew no-second-growth byte-overflow
+BITFIELD_RO	bitmap	key,get-block	-
+BITOP	bitmap	operation,destkey,key	combine-days
+BITPOS	bitmap	key,bit,range	-
+BITRANGEINTARRAY	bitmap	key,start,end,unit,count,zeros	-
+BITROAROP	bitmap	operation,destkey,key	-
+BLESS	generic	-	-
+BLESS CLEAR	generic	key,no-evict	-
+BLESS GET	generic	key	-
+BLESS SCAN	generic	cursor,no-evict,count	-
+BLESS SET	generic	key,no-evict	-
+BLMOVE	list	source,destination,wherefrom,whereto,timeout	-
+BLMOVEM	list	source,destination,wherefrom,whereto,timeout,how-many	-
+BLMPOP	list	timeout,numkeys,key,where,count	-
+BLPOP	list	key,timeout	wait-for-job
+BRPOP	list	key,timeout	-
+BRPOPLPUSH	list	source,destination,timeout	-
+BZMOVE	sorted_set	source,destination,where,timeout,count	-
+BZMPOP	sorted_set	timeout,numkeys,key,where,count	-
+BZPOPMAX	sorted_set	key,timeout	-
+BZPOPMIN	sorted_set	key,timeout	-
+CLIENT	connection	-	-
+CLIENT CACHING	connection	mode	-
+CLIENT GETNAME	connection	-	-
+CLIENT GETREDIR	connection	-	-
+CLIENT HELP	connection	-	-
+CLIENT ID	connection	-	-
+CLIENT INFO	connection	-	-
+CLIENT KILL	connection	filter	-
+CLIENT LIST	connection	client-type,client-id	-
+CLIENT NO-EVICT	connection	enabled	-
+CLIENT NO-TOUCH	connection	enabled	-
+CLIENT PAUSE	connection	timeout,mode	-
+CLIENT REPLY	connection	action	-
+CLIENT SETINFO	connection	attr	-
+CLIENT SETNAME	connection	connection-name	-
+CLIENT TRACKING	connection	status,client-id,prefix,BCAST,OPTIN,OPTOUT,NOLOOP	watch-prefix
+CLIENT TRACKINGINFO	connection	-	watch-prefix
+CLIENT UNBLOCK	connection	client-id,unblock-type	-
+CLIENT UNPAUSE	connection	-	-
+CLUSTER	cluster	-	-
+CLUSTER ADDSLOTS	cluster	slot	-
+CLUSTER ADDSLOTSRANGE	cluster	range	-
+CLUSTER BUMPEPOCH	cluster	-	-
+CLUSTER COUNT-FAILURE-REPORTS	cluster	node-id	-
+CLUSTER COUNTKEYSINSLOT	cluster	slot	-
+CLUSTER DELSLOTS	cluster	slot	-
+CLUSTER DELSLOTSRANGE	cluster	range	-
+CLUSTER FAILOVER	cluster	options	-
+CLUSTER FLUSHSLOTS	cluster	-	-
+CLUSTER FORGET	cluster	node-id	-
+CLUSTER GETKEYSINSLOT	cluster	slot,count	-
+CLUSTER HELP	cluster	-	-
+CLUSTER INFO	cluster	-	-
+CLUSTER KEYSLOT	cluster	key	locate-slot
+CLUSTER LINKS	cluster	-	-
+CLUSTER MEET	cluster	ip,port,cluster-bus-port	-
+CLUSTER MIGRATION	cluster	subcommand	-
+CLUSTER MYID	cluster	-	-
+CLUSTER MYSHARDID	cluster	-	-
+CLUSTER NODES	cluster	-	-
+CLUSTER REPLICAS	cluster	node-id	-
+CLUSTER REPLICATE	cluster	node-id	-
+CLUSTER RESET	cluster	reset-type	-
+CLUSTER SAVECONFIG	cluster	-	-
+CLUSTER SET-CONFIG-EPOCH	cluster	config-epoch	-
+CLUSTER SETSLOT	cluster	slot,subcommand	-
+CLUSTER SHARDS	cluster	-	discover-shards
+CLUSTER SLAVES	cluster	node-id	-
+CLUSTER SLOT-STATS	cluster	filter	-
+CLUSTER SLOTS	cluster	-	-
+CLUSTER SYNCSLOTS	cluster	subcommand	-
+COMMAND	server	-	-
+COMMAND COUNT	server	-	-
+COMMAND DOCS	server	command-name	-
+COMMAND GETKEYS	server	command,arg	-
+COMMAND GETKEYSANDFLAGS	server	command,arg	-
+COMMAND HELP	server	-	-
+COMMAND INFO	server	command-name	-
+COMMAND LIST	server	filterby	-
+CONFIG	server	-	-
+CONFIG GET	server	parameter	choose-eviction
+CONFIG HELP	server	-	-
+CONFIG RESETSTAT	server	-	-
+CONFIG REWRITE	server	-	-
+CONFIG SET	server	data	choose-eviction
+COPY	generic	source,destination,destination-db,replace	copy-record
+DBSIZE	server	-	inspect-memory
+DEBUG	server	-	-
+DECR	string	key	-
+DECRBY	string	key,decrement	increment-balance increment-balance-overflow increment-balance-not-integer zero-origin signed-negation
+DEL	generic	key	-
+DELEX	string	key,condition	-
+DIGEST	string	key	-
+DISCARD	transactions	-	discarded
+DUMP	generic	key	serialize-record
+ECHO	connection	message	-
+EVAL	scripting	script,numkeys,key,arg	-
+EVALSHA	scripting	sha1,numkeys,key,arg	run-cached-script run-cached-script-noscript
+EVALSHA_RO	scripting	sha1,numkeys,key,arg	-
+EVAL_RO	scripting	script,numkeys,key,arg	-
+EXEC	transactions	-	expired unchanged invalid-queue runtime-error abandon-watch
+EXISTS	generic	key	retire-keys
+EXPIRE	generic	key,seconds,condition	later persistent
+EXPIREAT	generic	key,unix-time-seconds,condition	-
+EXPIRETIME	generic	key	-
+FAILOVER	server	target,abort,milliseconds	-
+FCALL	scripting	function,numkeys,key,arg	-
+FCALL_RO	scripting	function,numkeys,key,arg	call-library call-library-writes
+FLUSHALL	server	flush-type	-
+FLUSHDB	server	flush-type	-
+FUNCTION	scripting	-	-
+FUNCTION DELETE	scripting	library-name	-
+FUNCTION DUMP	scripting	-	-
+FUNCTION FLUSH	scripting	flush-type	-
+FUNCTION HELP	scripting	-	-
+FUNCTION KILL	scripting	-	-
+FUNCTION LIST	scripting	library-name-pattern,withcode	load-library load-library-duplicate
+FUNCTION LOAD	scripting	replace,function-code	load-library load-library-duplicate
+FUNCTION RESTORE	scripting	serialized-value,policy	-
+FUNCTION STATS	scripting	-	-
+GEOADD	geo	key,condition,change,data	register-sites register-sites-coordinates
+GEODIST	geo	key,member1,member2,unit	-
+GEOHASH	geo	key,member	-
+GEOPOS	geo	key,member	-
+GEORADIUS	geo	key,longitude,latitude,radius,unit,withcoord,withdist,withhash,count-block,order,store	-
+GEORADIUSBYMEMBER	geo	key,member,radius,unit,withcoord,withdist,withhash,count-block,order,store	-
+GEORADIUSBYMEMBER_RO	geo	key,member,radius,unit,withcoord,withdist,withhash,count-block,order	-
+GEORADIUS_RO	geo	key,longitude,latitude,radius,unit,withcoord,withdist,withhash,count-block,order	-
+GEOSEARCH	geo	key,from,by,order,count-block,withcoord,withdist,withhash	nearby-sites nearby-sites-shape
+GEOSEARCHSTORE	geo	destination,source,from,by,order,count-block,storedist	-
+GET	string	key	missing lifetime
+GETBIT	bitmap	key,offset	record-day
+GETDEL	string	key	consume-value consume-value-wrongtype
+GETEX	string	key,expiration	renew-on-read
+GETRANGE	string	key,start,end	-
+GETSET	string	key,value	-
+HDEL	hash	key,field	remove-fields
+HELLO	connection	arguments	-
+HEXISTS	hash	key,field	-
+HEXPIRE	hash	key,seconds,condition,fields	expire-field
+HEXPIREAT	hash	key,unix-time-seconds,condition,fields	-
+HEXPIRETIME	hash	key,fields	-
+HGET	hash	key,field	-
+HGETALL	hash	key	read-fields
+HGETDEL	hash	key,fields	-
+HGETEX	hash	key,expiration,fields	-
+HIMPORT	hash	-	-
+HIMPORT DISCARD	hash	fieldset-name	-
+HIMPORT DISCARDALL	hash	-	-
+HIMPORT PREPARE	hash	fieldset-name,field	-
+HIMPORT SET	hash	key,fieldset-name,value	-
+HINCRBY	hash	key,field,increment	add-to-field add-to-field-invalid
+HINCRBYFLOAT	hash	key,field,increment	-
+HKEYS	hash	key	-
+HLEN	hash	key	remove-fields
+HMGET	hash	key,field	read-fields
+HMSET	hash	key,data	-
+HOTKEYS	server	-	-
+HOTKEYS GET	server	-	-
+HOTKEYS HELP	server	-	-
+HOTKEYS RESET	server	-	-
+HOTKEYS START	server	metrics,k,seconds,ratio,slots	-
+HOTKEYS STOP	server	-	-
+HPERSIST	hash	key,fields	-
+HPEXPIRE	hash	key,milliseconds,condition,fields	-
+HPEXPIREAT	hash	key,unix-time-milliseconds,condition,fields	-
+HPEXPIRETIME	hash	key,fields	-
+HPTTL	hash	key,fields	-
+HRANDFIELD	hash	key,options	-
+HSCAN	hash	key,cursor,pattern,count,novalues	-
+HSET	hash	key,data	store-fields
+HSETEX	hash	key,condition,expiration,fields	-
+HSETNX	hash	key,field,value	initialize-field
+HSTRLEN	hash	key,field	-
+HTTL	hash	key,fields	expire-field
+HVALS	hash	key	-
+INCR	string	key	deferred
+INCRBY	string	key,increment	increment-balance increment-balance-overflow increment-balance-not-integer
+INCRBYFLOAT	string	key,increment	-
+INCREX	string	key,increment,saturate,lowerbound,upperbound,expiration,enx	-
+INFO	server	section	check-snapshot verify-role
+KEYS	generic	pattern	-
+LASTSAVE	server	-	check-snapshot
+LATENCY	server	-	-
+LATENCY DOCTOR	server	-	-
+LATENCY GRAPH	server	event	-
+LATENCY HELP	server	-	-
+LATENCY HISTOGRAM	server	COMMAND	-
+LATENCY HISTORY	server	event	-
+LATENCY LATEST	server	-	-
+LATENCY RESET	server	event	-
+LCS	string	key1,key2,len,idx,min-match-len,withmatchlen	-
+LINDEX	list	key,index	inspect-queue
+LINSERT	list	key,where,pivot,element	-
+LLEN	list	key	push-jobs
+LMOVE	list	source,destination,wherefrom,whereto	move-job
+LMOVEM	list	source,destination,wherefrom,whereto,how-many	-
+LMPOP	list	numkeys,key,where,count	-
+LOLWUT	server	version	-
+LPOP	list	key,count	-
+LPOS	list	key,element,rank,num-matches,len	-
+LPUSH	list	key,element	-
+LPUSHX	list	key,element	-
+LRANGE	list	key,start,stop	inspect-queue
+LREM	list	key,count,element	finish-item
+LSET	list	key,index,element	-
+LTRIM	list	key,start,stop	-
+MEMORY	server	-	-
+MEMORY DOCTOR	server	-	-
+MEMORY HELP	server	-	-
+MEMORY MALLOC-STATS	server	-	-
+MEMORY PURGE	server	-	-
+MEMORY STATS	server	-	-
+MEMORY USAGE	server	key,count	inspect-memory
+MGET	string	key	reserve-pair read-batch
+MIGRATE	generic	host,port,key-selector,destination-db,timeout,copy,replace,authentication,keys	-
+MODULE	server	-	-
+MODULE HELP	server	-	-
+MODULE LIST	server	-	-
+MODULE LOAD	server	path,arg	-
+MODULE LOADEX	server	path,configs,args	-
+MODULE UNLOAD	server	name	-
+MONITOR	server	-	-
+MOVE	generic	key,db	-
+MSET	string	data	-
+MSETEX	string	numkeys,data,condition,expiration	-
+MSETNX	string	data	reserve-pair
+MULTI	transactions	-	deferred
+OBJECT	generic	-	-
+OBJECT ENCODING	generic	key	-
+OBJECT FREQ	generic	key	-
+OBJECT HELP	generic	-	-
+OBJECT IDLETIME	generic	key	-
+OBJECT REFCOUNT	generic	key	-
+PERSIST	generic	key	cancel-expiry
+PEXPIRE	generic	key,milliseconds,condition	-
+PEXPIREAT	generic	key,unix-time-milliseconds,condition	-
+PEXPIRETIME	generic	key	-
+PFADD	hyperloglog	key,element	track-visitors
+PFCOUNT	hyperloglog	key	track-visitors weekly-reach estimate-reach
+PFDEBUG	hyperloglog	subcommand,key	-
+PFMERGE	hyperloglog	destkey,sourcekey	weekly-reach
+PFSELFTEST	hyperloglog	-	-
+PING	connection	message	-
+PSETEX	string	key,milliseconds,value	-
+PSUBSCRIBE	pubsub	pattern	-
+PSYNC	server	replicationid,offset	-
+PTTL	generic	key	renew-on-read serialize-record
+PUBLISH	pubsub	channel,message	send-message
+PUBSUB	pubsub	-	-
+PUBSUB CHANNELS	pubsub	pattern	-
+PUBSUB HELP	pubsub	-	-
+PUBSUB NUMPAT	pubsub	-	-
+PUBSUB NUMSUB	pubsub	channel	-
+PUBSUB SHARDCHANNELS	pubsub	pattern	-
+PUBSUB SHARDNUMSUB	pubsub	shardchannel	-
+PUNSUBSCRIBE	pubsub	pattern	-
+QUIT	connection	-	-
+RANDOMKEY	generic	-	-
+READONLY	cluster	-	-
+READWRITE	cluster	-	-
+RENAME	generic	key,newkey	-
+RENAMENX	generic	key,newkey	rename-without-replacement rename-without-replacement-missing
+REPLCONF	server	-	-
+REPLICAOF	server	args	-
+RESET	connection	-	-
+RESTORE	generic	key,ttl,serialized-value,replace,absttl,seconds,frequency	restore-record restore-record-busykey
+RESTORE-ASKING	server	key,ttl,serialized-value,replace,absttl,seconds,frequency	-
+ROLE	server	-	verify-role
+RPOP	list	key,count	-
+RPOPLPUSH	list	source,destination	-
+RPUSH	list	key,element	push-jobs
+RPUSHX	list	key,element	-
+SADD	set	key,member	register-members
+SADDEX	set	key,condition,expiration,members	-
+SAVE	server	-	-
+SCAN	generic	cursor,pattern,count,type	cursor-end scan-size
+SCARD	set	key	-
+SCRIPT	scripting	-	-
+SCRIPT DEBUG	scripting	mode	-
+SCRIPT EXISTS	scripting	sha1	prepare-script
+SCRIPT FLUSH	scripting	flush-type	-
+SCRIPT HELP	scripting	-	-
+SCRIPT KILL	scripting	-	-
+SCRIPT LOAD	scripting	script	prepare-script
+SDIFF	set	key	compare-audiences
+SDIFFCARD	set	numkeys,key,limit	-
+SDIFFSTORE	set	destination,key	-
+SELECT	connection	index	-
+SENTINEL	sentinel	-	-
+SENTINEL CKQUORUM	sentinel	master-name	-
+SENTINEL CONFIG	sentinel	action	-
+SENTINEL DEBUG	sentinel	data	-
+SENTINEL FAILOVER	sentinel	master-name	-
+SENTINEL FLUSHCONFIG	sentinel	-	-
+SENTINEL GET-MASTER-ADDR-BY-NAME	sentinel	master-name	discover-primary
+SENTINEL HELP	sentinel	-	-
+SENTINEL INFO-CACHE	sentinel	nodename	-
+SENTINEL IS-MASTER-DOWN-BY-ADDR	sentinel	ip,port,current-epoch,runid	-
+SENTINEL MASTER	sentinel	master-name	-
+SENTINEL MASTERS	sentinel	-	-
+SENTINEL MONITOR	sentinel	name,ip,port,quorum	-
+SENTINEL MYID	sentinel	-	-
+SENTINEL PENDING-SCRIPTS	sentinel	-	-
+SENTINEL REMOVE	sentinel	master-name	-
+SENTINEL REPLICAS	sentinel	master-name	discover-primary
+SENTINEL RESET	sentinel	pattern	-
+SENTINEL SENTINELS	sentinel	master-name	-
+SENTINEL SET	sentinel	master-name,data	-
+SENTINEL SIMULATE-FAILURE	sentinel	mode	-
+SENTINEL SLAVES	sentinel	master-name	-
+SET	string	key,value,condition,get,expiration	claim preserve-deadline rotate-token
+SETBIT	bitmap	key,offset,value	record-day
+SETEX	string	key,seconds,value	-
+SETNX	string	key,value	-
+SETRANGE	string	key,offset,value	-
+SEXPIRE	set	key,seconds,condition,members	-
+SEXPIREAT	set	key,unix-time-seconds,condition,members	-
+SEXPIRETIME	set	key,members	-
+SFLUSH	server	data,flush-type	-
+SHUTDOWN	server	save-selector,now,force,abort	-
+SINTER	set	key	compare-audiences
+SINTERCARD	set	numkeys,key,limit	-
+SINTERSTORE	set	destination,key	-
+SISMEMBER	set	key,member	register-members
+SLAVEOF	server	args	-
+SLOWLOG	server	-	-
+SLOWLOG GET	server	count	diagnose-latency
+SLOWLOG HELP	server	-	-
+SLOWLOG LEN	server	-	diagnose-latency
+SLOWLOG RESET	server	-	-
+SMEMBERS	set	key	-
+SMISMEMBER	set	key,member	-
+SMOVE	set	source,destination,member	move-member
+SORT	generic	key,by-pattern,limit,get-pattern,order,sorting,destination	-
+SORT_RO	generic	key,by-pattern,limit,get-pattern,order,sorting	-
+SPERSIST	set	key,members	-
+SPEXPIRE	set	key,milliseconds,condition,members	-
+SPEXPIREAT	set	key,unix-time-milliseconds,condition,members	-
+SPEXPIRETIME	set	key,members	-
+SPOP	set	key,count	-
+SPTTL	set	key,members	-
+SPUBLISH	pubsub	shardchannel,message	-
+SRANDMEMBER	set	key,count	-
+SREM	set	key,member	-
+SSCAN	set	key,cursor,pattern,count	-
+SSUBSCRIBE	pubsub	shardchannel	-
+STRLEN	string	key	byte-count
+STTL	set	key,members	-
+SUBSCRIBE	pubsub	channel	subscribe-channel
+SUBSTR	string	key,start,end	-
+SUNION	set	key	compare-audiences
+SUNIONCARD	set	numkeys,key,approx,limit	-
+SUNIONSTORE	set	destination,key	-
+SUNSUBSCRIBE	pubsub	shardchannel	-
+SWAPDB	server	index1,index2	-
+SYNC	server	-	-
+TIME	server	-	-
+TOUCH	generic	key	-
+TRIMSLOTS	server	ranges	-
+TTL	generic	key	missing lifetime preserve-deadline later persistent cancel-expiry rotate-token
+TYPE	generic	key	cursor-end scan-size
+UNLINK	generic	key	retire-keys
+UNSUBSCRIBE	pubsub	channel	leave-channel
+UNWATCH	transactions	-	abandon-watch
+WAIT	generic	numreplicas,timeout	await-replicas
+WAITAOF	generic	numlocal,numreplicas,timeout	await-fsync
+WATCH	transactions	key	expired unchanged abandon-watch
+XACK	stream	key,group,ID	acknowledged
+XACKDEL	stream	key,group,condition,ids	retain-until-acked ack-deleted-payload
+XADD	stream	key,nomkstream,condition,idmp,trim,id-selector,data	assigned
+XAUTOCLAIM	stream	key,group,consumer,min-idle-time,start,count,justid	claim-page deleted-pending
+XCFGSET	stream	key,idmp-duration,idmp-maxsize	-
+XCLAIM	stream	key,group,consumer,min-idle-time,ID,ms,unix-time-milliseconds,count,force,justid,lastid	-
+XDEL	stream	key,ID	delete-payload
+XDELEX	stream	key,condition,ids	-
+XGROUP	stream	-	-
+XGROUP CREATE	stream	key,group,id-selector,mkstream,entriesread	open-group open-group-busygroup
+XGROUP CREATECONSUMER	stream	key,group,consumer	-
+XGROUP DELCONSUMER	stream	key,group,consumer	-
+XGROUP DESTROY	stream	key,group	-
+XGROUP HELP	stream	-	-
+XGROUP SETID	stream	key,group,id-selector,entriesread	-
+XIDMPRECORD	stream	key,pid,iid,stream-id	-
+XINFO	stream	-	-
+XINFO CONSUMERS	stream	key,group	-
+XINFO GROUPS	stream	key	-
+XINFO HELP	stream	-	-
+XINFO STREAM	stream	key,full-block	-
+XLEN	stream	key	-
+XNACK	stream	key,group,mode,ids,count,force	-
+XPENDING	stream	key,group,filters	pending inspect-pending ack-deleted-payload
+XRANGE	stream	key,start,end,count	retain-until-acked read-history
+XREAD	stream	count,maxcount,maxsize,milliseconds,streams	-
+XREADGROUP	stream	group-block,count,maxcount,maxsize,milliseconds,min-idle-time,noack,streams	pending
+XREVRANGE	stream	key,end,start,count	-
+XSETID	stream	key,last-id,entries-added,max-deleted-id	-
+XTRIM	stream	key,trim	trim-history
+ZADD	sorted_set	key,condition,comparison,change,increment,data	count-added count-changed raise-score-conflict
+ZCARD	sorted_set	key	-
+ZCOUNT	sorted_set	key,min,max	-
+ZDIFF	sorted_set	numkeys,key,withscores	-
+ZDIFFSTORE	sorted_set	destination,numkeys,key	-
+ZINCRBY	sorted_set	key,increment,member	-
+ZINTER	sorted_set	numkeys,key,weight,aggregate,withscores	-
+ZINTERCARD	sorted_set	numkeys,key,limit	-
+ZINTERSTORE	sorted_set	destination,numkeys,key,weight,aggregate	-
+ZLEXCOUNT	sorted_set	key,min,max	-
+ZMOVE	sorted_set	source,destination,selection,count	-
+ZMOVEMEMBER	sorted_set	source,destination,condition,members	-
+ZMPOP	sorted_set	numkeys,key,where,count	-
+ZMSCORE	sorted_set	key,member	-
+ZPOPMAX	sorted_set	key,count	-
+ZPOPMIN	sorted_set	key,count	take-next
+ZRANDMEMBER	sorted_set	key,options	-
+ZRANGE	sorted_set	key,start,stop,sortby,rev,limit,withscores	read-rankings
+ZRANGEBYLEX	sorted_set	key,min,max,limit	-
+ZRANGEBYSCORE	sorted_set	key,min,max,withscores,limit	-
+ZRANGESTORE	sorted_set	dst,src,min,max,sortby,rev,limit	-
+ZRANK	sorted_set	key,member,withscore	-
+ZREM	sorted_set	key,member	-
+ZREMRANGEBYLEX	sorted_set	key,min,max	-
+ZREMRANGEBYRANK	sorted_set	key,start,stop	-
+ZREMRANGEBYSCORE	sorted_set	key,min,max	-
+ZREVRANGE	sorted_set	key,start,stop,withscores	-
+ZREVRANGEBYLEX	sorted_set	key,max,min,limit	-
+ZREVRANGEBYSCORE	sorted_set	key,max,min,withscores,limit	-
+ZREVRANK	sorted_set	key,member,withscore	find-place
+ZSCAN	sorted_set	key,cursor,pattern,count	-
+ZSCORE	sorted_set	key,member	count-added count-changed raise-score-conflict read-score
+ZUNION	sorted_set	numkeys,key,weight,aggregate,withscores	-
+ZUNIONSTORE	sorted_set	destination,numkeys,key,weight,aggregate	-

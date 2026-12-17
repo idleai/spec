@@ -2101,5 +2101,107 @@ features:
                 confirm: {input: confirm}
               expect: {error: declined}
 
+  audit-configuration:
+    goal: Compare normalized service hashes and inventory the images and profiles a project contributes.
+    flows:
+      audit-release-inputs:
+        as: operator
+        story: Check whether two replica counts alter a service definition and list the images required by its project.
+        when: Both versions have a deploy mapping and differ only in its replica count.
+        inputs: {before: HashScope, after: HashScope}
+        returns: images
+        steps:
+          - first: {use: hash-services, inputs: {scope: {input: before}}}
+          - second: {use: hash-services, inputs: {scope: {input: after}}, expect: {check: scale-hash}}
+          - profiles: {use: inventory-profiles, inputs: {files: {input: after, path: /files}}}
+          - images: {use: inventory-images, inputs: {files: {input: after, path: /files}}}
+
+      hash-services:
+        as: operator
+        story: Compute the configuration digests for an explicit selection of services.
+        inputs: {scope: HashScope}
+        returns: hash
+        steps:
+          - select:
+              perform: loadHashScope
+              inputs: {scope: {input: scope}}
+              expect: {check: isolate-environment}
+          - hash:
+              perform: serviceDigests
+              inputs: {scope: {step: select}}
+        checks:
+          isolate-environment:
+            when: Only an unrelated service has a missing environment file.
+            expect: Select the named services without their dependencies before resolving their environment files.
+            basis: documented
+          hash-resolution:
+            expect: Resolve the selected service environment unless the caller disables that resolution.
+            basis: documented
+          scale-hash:
+            when: Both configurations already declare deploy and only deploy.replicas changes.
+            expect: The two hashes agree. Build settings, pull policy, scale, dependencies and profiles are excluded too.
+            basis: documented
+          deploy-shape:
+            when: A service with only an image gains a deploy mapping containing only replicas.
+            expect: The hash changes. The empty deploy object survives removal of its replica count.
+            basis: observed
+          hash-order:
+            expect: Serialize the retained fields in the pinned top-level order, append unknown fields in sorted order and emit a hex digest per selected service.
+            basis: documented
+        actions:
+          loadHashScope:
+            kind: query
+            inputs: {scope: HashScope}
+            result: HashScope
+            checks: [isolate-environment, hash-resolution]
+          serviceDigests:
+            kind: query
+            inputs: {scope: HashScope}
+            result: HashedService[]
+            checks: [scale-hash, deploy-shape, hash-order]
+
+      inventory-profiles:
+        as: operator
+        story: Inspect the available profiles including those attached to inactive services.
+        inputs: {files: 'Name[]'}
+        returns: list
+        steps:
+          - list: {perform: declaredProfiles, inputs: {files: {input: files}}, expect: {check: profile-union}}
+        checks:
+          profile-union:
+            expect: Enumerate distinct profile names from all services in sorted order.
+            basis: documented
+        actions:
+          declaredProfiles: {kind: query, inputs: {files: 'Name[]'}, result: 'Name[]'}
+
+      inventory-images:
+        as: operator
+        story: Include job and dependent images when identifying the images the project needs.
+        inputs: {files: 'Name[]'}
+        returns: list
+        steps:
+          - list: {perform: configImages, inputs: {files: {input: files}}}
+        checks:
+          provider-images:
+            expect: A pure provider contributes no synthesized service image. Its hook images remain eligible.
+            basis: documented
+          volume-images:
+            expect: Include images mounted as image volumes for services and jobs alongside their own images.
+            basis: documented
+        actions:
+          configImages: {kind: query, inputs: {files: 'Name[]'}, result: 'Name[]'}
+
+      inspect-image-volumes:
+        as: operator
+        story: Review a project with one service and one job, each mounting one image volume.
+        when: The service uses web and svcdata and the job uses job and jobdata. All tags are 1.
+        inputs: {files: 'Name[]'}
+        returns: inspect
+        steps:
+          - inspect:
+              use: inventory-images
+              inputs: {files: {input: files}}
+              expect: {result: ['web:1', 'svcdata:1', 'job:1', 'jobdata:1']}
+
 includes:
   model: {file: model.yaml}

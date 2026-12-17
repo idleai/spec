@@ -173,6 +173,9 @@ types:
   Equal:
     type: 'null'
 
+  Truth: {type: [boolean, 'null']}
+  DateOperand: {type: array, items: {type: [string, 'null']}}
+
 storage:
   resources: [ColumnState]
   keys:
@@ -678,6 +681,22 @@ sources:
     url: https://github.com/pandas-dev/pandas/blob/d83b825eb8320af0bc7a7ba65df299a89f34ff87/pandas/core/window/rolling.py#L2591
     supports: [minimum-window]
 
+  logical-dispatch:
+    title: Operand validation and Kleene operator dispatch
+    kind: code
+    url: https://github.com/pandas-dev/pandas/blob/d83b825eb8320af0bc7a7ba65df299a89f34ff87/pandas/core/arrays/boolean.py#L390-L442
+    supports: [unknown-or, unknown-and, unknown-xor, incompatible-date-mask]
+  logical-tests:
+    title: BooleanArray truth tables
+    kind: code
+    url: https://github.com/pandas-dev/pandas/blob/d83b825eb8320af0bc7a7ba65df299a89f34ff87/pandas/tests/arrays/boolean/test_logical.py#L92-L225
+    supports: [unknown-or, unknown-and, unknown-xor]
+  date-mask-regression:
+    title: Datetime operands in both orders
+    kind: code
+    url: https://github.com/pandas-dev/pandas/blob/d83b825eb8320af0bc7a7ba65df299a89f34ff87/pandas/tests/arrays/boolean/test_logical.py#L259-L269
+    supports: [incompatible-date-mask]
+
 notes:
   issue: https://github.com/pandas-dev/pandas/issues/22491
   question: Do two missing join keys match, and what happens if several rows on the right share that key?
@@ -686,6 +705,11 @@ notes:
     nullable integers from floating data. Dates use ISO strings. This projection cannot preserve arbitrary
     Python objects or storage aliases.
   history:
+    - flow: reject-date-mask
+      url: https://github.com/pandas-dev/pandas/pull/68452
+      question: Should a datetime array silently act as a Boolean mask?
+      finding: The correction rejects logical operations that would coerce datetime operands, including NaT,
+        to Boolean values. Both operand orders are covered.
     - flow: enrich-records
       url: https://github.com/pandas-dev/pandas/issues/22491
       question: Do null keys match, and can they break many-to-one validation?

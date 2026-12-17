@@ -2847,5 +2847,87 @@ features:
             allow: [client]
             result: Text
 
+  bounded-numbers:
+    goal: Distinguish signed integer subtraction, bitfield reply values and allocation effects.
+    flows:
+      subtract-balance:
+        as: client
+        story: Debit a signed amount atomically and read the remaining balance.
+        inputs: {key: Key, amount: Signed}
+        returns: debit
+        steps:
+          - debit: {perform: subtractBalance, inputs: {key: {input: key}, amount: {input: amount}}}
+          - inspect: {perform: getValue, inputs: {key: {input: key}}}
+        checks:
+          zero-origin: {basis: documented, expect: An absent key starts at zero. Subtracting one creates a balance of minus one.}
+          signed-negation:
+            when: The decrement operand is the lowest signed 64-bit integer.
+            expect: Reject the operation because the negated operand cannot be represented.
+            basis: documented
+        actions:
+          subtractBalance:
+            kind: command
+            result: Signed
+            inputs: {key: Key, amount: Signed}
+            errors: {overflow: signed-negation}
+            changes:
+              - entity: Counter
+                target: {input: key}
+                field: balance
+                decrement: {input: amount}
+                when: The input and the resulting signed 64-bit integer are valid.
+
+      reject-minimum-debit:
+        as: client
+        story: Preserve a zero balance when the requested debit cannot be negated.
+        when: The amount is -9223372036854775808.
+        inputs: {key: Key, amount: Signed}
+        steps:
+          - debit: {perform: subtractBalance, inputs: {key: {input: key}, amount: {input: amount}}, expect: {error: overflow}}
+          - read: {perform: getValue, inputs: {key: {input: key}}, expect: {result: '0'}}
+
+      grow-on-overflow:
+        as: client
+        story: Inspect storage after a failed one-bit assignment beyond the end of an empty string.
+        when: The key holds an empty string. Both requests use OVERFLOW FAIL and SET u1 with operand 2 at offsets 63 and 0 respectively.
+        inputs: {beyond: BitWrite, inside: BitWrite}
+        returns: length
+        steps:
+          - extend: {perform: setUnsignedBit, inputs: {write: {input: beyond}}, expect: {result: [null]}}
+          - length: {perform: stringLength, inputs: {key: {input: beyond, path: /key}}, expect: {result: 8}}
+          - repeat: {perform: setUnsignedBit, inputs: {write: {input: inside}}, expect: {result: [null]}}
+          - verify: {perform: stringLength, inputs: {key: {input: inside, path: /key}}, expect: {result: 8}}
+        checks:
+          storage-grew:
+            expect: Extending the allocation to eight bytes counts as one change even when the overflowing operand yields a null subreply.
+            basis: documented
+          no-second-growth:
+            expect: The second overflowing assignment lies inside the new allocation and adds no further change.
+            basis: documented
+          byte-count: {expect: STRLEN reports the current byte length of the string., basis: documented}
+        actions:
+          setUnsignedBit:
+            kind: command
+            inputs: {write: BitWrite}
+            result: BitReply[]
+            checks: [storage-grew, no-second-growth]
+          stringLength: {kind: query, inputs: {key: Key}, result: Count, checks: [byte-count]}
+
+      compare-overflow-policies:
+        as: client
+        story: Increment three independent unsigned bytes initialized to 255 by one.
+        when: The requests select WRAP, SAT and FAIL respectively at offset zero.
+        inputs: {wrap: BitWrite, saturate: BitWrite, fail: BitWrite}
+        steps:
+          - wrap: {perform: incrementByte, inputs: {write: {input: wrap}}, expect: {result: [0]}}
+          - saturate: {perform: incrementByte, inputs: {write: {input: saturate}}, expect: {result: [255]}}
+          - refuse: {perform: incrementByte, inputs: {write: {input: fail}}, expect: {result: [null]}}
+        checks:
+          byte-overflow:
+            expect: The wrapping result uses the low eight bits, saturation stops at the maximum and failure yields a null element.
+            basis: documented
+        actions:
+          incrementByte: {kind: command, inputs: {write: BitWrite}, result: 'BitReply[]'}
+
 includes:
   model: {file: model.yaml}

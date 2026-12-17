@@ -2869,5 +2869,58 @@ features:
                 checkDtype: {input: checkDtype}
               expect: {error: AssertionError}
 
+  nullable-logic:
+    goal: Keep unknown truth values distinct from false and reject incompatible date operands.
+    flows:
+      compare-unknown-masks:
+        as: analyst
+        story: Combine the same BooleanArray with a missing scalar under three different operators.
+        when: The array holds true, false and a missing Boolean in that order. The scalar is pd.NA.
+        inputs: {mask: 'Truth[]', other: Truth}
+        steps:
+          - conjunction: {perform: nullableAnd, inputs: {mask: {input: mask}, other: {input: other}}, expect: {result: [null, false, null]}}
+          - disjunction: {perform: nullableOr, inputs: {mask: {input: mask}, other: {input: other}}, expect: {result: [true, null, null]}}
+          - difference: {perform: nullableXor, inputs: {mask: {input: mask}, other: {input: other}}, expect: {result: [null, null, null]}}
+        checks:
+          unknown-and: {basis: documented, expect: False determines a conjunction even when the other value is missing.}
+          unknown-or: {basis: documented, expect: True determines a disjunction even when the other value is missing.}
+          unknown-xor: {basis: documented, expect: A missing operand leaves exclusive-or unknown at every position.}
+        actions:
+          nullableAnd: {kind: query, inputs: {mask: 'Truth[]', other: Truth}, result: 'Truth[]', checks: [unknown-and]}
+          nullableOr: {kind: query, inputs: {mask: 'Truth[]', other: Truth}, result: 'Truth[]', checks: [unknown-or]}
+          nullableXor: {kind: query, inputs: {mask: 'Truth[]', other: Truth}, result: 'Truth[]', checks: [unknown-xor]}
+
+      combine-optional-filters:
+        as: analyst
+        story: Apply a required condition to a mask, then allow an explicit override.
+        inputs: {mask: 'Truth[]', required: Truth, override: Truth}
+        returns: allow
+        steps:
+          - require: {perform: nullableAnd, inputs: {mask: {input: mask}, other: {input: required}}, expect: {check: unknown-and}}
+          - allow: {perform: nullableOr, inputs: {mask: {step: require}, other: {input: override}}, expect: {check: unknown-or}}
+
+      reject-date-mask:
+        as: analyst
+        story: Attempt a logical operator in both operand orders with datetime64 values including NaT.
+        inputs: {mask: 'Truth[]', dates: DateOperand}
+        steps:
+          - left: {perform: maskWithDates, inputs: {mask: {input: mask}, dates: {input: dates}}, expect: {error: TypeError}}
+          - right: {perform: datesWithMask, inputs: {dates: {input: dates}, mask: {input: mask}}, expect: {error: TypeError}}
+        checks:
+          incompatible-date-mask:
+            expect: AND, OR and XOR raise TypeError in either order. No datetime value is converted to a Boolean.
+            basis: documented
+        actions:
+          maskWithDates:
+            kind: query
+            inputs: {mask: 'Truth[]', dates: DateOperand}
+            result: Truth[]
+            errors: {TypeError: incompatible-date-mask}
+          datesWithMask:
+            kind: query
+            inputs: {dates: DateOperand, mask: 'Truth[]'}
+            result: Truth[]
+            errors: {TypeError: incompatible-date-mask}
+
 includes:
   model: {file: model.yaml}

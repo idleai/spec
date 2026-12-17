@@ -8,3 +8,6 @@
 .env
 .env.*
 .DS_Store
+
+# Local Python tooling
+__pycache__/

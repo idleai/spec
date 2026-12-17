@@ -213,6 +213,17 @@ types:
     properties:
       key: {$ref: '#/$defs/Key'}
       members: {type: array, items: {$ref: '#/$defs/Text'}}
+  OverflowMode: {enum: [WRAP, SAT, FAIL]}
+  BitReply: {type: [integer, 'null']}
+  BitWrite:
+    type: object
+    required: [key, offset, operand, overflow]
+    properties:
+      key: {$ref: '#/$defs/Key'}
+      offset: {$ref: '#/$defs/Count'}
+      operand: {$ref: '#/$defs/Signed'}
+      overflow: {$ref: '#/$defs/OverflowMode'}
+
 storage:
   resources: [Connection, Delivery, Subscription, Snapshot, StringKey, Payload, Counter, Membership, HashCounter,
     Audience]
@@ -990,6 +1001,27 @@ sources:
     url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/tests/unit/type/stream-cgroups.tcl#L2115
     supports: [ack-deleted-payload]
 
+  signed-decrement:
+    title: Signed subtraction and missing key tests
+    kind: code
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/tests/unit/type/incr.tcl#L55-L76
+    supports: [zero-origin, signed-negation]
+  overflow-string-growth:
+    title: Failed writes inside and outside the allocation
+    kind: code
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/tests/unit/bitfield.tcl#L168-L181
+    supports: [storage-grew, no-second-growth]
+  overflow-modes:
+    title: Unsigned byte overflow results
+    kind: code
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/tests/unit/bitfield.tcl#L76-L166
+    supports: [byte-overflow]
+  byte-length-command:
+    title: STRLEN metadata
+    kind: code
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/commands/strlen.json
+    supports: [byte-count]
+
 notes:
   issue: https://github.com/redis/redis/issues/9068
   question: What if the key expires logically but Redis has not yet deleted it when the client calls EXEC?
@@ -998,6 +1030,11 @@ notes:
     modes. The client role can act through more than one connection. Each WATCH sequence stays on its original
     connection.
   history:
+    - flow: grow-on-overflow
+      url: https://github.com/redis/redis/pull/15699
+      question: Can a failed bitfield assignment grow storage?
+      finding: The change accounts for string growth, including an overflow that returns a null element. The
+        paired probe distinguishes extending a key from writing inside it.
     - flow: increment-watched-counter
       url: https://github.com/redis/redis/issues/9068
       question: Should expiry invalidate WATCH even before the expired key is physically removed?

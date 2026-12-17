@@ -21,7 +21,11 @@ impl Types {
             ensure!(seen.insert(pointer), "Cyclic type alias {pointer}");
             schema = self
                 .root
-                .pointer(&pointer[1..])
+                .pointer(
+                    pointer
+                        .strip_prefix('#')
+                        .context("Expected local reference")?,
+                )
                 .context("Unknown local type")?;
         }
         Ok(schema)

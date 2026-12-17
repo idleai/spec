@@ -138,6 +138,21 @@ types:
     properties:
       service: {$ref: '#/$defs/Name'}
       replicas: {$ref: '#/$defs/Replicas'}
+  ServiceDigest: {type: string, pattern: '^[a-f0-9]{64}$'}
+  HashScope:
+    type: object
+    required: [files, services, resolveEnvironment]
+    properties:
+      files: {type: array, items: {$ref: '#/$defs/Name'}}
+      services: {type: array, items: {$ref: '#/$defs/Name'}}
+      resolveEnvironment: {$ref: '#/$defs/Flag'}
+  HashedService:
+    type: object
+    required: [service, digest]
+    properties:
+      service: {$ref: '#/$defs/Name'}
+      digest: {$ref: '#/$defs/ServiceDigest'}
+
 storage:
   resources: [Dependency, Container, Project, Mount, WatchedService, ServiceScale]
   keys:
@@ -644,6 +659,32 @@ sources:
     kind: code
     url: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/internal/logstream/monitor.go#L226
     supports: [capture-fast-exit]
+
+  hash-selection:
+    title: Selection and environment resolution before hashing
+    kind: code
+    url: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/cmd/compose/config.go#L625-L669
+    supports: [isolate-environment, hash-resolution]
+  hash-normalization:
+    title: Excluded configuration fields and hash serialization
+    kind: code
+    url: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/internal/confighash/hash.go#L162-L201
+    supports: [scale-hash, deploy-shape, hash-order]
+  digest-order-tests:
+    title: Digest continuity and key ordering
+    kind: code
+    url: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/internal/confighash/hash_test.go#L81-L140
+    supports: [hash-order]
+  list-profiles-and-images:
+    title: Profiles, provider services and job images
+    kind: code
+    url: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/cmd/compose/config.go#L671-L712
+    supports: [profile-union, provider-images, volume-images]
+  mounted-image-tests:
+    title: Expected provider, hook and volume images
+    kind: code
+    url: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/cmd/compose/config_test.go#L322-L432
+    supports: [provider-images, volume-images]
 
 notes:
   issue: https://github.com/docker/compose/issues/11474

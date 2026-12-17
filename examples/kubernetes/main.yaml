@@ -2843,5 +2843,82 @@ features:
             result: Lifecycle
             service: api
 
+  admit-resource-requests:
+    goal: Apply namespace defaults before enforcing container and Pod bounds.
+    flows:
+      admit-budget:
+        as: controller
+        story: Apply defaults to a Pod and evaluate its first regular container against a CPU ratio.
+        when: The Pod has a regular container and the namespace supplies a container-level ratio bound.
+        inputs: {pod: PodBudget, defaults: ContainerDefaults, maximum: Quantity}
+        returns: default
+        steps:
+          - default: {use: default-resources, inputs: {pod: {input: pod}, defaults: {input: defaults}}}
+          - ratio:
+              perform: checkLimitRatio
+              inputs:
+                pair: {step: default, path: /regular/0/cpu}
+                maximum: {input: maximum}
+              expect: {success: true}
+        checks:
+          require-ratio-operands:
+            when: Either the request or the limit is missing or zero.
+            expect: Reject the ratio constraint without dividing the quantities.
+            basis: documented
+          ratio-bound: {basis: documented, expect: A limit equal to the request multiplied by the maximum ratio is permitted. A larger limit is rejected.}
+        actions:
+          checkLimitRatio:
+            kind: query
+            inputs: {pair: ResourcePair, maximum: Quantity}
+            result: Flag
+            errors: {missing: require-ratio-operands, excessive: ratio-bound}
+
+      default-resources:
+        as: controller
+        story: Fill omitted resource values for ordinary and init containers.
+        inputs: {pod: PodBudget, defaults: ContainerDefaults}
+        returns: fill
+        steps:
+          - fill: {perform: mergeDefaults, inputs: {pod: {input: pod}, defaults: {input: defaults}}, expect: {check: preserve-requests}}
+        checks:
+          preserve-requests: {basis: documented, expect: Copy each missing request or limit independently. Preserve explicit values for the same resource.}
+          explain-defaults: {basis: documented, expect: Annotate the Pod with the affected containers and resources when defaults are applied.}
+        actions:
+          mergeDefaults: {kind: query, inputs: {pod: PodBudget, defaults: ContainerDefaults}, result: PodBudget}
+
+      reject-unbounded-ratio:
+        as: controller
+        story: Refuse a Pod whose first init container still lacks the required CPU request.
+        when: The namespace specifies a maximum ratio and the init container has a limit with no effective request.
+        inputs: {pod: PodBudget, maximum: Quantity}
+        steps:
+          - inspect:
+              perform: checkLimitRatio
+              inputs: {pair: {input: pod, path: /init/0/cpu}, maximum: {input: maximum}}
+              expect: {error: missing}
+
+      check-hugepage-bound:
+        as: controller
+        story: Compare two Pod-level hugepages-2Mi limits to a four GiB namespace maximum.
+        when: Pod-level resources are enabled. The first Pod requests a four GiB limit and the second requests eight GiB.
+        inputs: {equal: PodBudget, above: PodBudget, maximum: Quantity}
+        steps:
+          - allowed:
+              perform: checkHugepages
+              inputs: {pair: {input: equal, path: /hugepages2Mi}, maximum: {input: maximum}}
+              expect: {result: true}
+          - denied:
+              perform: checkHugepages
+              inputs: {pair: {input: above, path: /hugepages2Mi}, maximum: {input: maximum}}
+              expect: {error: excessive}
+        checks:
+          pod-hugepages: {basis: documented, expect: The Pod-level hugepage limit participates in a Pod-type LimitRange. Enforce both lower and upper bounds.}
+        actions:
+          checkHugepages:
+            kind: query
+            inputs: {pair: ResourcePair, maximum: Quantity}
+            result: Flag
+            errors: {excessive: pod-hugepages}
+
 includes:
   model: {file: model.yaml}

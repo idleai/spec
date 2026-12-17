@@ -2620,5 +2620,78 @@ features:
               expect: {error: expression}
     uses: [run-post, stop-containers]
 
+  reuse-workspace:
+    goal: Select the directories affected by cleanup on a reused runner.
+    flows:
+      reuse-checkout:
+        as: runner
+        story: Recover the tracked paths, clear unrelated outputs and set the first tracked checkout as the workspace.
+        when: A prior run recorded at least one repository under the pipeline directory.
+        inputs: {repository: Id}
+        returns: active
+        steps:
+          - load: {use: load-tracking, inputs: {repository: {input: repository}}}
+          - tidy: {use: clear-outputs, inputs: {tracking: {step: load}}}
+          - active:
+              use: choose-workspace
+              inputs:
+                root: {step: tidy, path: /tracking/root}
+                checkout: {step: tidy, path: /tracking/repositories/0}
+
+      load-tracking:
+        as: runner
+        story: Locate the tracking file using the repository associated with the pipeline.
+        inputs: {repository: Id}
+        returns: load
+        steps:
+          - load: {perform: loadTracking, inputs: {repository: {input: repository}}, expect: {check: recover-tracking}}
+        checks:
+          recover-tracking: {basis: documented, expect: Create the tracking record if absent. Update the existing configuration on reuse.}
+        actions:
+          loadTracking: {kind: command, inputs: {repository: Id}, result: TrackingRecord}
+
+      clear-outputs:
+        as: runner
+        story: Remove untracked output directories while keeping sources available.
+        inputs: {tracking: TrackingRecord}
+        returns: clean
+        steps:
+          - clean: {perform: cleanOutputs, inputs: {tracking: {input: tracking}}, expect: {check: keep-checkout}}
+        checks:
+          keep-checkout:
+            expect: Exclude tracked repository directories from the immediate subdirectories selected for deletion. Remove remaining directories recursively.
+            basis: documented
+        actions:
+          cleanOutputs: {kind: command, inputs: {tracking: TrackingRecord}, result: WorkspaceLayout}
+
+      compare-cleaning-scope:
+        as: runner
+        story: Compare resource cleanup with a complete pipeline reset on separate equivalent workspaces.
+        inputs: {resources: TrackingRecord, all: TrackingRecord}
+        steps:
+          - sources: {perform: cleanRepositories, inputs: {tracking: {input: resources}}, expect: {check: reset-repositories}}
+          - entire: {perform: resetPipeline, inputs: {tracking: {input: all}}, expect: {check: recreate-root}}
+        checks:
+          reset-repositories: {basis: documented, expect: Recreate each tracked repository directory and leave the other output directories in place.}
+          recreate-root: {basis: documented, expect: Delete and recreate the pipeline directory and the configured workspace.}
+        actions:
+          cleanRepositories: {kind: command, inputs: {tracking: TrackingRecord}, result: WorkspaceLayout, checks: [reset-repositories]}
+          resetPipeline: {kind: command, inputs: {tracking: TrackingRecord}, result: WorkspaceLayout, checks: [recreate-root]}
+
+      choose-workspace:
+        as: runner
+        story: Make an already tracked checkout the workspace for this repository.
+        when: The checkout path is inside the pipeline directory.
+        inputs: {root: Id, checkout: RepositoryPath}
+        returns: update
+        steps:
+          - update: {perform: designateWorkspace, inputs: {root: {input: root}, checkout: {input: checkout}}, expect: {check: record-relative}}
+        checks:
+          record-relative:
+            expect: Retain the relative repository path in tracking, change the tracked workspace for a workspace repository and supply the full path to the job.
+            basis: documented
+        actions:
+          designateWorkspace: {kind: command, inputs: {root: Id, checkout: RepositoryPath}, result: TrackingRecord}
+
 includes:
   model: {file: model.yaml}

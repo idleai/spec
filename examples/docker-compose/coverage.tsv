@@ -1,0 +1,48 @@
+surface	group	arguments	reviewed_checks
+alpha	docker compose	dry-run	-
+alpha dry-run	docker compose alpha	argv	-
+alpha generate	docker compose alpha	dry-run,format,name,project-dir,argv	-
+alpha scale	docker compose alpha	dry-run,no-deps,argv	-
+alpha viz	docker compose alpha	dry-run,image,indentation-size,networks,ports,spaces	-
+alpha watch	docker compose alpha	dry-run,no-up,quiet,argv	-
+attach	docker compose	dry-run,detach-keys,index,no-stdin,sig-proxy,argv	attach-console
+bridge	docker compose	dry-run	list-transformations
+bridge convert	docker compose bridge	dry-run,output,templates,transformation,yes,argv	convert-manifests convert-manifests-declined
+bridge transformations	docker compose bridge	dry-run	list-transformations
+bridge transformations create	docker compose bridge transformations	dry-run,from,argv	copy-transformation
+bridge transformations list	docker compose bridge transformations	dry-run,format,quiet,argv	list-transformations
+build	docker compose	dry-run,build-arg,builder,check,memory,no-cache,print,provenance,pull,push,quiet,sbom,ssh,with-dependencies,argv	build-target inspect-build-plan
+commit	docker compose	dry-run,author,change,index,message,pause,argv	commit-changes
+config	docker compose	dry-run,environment,format,hash,images,lock-image-digests,models,networks,no-consistency,no-env-resolution,no-interpolate,no-normalize,no-path-resolution,output,profiles,quiet,resolve-image-digests,services,variables,volumes,argv	quiet merge-files defer-variables lock-images list-active isolate-environment hash-resolution scale-hash deploy-shape hash-order profile-union provider-images volume-images
+convert	docker compose	format,hash,images,no-consistency,no-interpolate,no-normalize,output,profiles,quiet,resolve-image-digests,services,volumes,argv	-
+cp	docker compose	dry-run,all,archive,follow-link,index,argv	collect-files
+create	docker compose	dry-run,build,force-recreate,no-build,no-recreate,pull,quiet-pull,remove-orphans,scale,yes,argv	create-services
+docker compose	docker	all-resources,ansi,compatibility,dry-run,env-file,file,parallel,profile,progress,project-directory,project-name,argv	-
+down	docker compose	dry-run,remove-orphans,rmi,timeout,volumes,argv	volume-lifetime dependent-first remove-orphans
+events	docker compose	dry-run,json,since,until,argv	read-events
+exec	docker compose	dry-run,detach,env,index,no-tty,privileged,user,workdir,argv	exec-in-replica
+export	docker compose	dry-run,index,output,argv	archive-filesystem
+images	docker compose	dry-run,format,quiet,argv	list-images
+kill	docker compose	dry-run,remove-orphans,signal,argv	signal-worker
+logs	docker compose	dry-run,follow,index,no-color,no-log-prefix,since,tail,timestamps,until,argv	read-logs
+ls	docker compose	dry-run,all,filter,format,quiet	locate-project
+pause	docker compose	dry-run,argv	freeze-worker
+port	docker compose	dry-run,index,protocol,argv	resolve-port
+ps	docker compose	dry-run,all,filter,format,no-trunc,orphans,quiet,services,status,argv	stopped-visible
+publish	docker compose	dry-run,app,oci-version,resolve-image-digests,with-env,yes,argv	publish-project
+pull	docker compose	dry-run,ignore-buildable,ignore-pull-failures,include-deps,policy,quiet,argv	fetch-images
+push	docker compose	dry-run,ignore-missing,include-deps,quiet,argv	push-images
+restart	docker compose	dry-run,no-deps,timeout,argv	old-config new-config
+rm	docker compose	dry-run,force,stop,volumes,argv	remove-stopped
+run	docker compose	dry-run,build,cap-add,cap-drop,detach,entrypoint,env,env-from-file,interactive,label,name,no-deps,no-recreate,no-tty,publish,pull,quiet,quiet-build,quiet-pull,remove-orphans,rm,service-ports,use-aliases,user,volume,workdir,argv	task-dependencies task-alone task-ports
+scale	docker compose	dry-run,no-deps,argv	resize-service
+start	docker compose	dry-run,wait,wait-timeout,argv	start-created
+stats	docker compose	dry-run,aggregate,all,all-projects,format,no-stream,no-trunc,argv	sample-resource-use
+stop	docker compose	dry-run,timeout,argv	retained
+top	docker compose	dry-run,argv	inspect-processes
+unpause	docker compose	dry-run,argv	thaw-worker
+up	docker compose	dry-run,abort-on-container-exit,abort-on-container-failure,always-recreate-deps,attach,attach-dependencies,build,detach,exit-code-from,force-recreate,menu,no-attach,no-build,no-color,no-deps,no-log-prefix,no-recreate,no-start,pull,quiet-build,quiet-pull,remove-orphans,renew-anon-volumes,scale,timeout,timestamps,wait,wait-timeout,watch,yes,argv	old-config new-config wait-for-startup wait-for-startup-timeout return-test-status
+version	docker compose	dry-run,format,short	identify-client
+volumes	docker compose	dry-run,format,quiet,argv	inventory-volumes
+wait	docker compose	dry-run,down-project	await-job close-sandbox
+watch	docker compose	dry-run,no-up,prune,quiet,argv	start-watch
