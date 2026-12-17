@@ -58,15 +58,7 @@ structured-step = {
   instruction
 }
 
-instruction = (
-  perform: id,
-  ? intent: plain-text
-  //
-  use: id,
-  ? intent: plain-text
-  //
-  intent: plain-text
-)
+instruction = (perform: id, ? intent: plain-text // use: id, ? intent: plain-text // intent: plain-text)
 
 ; Product and feature checks apply to all descendants by declaration.
 ; Actions inherit flow checks unless they select specific check IDs.
@@ -115,22 +107,14 @@ includes = {
   ? model: {model-source}
 }
 
-model-source = (
-  file: plain-text
-  //
-  document: model
-)
+model-source = (file: plain-text // document: model)
 
 platform-part = {
   platform-source,
   ? view_format: view-format
 }
 
-platform-source = (
-  file: plain-text
-  //
-  document: platform
-)
+platform-source = (file: plain-text // document: platform)
 
 view-format = "html" / "swiftui" / "json"
 
