@@ -45,7 +45,7 @@
       "required": [
         "name",
         "purpose",
-        "people"
+        "roles"
       ],
       "properties": {
         "name": {
@@ -54,7 +54,7 @@
         "purpose": {
           "$ref": "#/$defs/prose"
         },
-        "people": {
+        "roles": {
           "type": "object",
           "propertyNames": {
             "$ref": "#/$defs/id"
@@ -137,11 +137,11 @@
     "flow": {
       "type": "object",
       "required": [
-        "actor",
+        "as",
         "story"
       ],
       "properties": {
-        "actor": {
+        "as": {
           "$ref": "#/$defs/id"
         },
         "story": {
@@ -218,7 +218,7 @@
       "type": "object",
       "required": [],
       "properties": {
-        "actor": {
+        "as": {
           "$ref": "#/$defs/id"
         },
         "when": {

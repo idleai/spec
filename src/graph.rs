@@ -128,7 +128,7 @@ fn declarations<'a>(
                 owners.insert(id.as_str(), name.as_str()).is_none(),
                 "Duplicate shared flow: {id}"
             );
-            root["product"]["people"].knows(flow["actor"].text(), "flow actor")?;
+            root["product"]["roles"].knows(flow["as"].text(), "flow role")?;
             if let Some(service) = flow.get("service") {
                 model["services"].knows(service.text(), "flow service")?;
             }
@@ -236,8 +236,8 @@ impl FlowGraph {
             .collect();
         for (id, flow) in flows.obj() {
             for step in flow["steps"].items() {
-                if let Some(actor) = step.get("actor") {
-                    view["product"]["people"].knows(actor.text(), "step actor")?;
+                if let Some(role) = step.get("as") {
+                    view["product"]["roles"].knows(role.text(), "step role")?;
                 }
                 if let Some(a) = step.get("perform") {
                     actions.knows(a.text(), "step action")?;

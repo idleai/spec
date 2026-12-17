@@ -10,19 +10,19 @@ spec = {
   ? platforms: {* platform-id => platform-part}, ? includes: includes
 }
 product = {
-  name: single-line, purpose: prose, people: {+ id => prose},
+  name: single-line, purpose: prose, roles: {+ id => prose},
   ? id: id, ? revision: positive, ? scope: prose, ? checks: checks
 }
 feature = {goal: prose, membership, ? platforms: [+ platform-id], ? checks: checks}
 membership = (flows: {+ id => flow}, ? uses: ids // uses: ids)
 flow = {
-  actor: id, story: prose, ? when: prose, ? service: id, ? platforms: [+ platform-id],
+  as: id, story: prose, ? when: prose, ? service: id, ? platforms: [+ platform-id],
   flow-body
 }
 flow-body = (steps: [+ step], ? checks: checks // checks: checks)
 step = {id => step-body}
 step-body = prose / structured-step
-structured-step = {? actor: id, ? when: prose, instruction}
+structured-step = {? as: id, ? when: prose, instruction}
 instruction = (perform: id, ? intent: prose // use: id, ? intent: prose // intent: prose)
 checks = {+ id => check}
 check = prose / structured-check

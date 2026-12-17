@@ -7,7 +7,7 @@ product:
   purpose: Let an account owner connect services, turn a trigger and action into an Applet, and find out
     what ran.
   scope: Product behavior and captured web and iOS experiences for the automation workspace starter.
-  people:
+  roles:
     visitor: A person starting or resuming account access.
     member: The signed-in person who owns the Applets and service connections.
   checks:
@@ -20,7 +20,7 @@ features:
     goal: Find useful automations and the services available to this account.
     flows:
       start-session:
-        actor: visitor
+        as: visitor
         story: When starting on a new device, obtain an account session to reach the workspace.
         steps:
           - start: Enter the sign-in experience.
@@ -28,7 +28,7 @@ features:
           - details: Supply the requested account information.
         service: identity
       discover-applets:
-        actor: member
+        as: member
         story: When looking for something to automate, inspect suggestions to find a useful starting point.
         steps:
           - interests: Select services of interest.
@@ -37,7 +37,7 @@ features:
               perform: getRecommendations
           - explore: Continue exploring the catalog.
       browse-services:
-        actor: member
+        as: member
         story: Before configuring an automation, see which service accounts are available.
         steps:
           - open: Open the account's service list.
@@ -49,7 +49,7 @@ features:
     goal: Choose a trigger and an action, save the Applet, and manage it later.
     flows:
       create-and-check:
-        actor: member
+        as: member
         story: Set up an automation and see whether it has run.
         steps:
           - services:
@@ -61,7 +61,7 @@ features:
           - runs:
               use: inspect-activity
       create-applet:
-        actor: member
+        as: member
         story: Choose a trigger and an action so the automation can be saved and revisited.
         steps:
           - trigger: Choose the event that starts the automation.
@@ -81,7 +81,7 @@ features:
             expect: The completed Applet becomes available in My Applets.
             basis: documented
       inspect-applet:
-        actor: member
+        as: member
         story: Find a saved Applet and inspect its current configuration.
         steps:
           - select:
@@ -99,7 +99,7 @@ features:
             expect: The owner can read back the saved Applet and its current state.
             basis: proposed
       archive-applet:
-        actor: member
+        as: member
         story: Retire an automation and see its archived state when reading it again.
         steps:
           - choose:
@@ -125,7 +125,7 @@ features:
             expect: Restoring the example Applet requires both of its service connections.
             basis: proposed
       authorize-service:
-        actor: member
+        as: member
         story: Grant an Applet access to my service account.
         when: An Applet requires an external service that the user has not connected.
         steps:
@@ -139,7 +139,7 @@ features:
             expect: The service connection is available for the Applet after the user grants access.
             basis: documented
       suspend-applet:
-        actor: member
+        as: member
         story: Pause an Applet and resume it with the same configuration.
         when: An enabled Applet appears in My Applets.
         steps:
@@ -155,7 +155,7 @@ features:
             expect: The owner can temporarily disable and later re-enable the same Applet.
             basis: documented
       remove-service:
-        actor: member
+        as: member
         story: Remove a service and recover affected Applets after reconnecting.
         when: The user has a service connection used by existing Applets.
         steps:
@@ -181,7 +181,7 @@ features:
     goal: See which Applets actually ran and what each run recorded.
     flows:
       inspect-activity:
-        actor: member
+        as: member
         story: When checking an automation, distinguish recorded runs from changes to its configuration.
         steps:
           - feed:
@@ -201,7 +201,7 @@ features:
               affected Applet.
             basis: documented
       check-polling-interval:
-        actor: member
+        as: member
         story: Estimate when a polling trigger can pick up a new event on my plan.
         when: The user is choosing between a polling trigger on Free and one on Pro.
         steps:
@@ -214,7 +214,7 @@ features:
             expect: Free polling checks about hourly and Pro polling checks about every five minutes.
             basis: documented
       filter-action:
-        actor: member
+        as: member
         story: Skip an action when the trigger data and query results meet my filter condition.
         when: A configured filter is intended to suppress an ordinary notification for a specified event.
         steps:

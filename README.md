@@ -13,14 +13,14 @@ format: spec/product
 product:
   name: Eventbrite
   purpose: Help attendees find the right ticket at the door.
-  people:
+  roles:
     attendee: A person with an upcoming event ticket.
 features:
   get-and-manage-tickets:
     goal: Give attendees access to their tickets.
     flows:
       retrieve-ticket:
-        actor: attendee
+        as: attendee
         story: Find an upcoming order and open the admission code for its ticket.
         steps:
           - start: Open the upcoming tickets list.
@@ -53,14 +53,14 @@ format: spec/product
 product:
   name: Coffee Card
   purpose: Help regulars earn a free coffee.
-  people:
+  roles:
     barista: A staff member scanning paid orders.
 features:
   loyalty:
     goal: Give the customer one stamp per paid order.
     flows:
       earn-stamp:
-        actor: barista
+        as: barista
         story: Scan a receipt and show the customer their stamp count.
         steps:
           - scan: Read the order ID from the receipt.

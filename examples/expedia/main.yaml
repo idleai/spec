@@ -5,7 +5,7 @@ product:
   purpose: Help travelers and travel partners commit to bookable trips on terms they can verify.
   scope: Follow a saved stay into a priced itinerary. Lodging rates, airline fares, activity cancellations
     and post-travel rewards follow distinct rules.
-  people:
+  roles:
     traveler: The person selecting travel, saving options and managing an itinerary or its rewards.
     integration: A lodging distribution partner verifying a quoted rate before booking.
     property: The lodging partner controlling the rates and rooms it offers.
@@ -16,7 +16,7 @@ features:
     goal: Plan a trip and choose suitable payment or fare terms.
     flows:
       book-a-priced-stay:
-        actor: traveler
+        as: traveler
         story: Save a candidate, check how its rate will be collected and keep the booking confirmation.
         steps:
           - save-stay:
@@ -26,7 +26,7 @@ features:
           - read-confirmation:
               use: read-confirmation
       save-stay:
-        actor: traveler
+        as: traveler
         story: Save a stay to a trip.
         when: A signed-in traveler is comparing accommodation for an upcoming trip.
         steps:
@@ -41,7 +41,7 @@ features:
             expect: The saved property is available there for the traveler to revisit.
             basis: documented
       choose-payment-timing:
-        actor: traveler
+        as: traveler
         story: Select how a stay is paid for.
         when: A property offers both Pay Now and Pay Later rates.
         steps:
@@ -55,7 +55,7 @@ features:
               local currency at the stay or at the time disclosed during booking.
             basis: documented
       check-booked-fare:
-        actor: traveler
+        as: traveler
         story: Evaluate a separate flight fare.
         when: A traveler is considering changing or canceling a ticket with an airline fare rule.
         steps:
@@ -69,13 +69,13 @@ features:
               charges.
             basis: documented
       start-travel-account:
-        actor: traveler
+        as: traveler
         story: Enter Expedia with an account or reach the travel search form.
         steps:
           - start: Open the account introduction or sign-in form.
           - finish: Reach the home or stays search screen.
       compare-flight-fares:
-        actor: traveler
+        as: traveler
         story: Compare the cabin, fare conditions and optional extras before flight checkout.
         steps:
           - start: Inspect an offered flight or fare.
@@ -86,7 +86,7 @@ features:
     goal: Offer inventory at a current bookable price.
     flows:
       verify-room-price:
-        actor: integration
+        as: integration
         story: Handle a room price change before booking.
         when: A partner has an available room rate and the price changes between search and the final
           check.
@@ -101,7 +101,7 @@ features:
               with the booking link.
             basis: documented
       update-room-supply:
-        actor: property
+        as: property
         story: Update sellable rooms and rates.
         when: A lodging partner needs to change the availability and price of a room date.
         steps:
@@ -118,12 +118,12 @@ features:
     goal: Manage a booked itinerary and its financial consequences.
     flows:
       read-confirmation:
-        actor: traveler
+        as: traveler
         story: Read the reservation confirmation.
         steps:
           - book: Complete checkout.
           - queue:
-              actor: system
+              as: system
               perform: queueConfirmation
               intent: Queue the confirmation for the supplied address after checkout succeeds.
           - confirmation: Open the booking confirmation.
@@ -133,7 +133,7 @@ features:
             basis: documented
             when: A traveler has completed a stay booking and supplied a contact email address.
       review-hotel-cancellation:
-        actor: traveler
+        as: traveler
         story: Price a cancellation before committing.
         when: A traveler has a hotel reservation whose provider permits cancellation for a fee.
         steps:
@@ -147,7 +147,7 @@ features:
               fee is disclosed before the traveler agrees.
             basis: documented
       settle-trip-rewards:
-        actor: traveler
+        as: traveler
         story: Convert pending loyalty earnings after travel.
         when: An eligible booking has pending OneKeyCash before travel.
         steps:
@@ -155,14 +155,14 @@ features:
           - reconcile:
               intent: Move eligible pending earnings to available rewards after travel and provider reconciliation.
               perform: postEarnings
-              actor: system
+              as: system
         checks:
           rewards:
             expect: Pending rewards cannot be redeemed. They become available after completed travel and
               the applicable posting period.
             basis: documented
       cancel-activity:
-        actor: traveler
+        as: traveler
         story: Look up an activity booking, inspect its supplier's rules and find the canceled activity.
         steps:
           - start: Look up the itinerary.

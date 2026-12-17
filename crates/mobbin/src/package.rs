@@ -24,15 +24,16 @@ fn identifier(label: &str, used: &Value) -> String {
     key
 }
 
-fn task(label: &str, first: &Value, last: &Value, people: &mut Value, key: &str) -> Value {
-    let actor = people
+fn task(label: &str, first: &Value, last: &Value, roles: &mut Value, key: &str) -> Value {
+    let description = &first["actor"];
+    let role = roles
         .obj()
         .iter()
-        .find(|(_, v)| **v == first["actor"])
+        .find(|(_, v)| *v == description)
         .map(|(k, _)| k.clone())
-        .unwrap_or_else(|| identifier(first["actor"].text().split(" or ").next().unwrap(), people));
-    people[&actor] = first["actor"].clone();
-    json!({"actor":actor,"story":label,"when":first["state"],"steps":[{"start":first["intent"]}],
+        .unwrap_or_else(|| identifier(description.text().split(" or ").next().unwrap(), roles));
+    roles[&role] = description.clone();
+    json!({"as":role,"story":label,"when":first["state"],"steps":[{"start":first["intent"]}],
         "checks":{(format!("{key}-visible")):{"basis":"observed","expect":last["state"]}}})
 }
 
@@ -116,14 +117,14 @@ pub fn write(dir: &Path, r: &Value, records: &Value) -> Result<()> {
             json!({"release":release,"checked":record["checked"],"url":reference("screens",id)});
         screens[id] = observation;
     }
-    let (mut people, mut flows, mut traces) = (json!({}), json!({}), json!({}));
+    let (mut roles, mut flows, mut traces) = (json!({}), json!({}), json!({}));
     for (fid, flow) in r["flows"].obj() {
         let label = flow["name"].text();
         let ids = &flow["screens"];
         let key = identifier(label, &flows);
         let n = ids.items().len();
         let last = &screens[ids[n - 1].text()];
-        let mut story = task(label, &screens[ids[0].text()], last, &mut people, &key);
+        let mut story = task(label, &screens[ids[0].text()], last, &mut roles, &key);
         let mut anchors = json!({"start":1});
         let moves = &r["flow_triggers"][fid];
         if n > 1 {
@@ -142,7 +143,7 @@ pub fn write(dir: &Path, r: &Value, records: &Value) -> Result<()> {
     if flows.obj().is_empty() {
         for screen in screens.obj().values() {
             let key = identifier(screen["title"].text(), &flows);
-            flows[&key] = task(screen["intent"].text(), screen, screen, &mut people, &key);
+            flows[&key] = task(screen["intent"].text(), screen, screen, &mut roles, &key);
         }
     }
     let coverage = json!({"basis":r["inventory_basis"],"status":r["status"],"release_totals":r["release_totals"],"standalone_screens":r["outside_listed_flows"]});
@@ -179,7 +180,7 @@ pub fn write(dir: &Path, r: &Value, records: &Value) -> Result<()> {
         tasks.join(" · ")
     };
     let entry = json!({"format":"spec/product","product":{"name":r["product"],"purpose":purpose,
-        "scope":"Observed tasks in one release. Roles and business effects still need review.","people":people},
+        "scope":"Observed tasks in one release. Roles and business effects still need review.","roles":roles},
         "features":{"observed-tasks":{"goal":goal,"flows":flows}},
         "platforms":{(pf):{"file":file,"view_format":if pf=="web"{"html"}else{"swiftui"}}}});
     fs::write(dir.join(file), serde_yaml_ng::to_string(&doc)?)?;

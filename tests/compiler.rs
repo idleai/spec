@@ -112,8 +112,8 @@ fn graph_reuse_and_reverse_impact() -> Result<()> {
 fn nested_flow_closure_and_check_ownership() -> Result<()> {
     let mut root = state();
     root["features"]["preview"] = json!({"goal":"Check a desk","flows":{
-        "preview-booking":{"actor":"member","story":"Preview.","steps":[{"book":{"use":"book-desk"}}]},
-        "isolated":{"actor":"member","story":"Inspect.","steps":[{"see":"Look."}]}
+        "preview-booking":{"as":"member","story":"Preview.","steps":[{"book":{"use":"book-desk"}}]},
+        "isolated":{"as":"member","story":"Inspect.","steps":[{"see":"Look."}]}
     }});
     root["product"]["checks"] = json!({"global":"Every member can preview."});
     let spec = resolve(root)?;
@@ -162,13 +162,13 @@ fn named_references_and_exclusive_steps() {
     feature("release/uses", json!(["cancel-booking"]), "Duplicate flow");
 
     let flow = invalid_at("/features/reserve/flows/book-desk");
-    flow("actor", json!("missing"), "flow actor");
+    flow("as", json!("missing"), "flow role");
     flow("steps", json!([{"a":"one"},{"a":"two"}]), "duplicate");
     flow("steps", json!([{"a":"one","b":"two"}]), "/features");
     flow(
         "steps/0/choose",
-        json!({"actor":"unknown","intent":"Read"}),
-        "step actor",
+        json!({"as":"unknown","intent":"Read"}),
+        "step role",
     );
     flow("steps/1/confirm/perform", json!("unknown"), "step action");
     flow("steps/2/verify/use", json!("unknown"), "component flow");
@@ -229,6 +229,7 @@ fn surface_hierarchy_anchors_and_triggers() {
 fn grammar_checks_names_and_package_references() {
     let root = invalid_at("");
     root("product/name", json!("a\nb"), "/product/name");
+    root("product/roles", json!({}), "/product/roles");
     root(
         "includes",
         json!({"examples":{"file":"examples.yaml"}}),

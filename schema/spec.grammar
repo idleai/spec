@@ -5,9 +5,9 @@ platform-part-entries → platform-id ":" platform-part platform-part-entries?
 platforms             → "platforms:" "{" platform-part-entries? "}"
 includes-field        → "includes:" includes
 
-product               → "{" "name:" single-line "purpose:" prose people id-field? revision? scope? checks-field? "}"
-people-entries        → id ":" prose people-entries?
-people                → "people:" "{" people-entries "}"
+product               → "{" "name:" single-line "purpose:" prose roles id-field? revision? scope? checks-field? "}"
+roles-entries         → id ":" prose roles-entries?
+roles                 → "roles:" "{" roles-entries "}"
 id-field              → "id:" id
 revision              → "revision:" positive
 scope                 → "scope:" prose
@@ -23,7 +23,7 @@ flow-entries          → id ":" flow flow-entries?
 flows                 → "flows:" "{" flow-entries "}"
 uses                  → "uses:" ids
 
-flow                  → "{" "actor:" id "story:" prose when? flow-service? platform-list? flow-body "}"
+flow                  → "{" "as:" id "story:" prose when? flow-service? platform-list? flow-body "}"
 when                  → "when:" prose
 flow-service          → "service:" id
 
@@ -34,8 +34,8 @@ step-list             → "steps:" "[" steps "]"
 
 step                  → "{" id ":" step-body "}"
 step-body             → prose | structured-step
-structured-step       → "{" actor? when? instruction "}"
-actor                 → "actor:" id
+structured-step       → "{" as? when? instruction "}"
+as                    → "as:" id
 
 instruction           → "perform:" id intent?
 instruction           → "use:" id intent?
@@ -149,14 +149,14 @@ transition            → "{" "kind:" "control" "control:" id "}"
 transition            → "{" "kind:" transition-kind "}"
 transition-kind       → "unresolved-hotspot" | "sequence-only"
 
-screen                → "{" "title:" prose region-list control-list screen-check-list screen-actor? intent? state? unknown-list? evidence-field? binding-list? "}"
+screen                → "{" "title:" prose region-list control-list screen-check-list actor? intent? state? unknown-list? evidence-field? binding-list? "}"
 regions               → region regions?
 region-list           → "regions:" "[" regions? "]"
 controls              → control controls?
 control-list          → "controls:" "[" controls? "]"
 inspections           → inspection inspections?
 screen-check-list     → "checks:" "[" inspections? "]"
-screen-actor          → "actor:" prose
+actor                 → "actor:" prose
 state                 → "state:" prose
 prose-items           → prose prose-items?
 unknown-list          → "unknowns:" "[" prose-items? "]"

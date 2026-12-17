@@ -5,7 +5,7 @@ product:
   purpose: Help learners choose a course, complete meaningful practice and sustain a learning routine.
   scope: Follow one learner across course setup, placement, lessons and practice. Streaks, finite Energy
     and family access each have their own conditions.
-  people:
+  roles:
     learner: The person choosing a language, completing lessons and maintaining a practice routine.
     manager: The subscriber who can invite separate accounts to a family plan.
 
@@ -14,7 +14,7 @@ features:
     goal: Start at a suitable level.
     flows:
       begin-a-new-language:
-        actor: learner
+        as: learner
         story: Add a language to my account, find a suitable starting level and finish a lesson on its
           path.
         steps:
@@ -25,7 +25,7 @@ features:
           - finish-lesson:
               use: finish-lesson
       add-course:
-        actor: learner
+        as: learner
         story: Add a course from the course picker.
         steps:
           - picker: Open the course picker.
@@ -39,7 +39,7 @@ features:
             when: A learner already has a course in the mobile app.
         when: An existing learner opens the course picker.
       find-starting-level:
-        actor: learner
+        as: learner
         story: Place an experienced learner ahead.
         when: An experienced learner is starting a new language that offers a placement test.
         steps:
@@ -53,7 +53,7 @@ features:
               by placement.
             basis: documented
       start-learning:
-        actor: learner
+        as: learner
         story: Choose a language, daily goal and starting point for a new learning path.
         steps:
           - start: Choose a language during onboarding.
@@ -64,7 +64,7 @@ features:
     goal: Complete practice and revisit skills.
     flows:
       finish-lesson:
-        actor: learner
+        as: learner
         story: Award XP for a completed lesson.
         when: A learner starts a lesson on their course path.
         steps:
@@ -77,7 +77,7 @@ features:
             expect: The learner earns XP for completion.
             basis: documented
       revisit-section:
-        actor: learner
+        as: learner
         story: Revisit a previous course section.
         when: The learner has completed an earlier section and progressed to another.
         steps:
@@ -94,7 +94,7 @@ features:
             expect: An unearned future unit cannot be opened by the review flow in this example.
             basis: proposed
       practice-a-skill:
-        actor: learner
+        as: learner
         story: Find targeted skill practice on mobile.
         when: The current iOS language course has targeted skill practice available.
         steps:
@@ -108,7 +108,7 @@ features:
               path.
             basis: documented
       account-for-energy:
-        actor: learner
+        as: learner
         story: Treat end-of-lesson mistake review differently.
         when: The learner is on a release using Energy and has made an error in a lesson.
         steps:
@@ -121,7 +121,7 @@ features:
             expect: Regular lesson activity uses Energy and the end-of-lesson mistake review costs none.
             basis: documented
       review-mistakes:
-        actor: learner
+        as: learner
         story: Return to mistakes from earlier exercises for another attempt.
         steps:
           - start: Find the Mistakes collection in Practice.
@@ -131,7 +131,7 @@ features:
     goal: Sustain practice and access over time.
     flows:
       protect-streak:
-        actor: learner
+        as: learner
         story: Protect one missed practice day.
         when: The learner equips a streak freeze before a day without a lesson.
         steps:
@@ -144,7 +144,7 @@ features:
             expect: The freeze covers the gap so the existing streak continues.
             basis: documented
       share-family-plan:
-        actor: manager
+        as: manager
         story: Share a subscription using separate accounts.
         when: A manager has a family plan with an available place and a second learner has an individual
           account.
@@ -152,7 +152,7 @@ features:
           - invite: Invite the learner.
           - accept:
               intent: Accept the invitation using the separate learner account.
-              actor: learner
+              as: learner
               perform: acceptFamilyInvite
         checks:
           family:
@@ -162,7 +162,7 @@ features:
             expect: A full plan cannot admit another separate learner.
             basis: proposed
       manage-freezes:
-        actor: learner
+        as: learner
         story: Check freeze coverage and the options for refilling it.
         steps:
           - start: Open the learning path and its streak information.

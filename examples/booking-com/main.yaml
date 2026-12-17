@@ -6,7 +6,7 @@ product:
     can identify and manage.
   scope: Follow a traveler from search and price disclosure through confirmation. Room, flight and rental-car
     changes have different terms and partner responsibilities.
-  people:
+  roles:
     traveler: The guest comparing accommodations, travel benefits and flight terms.
     integration: The Demand integration partner presenting prices and creating orders for travelers.
     property: The accommodation provider processing reservation messages and managing property opportunities.
@@ -16,7 +16,7 @@ features:
     goal: Compare eligible stays and travel benefits.
     flows:
       find-accommodation:
-        actor: traveler
+        as: traveler
         story: Search available accommodations for dates.
         when: A traveler knows a destination and check-in and check-out dates.
         steps:
@@ -30,7 +30,7 @@ features:
               property before booking.
             basis: documented
       earn-genius-level:
-        actor: traveler
+        as: traveler
         story: Reach the second Genius level.
         when: A Level 1 member has four completed qualifying bookings within two years.
         steps:
@@ -43,7 +43,7 @@ features:
             expect: Five completed bookings in the two-year window qualify for Level 2.
             basis: documented
       disclose-room-total:
-        actor: integration
+        as: integration
         story: Show the full amount payable for a room.
         when: A property rate has charges included in its display price and charges payable separately
           at the property.
@@ -58,31 +58,31 @@ features:
               applicable additional charges paid through or at the property.
             basis: documented
       review-genius-benefits:
-        actor: traveler
+        as: traveler
         story: Find the benefits and requirements attached to my traveler loyalty level.
         steps:
           - start: Open Genius from the account menu.
           - finish: Inspect the benefits or search for eligible stays.
       inspect-partner-genius:
-        actor: property
+        as: property
         story: Determine whether my accommodation qualifies to participate in Genius.
         steps:
           - start: Open opportunities for my property.
           - finish: Inspect partner eligibility and program details.
       start-traveler-account:
-        actor: traveler
+        as: traveler
         story: Sign in and review the Genius enrollment choices before searching for stays.
         steps:
           - start: Choose a sign-in method.
           - finish: Reach the stays search form.
       explore-travel-card:
-        actor: traveler
+        as: traveler
         story: Inspect the travel card benefits and decide whether to begin an application.
         steps:
           - start: Open the card benefits.
           - finish: Inspect the application's initial information requirements.
       find-flights:
-        actor: traveler
+        as: traveler
         story: Discover flight routes and inspect the options for an itinerary.
         steps:
           - start: Explore routes or outbound flights.
@@ -92,19 +92,19 @@ features:
     goal: Convert a selected offer into an identifiable reservation.
     flows:
       book-a-stay:
-        actor: traveler
+        as: traveler
         story: Find an available property, review the total and terms and keep its reservation confirmation.
         steps:
           - find-accommodation:
               use: find-accommodation
           - disclose-room-total:
               use: disclose-room-total
-              actor: integration
+              as: integration
           - reserve:
-              actor: integration
+              as: integration
               use: preview-and-order
       reserve-room:
-        actor: traveler
+        as: traveler
         story: Confirm a selected room.
         when: A traveler has selected a bookable room, reservation dates and payment conditions.
         steps:
@@ -120,7 +120,7 @@ features:
             expect: A room can only be confirmed from an issued preview in this integration example.
             basis: proposed
       preview-and-order:
-        actor: integration
+        as: integration
         story: Keep preview and order creation distinct.
         when: A partner has refreshed availability for a selected accommodation.
         steps:
@@ -132,7 +132,7 @@ features:
               intent: Verify that the preview did not create a reservation.
           - create:
               use: reserve-room
-              actor: traveler
+              as: traveler
               intent: Confirm the room from the reviewed preview token.
           - after:
               perform: guestOrders
@@ -148,7 +148,7 @@ features:
     goal: Handle changes under the applicable supplier rules.
     flows:
       price-stay-cancellation:
-        actor: traveler
+        as: traveler
         story: Apply the accommodation's cancellation deadline.
         when: A booked rate has a free cancellation cutoff and a penalty beyond that cutoff.
         steps:
@@ -162,7 +162,7 @@ features:
               be due.
             basis: documented
       check-flight-cancellation:
-        actor: traveler
+        as: traveler
         story: Apply the airline's flight cancellation rules.
         when: The traveler has selected a flight and wants to check the cost of cancellation.
         steps:
@@ -176,7 +176,7 @@ features:
               confirmation.
             basis: documented
       acknowledge-reservation-change:
-        actor: property
+        as: property
         story: Acknowledge changed or canceled orders.
         when: A property already processes reservations and a booked guest modifies or cancels a stay.
         steps:
@@ -190,7 +190,7 @@ features:
               cancellation message.
             basis: documented
       cancel-rental-car:
-        actor: traveler
+        as: traveler
         story: Review the refund for a car rental and confirm that the car booking was canceled.
         steps:
           - start: Open rental cancellation and inspect its refund terms.

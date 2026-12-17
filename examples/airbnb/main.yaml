@@ -7,7 +7,7 @@ product:
   purpose: Help guests and hosts agree on a home, dates, guests and price, then carry that agreement through
     arrival, changes, checkout and reviews.
   scope: Home stays, from the guest’s first search through host decisions and feedback.
-  people:
+  roles:
     guest: The person who chooses, books and pays for the stay.
     host: The person who offers the home, manages its calendar and responds to guests.
     traveler: An invited companion who needs the details of the booked stay.
@@ -20,7 +20,7 @@ features:
       the decision.
     flows:
       choose-a-home:
-        actor: guest
+        as: guest
         story: Find a suitable home, settle a question with its host, and decide whether the price works.
         steps:
           - find:
@@ -28,12 +28,12 @@ features:
           - ask:
               use: message-host
           - reply:
-              actor: host
+              as: host
               perform: sendMessage
           - quote:
               use: price-stay
       find-home:
-        actor: guest
+        as: guest
         story: Find a home with the space and amenities our party needs for every night of the trip.
         steps:
           - criteria: Set the destination, dates and party size.
@@ -49,7 +49,7 @@ features:
             expect: The results use the selected trip criteria and offer filters to refine the stays.
             basis: documented
       price-stay:
-        actor: guest
+        as: guest
         story: See what the nights, fees and taxes add up to before I commit.
         steps:
           - select: Choose the home, dates and party.
@@ -61,7 +61,7 @@ features:
           price: Before commitment, show the payable total and its breakdown in the quoted currency. The
             nights, fees and taxes sum to that total.
       message-host:
-        actor: guest
+        as: guest
         story: Ask the host a question about this home or stay and find their answer in the same conversation.
         steps:
           - context: Identify the listing, pending request or reservation.
@@ -85,7 +85,7 @@ features:
             expect: The question goes to the host in an Airbnb conversation associated with that listing.
             basis: documented
       open-account:
-        actor: visitor
+        as: visitor
         story: Open an account so I can explore homes as a guest.
         steps:
           - identify: Choose an account identifier.
@@ -104,21 +104,21 @@ features:
         basis: proposed
     flows:
       book-with-a-host:
-        actor: guest
+        as: guest
         story: Request a stay, let the host respond, and see whether payment secured the nights.
         steps:
           - request:
               use: request-stay
           - decide:
               use: decide-request
-              actor: host
+              as: host
           - recover:
               use: recover-payment
               when: Payment failed after host acceptance.
           - read:
               use: read-trip
       request-stay:
-        actor: guest
+        as: guest
         story: Ask to book a home and find out whether I’m still waiting on a decision.
         steps:
           - select: Select the home and stay details.
@@ -133,7 +133,7 @@ features:
           pending: Submitting a host-approval request leaves the booking pending until the host responds
             and payment succeeds.
       instant-book:
-        actor: guest
+        as: guest
         story: Book an eligible home immediately at the price I reviewed.
         steps:
           - eligible: Check the home and guest qualify.
@@ -154,7 +154,7 @@ features:
             expect: The reservation is confirmed without waiting for the host to approve a request.
             basis: documented
       manage-calendar:
-        actor: host
+        as: host
         story: Keep a night free for maintenance without closing it on another home’s calendar.
         steps:
           - choose: Select a listing and a local night.
@@ -166,7 +166,7 @@ features:
           block: A manually blocked night prevents a stay spanning that night on that listing. The same
             date on another listing keeps its own availability.
       decide-request:
-        actor: host
+        as: host
         story: Accept or decline a guest’s request while the nights are available.
         steps:
           - inspect: Read the pending request and deadline.
@@ -175,12 +175,12 @@ features:
               perform: decideBooking
               when: The host responds before the deadline.
           - expire:
-              actor: system
+              as: system
               when: The initial response deadline passes without a decision.
               perform: expireRequest
           - status: Read the decision and whether payment secured the stay.
           - refund-prepayment:
-              actor: system
+              as: system
               when: The unanswered request expired with a collected guest payment.
               intent: Return that payment to the original method.
               perform: refundExpiredRequest
@@ -193,7 +193,7 @@ features:
             expect: The request expires and Airbnb refunds the original payment method.
             basis: documented
       withdraw-request:
-        actor: guest
+        as: guest
         story: Withdraw my unanswered request when I decide on a different home.
         steps:
           - inspect: Open the pending request.
@@ -204,7 +204,7 @@ features:
         checks:
           withdraw: The booking guest can withdraw an unanswered request before host acceptance.
       recover-payment:
-        actor: guest
+        as: guest
         story: Correct my payment while the dates are held and see whether the stay is confirmed.
         steps:
           - hold: Read the new payment deadline and held dates.
@@ -213,7 +213,7 @@ features:
               perform: retryPayment
               when: The guest supplies a replacement during the payment window.
           - expire:
-              actor: system
+              as: system
               when: The payment deadline passes without successful payment.
               perform: expirePayment
           - result: Read the confirmation or the released nights.
@@ -238,14 +238,14 @@ features:
     goal: Change or cancel a reservation, understand the money involved, and get ready to arrive.
     flows:
       change-a-stay:
-        actor: guest
+        as: guest
         story: Agree on new dates with the host and reconcile the price on the same reservation.
         steps:
           - propose:
               use: propose-change
           - decide:
               use: decide-change
-              actor: host
+              as: host
           - reconcile:
               use: reconcile-change
               when: The host accepts a change with a price difference.
@@ -262,7 +262,7 @@ features:
               difference.
             basis: documented
       propose-change:
-        actor: guest
+        as: guest
         story: Ask to change the dates or guest count and see the price difference before sending the
           request.
         steps:
@@ -274,7 +274,7 @@ features:
           - send:
               intent: Submit the proposal to the host.
               perform: proposeChange
-              actor: guest
+              as: guest
           - return: Reopen the reservation to check its state.
         checks:
           change-quote: Show the original and proposed totals before the booking guest sends a change
@@ -283,7 +283,7 @@ features:
           change-pending: While a date change awaits the host, the original reservation dates and price
             still apply. The initial booking’s 24-hour response deadline does not apply to this proposal.
       decide-change:
-        actor: host
+        as: host
         story: Check the proposed dates against my calendar and tell the guest whether I can accommodate
           them.
         steps:
@@ -296,14 +296,14 @@ features:
           amend: Host approval applies the revised dates to the same reservation.
           decline-change: If the host declines the change, the original dates and price still apply.
       reconcile-change:
-        actor: guest
+        as: guest
         story: See the refund or extra charge that goes with the approved change.
         steps:
           - difference: Compare old and accepted totals.
           - instruct:
               intent: Record the refund or additional charge against the change.
               perform: reconcileChange
-              actor: system
+              as: system
           - audit:
               intent: Check the net amount for this stay after any retry.
               perform: readBalance
@@ -326,7 +326,7 @@ features:
               target: 0
             basis: proposed
       read-trip:
-        actor: guest
+        as: guest
         story: Read the booking status and the dates, party and price that apply now.
         steps:
           - identify: Find the request or existing confirmation.
@@ -339,7 +339,7 @@ features:
             expect: Looking up a missing request or reservation returns a business failure.
             basis: proposed
       cancel-stay:
-        actor: guest
+        as: guest
         story: See the refund I would receive before deciding whether to give up the stay.
         steps:
           - open: Open cancellation from the reservation.
@@ -362,7 +362,7 @@ features:
             expect: The booking is canceled with no cancellation charge under that policy.
             basis: documented
       arrive:
-        actor: traveler
+        as: traveler
         story: Find the entry instructions for the home I was invited to, even if I arrive before the
           booker.
         steps:
@@ -378,7 +378,7 @@ features:
             expect: The detailed entry instructions are unavailable before the local release time.
             basis: proposed
       resolve-money-request:
-        actor: guest
+        as: guest
         story: Respond to a financial request about a stay.
         when: One party sends a monetary request to the other through the Resolution Center.
         steps:
@@ -397,7 +397,7 @@ features:
     goal: Leave on the agreed terms and let the guest and host review their experience independently.
     flows:
       check-out:
-        actor: guest
+        as: guest
         story: Look up the current checkout time and the host’s instructions for leaving the home.
         steps:
           - date: Read the current checkout date and local time.
@@ -408,22 +408,22 @@ features:
           checkout: Show the checkout date and local time for the current reservation together with the
             host’s departure instructions.
       exchange-reviews:
-        actor: guest
+        as: guest
         story: Review the stay independently so the host and I can each describe our experience.
         steps:
           - eligible: Establish eligibility for the completed stay.
           - submit:
               intent: Submit an independent review.
               perform: submitReview
-              actor: guest
+              as: guest
           - host-review:
               intent: Independently describe the experience of hosting this guest.
-              actor: host
+              as: host
               perform: submitReview
           - release:
               intent: Publish the submitted reviews when both parties have written or the window closes.
               perform: publishReviews
-              actor: system
+              as: system
         checks:
           blind: Keep the first eligible review private while the other party can still write independently
             during the 14-day window.

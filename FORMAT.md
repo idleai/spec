@@ -7,18 +7,42 @@ Write the `spec/product` entry in [main.yaml](examples/eventbrite/main.yaml). Th
 | Field | Required content |
 |---|---|
 | `format` | `spec/product` |
-| `product` | A `name`, a `purpose` and a `people` map describing at least one role. |
+| `product` | A `name`, a `purpose` and a `roles` map describing at least one role. |
 | `features` | One or more features, each with a `goal` and at least one flow defined in `flows` or referenced in `uses`. |
 
 Feature, flow and step order matters. Flow IDs and check IDs must each be unique across the product. Step IDs must be unique within their flow.
 
+## Roles
+
+Define each role once in `product.roles`. A role can represent a person, an organization or a system. Give it a short ID and describe what it does.
+
+```yaml
+roles:
+  guest: Books and pays for a stay.
+  host: Offers a home and responds to booking requests.
+  system: Expires unanswered requests when the deadline passes.
+```
+
+Use `as` to name the role responsible for a flow. Steps use that role by default. In [Airbnb](examples/airbnb/main.yaml), a guest starts the booking and the host handles the decision.
+
+```yaml
+book-with-a-host:
+  as: guest
+  story: Request a stay and let the host respond.
+  steps:
+    - request: {use: request-stay}
+    - decide: {as: host, use: decide-request}
+```
+
+The compiler checks every `as` against `product.roles`.
+
 ## Flows and steps
 
-Each flow needs an `actor` from `product.people`, a `story` and at least one step or check. Eventbrite’s `buy-ticket` flow shows all three ways to write a step.
+Each flow needs `as`, a `story` and at least one step or check. Eventbrite’s `buy-ticket` flow shows all three ways to write a step.
 
 ```yaml
 buy-ticket:
-  actor: attendee
+  as: attendee
   story: Register and retrieve an issued ticket.
   when: Tickets are on sale for an event in the attendee app.
   steps:
@@ -36,7 +60,7 @@ buy-ticket:
 
 - Give each step one key. Describe it in prose or with `intent`. A step may also call an action with `perform` or a flow with `use`, never both.
 - A feature’s `uses` shares an existing flow. A step’s `use` calls it at that point. Calls cannot form cycles.
-- Set a step’s `actor` for a handoff. Write conditions in plain language under `when` on a flow, step or check.
+- Write conditions in plain language under `when` on a flow, step or check.
 - Flows inherit their feature’s `platforms` and may narrow the list.
 
 ## Checks
@@ -80,6 +104,6 @@ implements:
 
 Map observed steps to visit numbers starting at 1. Preserve step order. Several steps can share a visit.
 
-Screen regions nest under `viewport`. Optional bounds give left, top, right and bottom as percentages. Inspection checks can reference the viewport, a region or a control.
+Screen regions nest under `viewport`. Optional bounds give left, top, right and bottom as percentages. Inspection checks can reference the viewport, a region or a control. A screen’s optional `actor` describes the observed role in free text. Mobbin capture uses this description to suggest a product role.
 
 Bind a control to a query or command. A binding without a control describes a query on screen load. Inputs must match the types in `model.context`.

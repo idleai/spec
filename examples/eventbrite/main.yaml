@@ -5,7 +5,7 @@ product:
   purpose: Help organizers issue and honor the right admissions and account for registrations and proceeds.
   scope: Follow a dated ticket from publication through sale, admission and organizer payout. The attendee
     and organizer have different options for changing a registration.
-  people:
+  roles:
     organizer: The person publishing events, managing ticket inventory and deciding paid refund requests.
     attendee: The person registering, holding a ticket and requesting changes to an order.
     staff: The door team member who scans an issued ticket and handles a repeated scan.
@@ -15,7 +15,7 @@ features:
     goal: Publish an event with the intended availability.
     flows:
       publish-event:
-        actor: organizer
+        as: organizer
         story: Set the event's public visibility.
         when: An organizer has a draft event with its details and tickets ready.
         steps:
@@ -29,7 +29,7 @@ features:
               to the configured link or password.
             basis: documented
       allocate-ticket-capacity:
-        actor: organizer
+        as: organizer
         story: Limit multi-date admissions.
         when: A single event uses different ticket offerings for two dates.
         steps:
@@ -48,7 +48,7 @@ features:
     goal: Give attendees tickets and handle registration changes.
     flows:
       buy-ticket:
-        actor: attendee
+        as: attendee
         story: Register and retrieve an issued ticket.
         when: Tickets are on sale for an event in the attendee app.
         steps:
@@ -66,7 +66,7 @@ features:
             expect: An exhausted date cannot issue another ticket.
             basis: proposed
       cancel-free-order:
-        actor: attendee
+        as: attendee
         story: Cancel a whole free registration.
         when: A free event has not started and the attendee wants to release the entire order.
         steps:
@@ -82,7 +82,7 @@ features:
             expect: A paid order must follow the refund-request flow in this example.
             basis: proposed
       release-one-ticket:
-        actor: attendee
+        as: attendee
         story: Release one ticket from a multi-ticket free order.
         when: A free order contains multiple tickets and the attendee wants to keep all but one.
         steps:
@@ -96,7 +96,7 @@ features:
               request.
             basis: documented
       request-paid-refund:
-        actor: attendee
+        as: attendee
         story: Request a paid-ticket refund.
         when: An attendee has a paid ticket and the event accepts requests under its refund policy.
         steps:
@@ -105,7 +105,7 @@ features:
               perform: requestRefund
           - decide:
               intent: Review and decide the outstanding refund request.
-              actor: organizer
+              as: organizer
               perform: decideRefund
         checks:
           refund:
@@ -113,25 +113,25 @@ features:
               itself complete the refund.
             basis: documented
       personalize-discovery:
-        actor: attendee
+        as: attendee
         story: Choose a location and interests so I can find events and follow organizers.
         steps:
           - start: Open account setup from discovery.
           - finish: Reach the local discovery feed.
       sign-in:
-        actor: attendee
+        as: attendee
         story: Sign in to get back to my tickets and account preferences.
         steps:
           - start: Open the signed-out account screen.
           - finish: Reach my signed-in profile.
       inspect-event:
-        actor: attendee
+        as: attendee
         story: Review the event details and organizer before choosing tickets.
         steps:
           - start: Choose an event in Discover.
           - finish: Inspect the event and its ticket action.
       retrieve-ticket:
-        actor: attendee
+        as: attendee
         story: Find an upcoming order and open the admission code for its ticket.
         steps:
           - start: Open the upcoming tickets list.
@@ -139,7 +139,7 @@ features:
               intent: Read the ticket with its admission code.
               perform: retrieveTicket
       cancel-as-organizer:
-        actor: organizer
+        as: organizer
         story: Cancel an order from event management and see the order-list status.
         steps:
           - start: Open the order in event management.
@@ -149,19 +149,19 @@ features:
     goal: Control admission and settle proceeds.
     flows:
       run-admission:
-        actor: organizer
+        as: organizer
         story: Publish an event, let an attendee order and retrieve the ticket, then check it at the door.
         steps:
           - publish-event:
               use: publish-event
           - buy-ticket:
               use: buy-ticket
-              actor: attendee
+              as: attendee
           - check-in-ticket:
               use: check-in-ticket
-              actor: staff
+              as: staff
       check-in-ticket:
-        actor: staff
+        as: staff
         story: Check in the ticket holder once and reject a repeated admission.
         steps:
           - admit:
@@ -180,7 +180,7 @@ features:
             expect: The same ticket cannot admit a second attendee.
             basis: proposed
       reconcile-payout:
-        actor: organizer
+        as: organizer
         story: Track a first paid event's settlement.
         when: A new organizer uses the default payout schedule for their first paid event.
         steps:
