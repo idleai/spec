@@ -49,6 +49,8 @@ membership = (
 flow = {
   as: id,
   story: plain-text,
+  ? inputs: parameters,
+  ? returns: id,
   ? when: plain-text,
   ? service: id,
   ? platforms: [+ platform-id],
@@ -79,9 +81,21 @@ structured-step = {
   instruction
 }
 
-; Call an action, run another flow or describe what the role does.
-; e.g. perform: issueOrder
-instruction = (perform: id, ? intent: plain-text // use: id, ? intent: plain-text // intent: plain-text)
+; Bind any subset of the callee's inputs. A flow exports one step by ID.
+instruction = (
+  perform: id, ? inputs: arguments, ? expect: expectation, ? intent: plain-text //
+  use: id, ? inputs: arguments, ? expect: expectation, ? intent: plain-text //
+  intent: plain-text
+)
+parameters = {* id => type-name}
+arguments = {+ id => argument}
+argument = input-ref / {step: id, ? path: pointer}
+input-ref = {input: id, ? path: pointer}
+; JSON Pointer relative to the input or earlier step result.
+pointer = tstr .regexp "^(/([^~/]|~[01])*)*$"
+
+; Select an outcome for this invocation. Inherited checks still apply.
+expectation = {result: any} / {error: id} / {check: id} / {success: bool}
 
 ; Actions always inherit product and feature checks. They inherit flow checks by default.
 ; e.g. check-in-ticket defines admit and scanTicket-already-used.
@@ -121,21 +135,28 @@ action = {
 signature = (
   ? allow: ids,
   result: type-name,
-  ? inputs: {* id => type-name},
+  ? inputs: parameters,
   ? service: id,
   ? checks: [* id],
   ? errors: {* id => id}
 )
 
-; Describe how a command changes a stored record or one of its fields.
-; e.g. {entity: Ticket, field: used, from: false, to: true}
+; Select one record by its key, or name each part of a composite key.
+target = input-ref / {keys: {+ id => input-ref}}
 change = {
   entity: id,
-  ? field: id,
-  from: any,
-  to: any,
+  ? target: target,
+  effect,
   ? when: plain-text
 }
+effect = (
+  ? field: id, from: any, to: any //
+  field: id, set: input-ref //
+  field: id, increment: input-ref //
+  field: id, decrement: input-ref //
+  field: id, add: input-ref //
+  field: id, remove: input-ref
+)
 
 ; Package references
 

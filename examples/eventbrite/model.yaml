@@ -106,6 +106,7 @@ types:
     additionalProperties: false
 
 storage:
+  keys: {Ticket: [id]}
   resources: [Event, Admission, Order, Ticket, Refund]
 services:
   settlement:

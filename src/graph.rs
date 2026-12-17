@@ -256,7 +256,7 @@ impl FlowGraph {
             .ok_or_else(|| anyhow!("Unknown flow {flow}"))
     }
 
-    fn build(view: &Value, actions: &Value) -> Result<Self> {
+    fn build(view: &mut Value, actions: &Value) -> Result<Self> {
         let mut graph = DiGraph::new();
         let flows = &view["flows"];
         let ids: HashMap<_, _> = flows
@@ -290,9 +290,42 @@ impl FlowGraph {
                 }
             }
         }
-        toposort(&graph, None)
+        let order = toposort(&graph, None)
             .map_err(|cycle| anyhow!("Recursive flow composition at {}", graph[cycle.node_id()]))?;
+        // Edges point to callees. Infer exports from the leaves upwards, even
+        // when a flow delegates its result through several later declarations.
+        for node in order.into_iter().rev() {
+            let id = &graph[node];
+            let flow = &view["flows"][id];
+            let Some(export) = flow["returns"].as_str() else {
+                continue;
+            };
+            let step = flow["steps"]
+                .items()
+                .iter()
+                .find(|s| s["id"] == export)
+                .ok_or_else(|| anyhow!("{id}.returns: unknown step {export}"))?;
+            ensure!(!step.has("when"), "{id}.returns: conditional step {export}");
+            let result = call_result(step, &view["flows"], actions)
+                .ok_or_else(|| anyhow!("{id}.returns: no result from {export}"))?;
+            view["flows"][id]["result"] = json!(result);
+        }
         Ok(Self { graph, ids })
+    }
+}
+
+pub(super) fn call_result<'a>(
+    step: &Value,
+    flows: &'a Value,
+    actions: &'a Value,
+) -> Option<&'a str> {
+    if step["expect"].has("error") || step["expect"]["success"] == false {
+        return None;
+    }
+    if let Some(action) = step["perform"].as_str() {
+        actions[action]["result"].as_str()
+    } else {
+        flows[step["use"].as_str()?]["result"].as_str()
     }
 }
 
@@ -308,7 +341,7 @@ pub(super) fn index(root: &Value) -> Result<(Value, Value, FlowGraph)> {
     let actions = declarations(root, &mut view)?;
     evidence(model, &view["checks"])?;
     link_actions(&actions, &mut view)?;
-    let graph = FlowGraph::build(&view, &actions)?;
+    let graph = FlowGraph::build(&mut view, &actions)?;
     Ok((view, actions, graph))
 }
 

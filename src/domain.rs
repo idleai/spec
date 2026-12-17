@@ -1,4 +1,5 @@
 //! Local JSON Schema types, storage and state changes.
+mod links;
 use crate::{Fields, validation_error, validator};
 use anyhow::{Context, Result, ensure};
 use serde_json::{Value, json};
@@ -64,7 +65,7 @@ impl Types {
         Ok(found)
     }
 
-    fn storage(&self, view: &Value) -> Result<()> {
+    fn storage(&self, view: &Value, actions: &Value) -> Result<()> {
         let storage = &view["storage"];
         let resources = &storage["resources"];
         for name in storage["keys"].obj().keys() {
@@ -101,6 +102,14 @@ impl Types {
         for change in view["changes"].items() {
             let name = change["entity"].text();
             resources.knows(name, "transition entity")?;
+            let params = &actions[change["action"].text()]["inputs"];
+            if let Some(target) = change.get("target") {
+                self.target(storage, name, target, params)?;
+            }
+            if !change.has("from") {
+                self.effect(change, params)?;
+                continue;
+            }
             if let Some(field) = change["field"].as_str() {
                 let from = &change["from"];
                 let origins = from
@@ -144,5 +153,6 @@ pub(super) fn validate(view: &Value, actions: &Value) -> Result<()> {
     for slot in view["context"].obj().values() {
         types.check_type(slot["type"].text())?;
     }
-    types.storage(view)
+    types.calls(&view["flows"], actions)?;
+    types.storage(view, actions)
 }

@@ -255,13 +255,19 @@ features:
       check-in-ticket:
         as: staff
         story: Check in the ticket holder once and reject a repeated admission.
+        inputs: {ticket: Id}
+        returns: admit
         steps:
           - admit:
               perform: scanTicket
+              inputs: {ticket: {input: ticket}}
+              expect: {success: true}
               intent: Record the first scan of the issued ticket.
           - scan:
               intent: Scan the same ticket a second time.
               perform: scanTicket
+              inputs: {ticket: {step: admit, path: /id}}
+              expect: {error: already_used}
               when: Someone presents the same ticket a second time.
         checks:
           admit:
@@ -282,6 +288,7 @@ features:
               already_used: scanTicket-already-used
             changes:
               - entity: Ticket
+                target: {input: ticket}
                 field: used
                 from: false
                 to: true

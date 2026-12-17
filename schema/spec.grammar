@@ -22,7 +22,9 @@ flow-entries          → id ":" flow flow-entries?
 flows                 → "flows:" "{" flow-entries "}"
 uses                  → "uses:" ids
 
-flow                  → "{" "as:" id "story:" plain-text when? flow-service? platform-list? flow-body actions? "}"
+flow                  → "{" "as:" id "story:" plain-text inputs? returns? when? flow-service? platform-list? flow-body actions? "}"
+inputs                → "inputs:" parameters
+returns               → "returns:" id
 when                  → "when:" plain-text
 flow-service          → "service:" id
 action-entries        → id ":" action action-entries?
@@ -38,10 +40,29 @@ step-body             → plain-text | structured-step
 structured-step       → "{" as? when? instruction "}"
 as                    → "as:" id
 
-instruction           → "perform:" id intent?
-instruction           → "use:" id intent?
+instruction           → "perform:" id instruction-inputs? expect? intent?
+instruction           → "use:" id instruction-inputs? expect? intent?
 instruction           → "intent:" plain-text
+instruction-inputs    → "inputs:" arguments
+expect                → "expect:" expectation
 intent                → "intent:" plain-text
+
+parameters            → "{" type-name-entries? "}"
+type-name-entries     → id ":" type-name type-name-entries?
+
+arguments             → "{" argument-entries "}"
+argument-entries      → id ":" argument argument-entries?
+
+argument              → input-ref
+argument              → "{" "step:" id path? "}"
+path                  → "path:" pointer
+
+input-ref             → "{" "input:" id path? "}"
+pointer               → /^(\/([^~\/]|~[01])*)*$/
+expectation           → "{" "result:" value "}"
+expectation           → "{" "error:" id "}"
+expectation           → "{" "check:" id "}"
+expectation           → "{" "success:" boolean "}"
 
 checks                → "{" check-entries "}"
 check-entries         → id ":" check check-entries?
@@ -60,15 +81,26 @@ change-list           → "changes:" "[" changes? "]"
 
 signature             → allow? "result:" type-name inputs? signature-service? check-list? errors?
 allow                 → "allow:" ids
-type-name-entries     → id ":" type-name type-name-entries?
-inputs                → "inputs:" "{" type-name-entries? "}"
 signature-service     → "service:" id
 id-items              → id id-items?
 check-list            → "checks:" "[" id-items? "]"
 id-pairs              → id ":" id id-pairs?
 errors                → "errors:" "{" id-pairs? "}"
 
-change                → "{" "entity:" id field? "from:" value "to:" value when? "}"
+target                → input-ref
+target                → "{" keys "}"
+input-ref-entries     → id ":" input-ref input-ref-entries?
+keys                  → "keys:" "{" input-ref-entries "}"
+
+change                → "{" "entity:" id target-field? effect when? "}"
+target-field          → "target:" target
+
+effect                → field? "from:" value "to:" value
+effect                → "field:" id "set:" input-ref
+effect                → "field:" id "increment:" input-ref
+effect                → "field:" id "decrement:" input-ref
+effect                → "field:" id "add:" input-ref
+effect                → "field:" id "remove:" input-ref
 field                 → "field:" id
 
 includes              → "{" includes-model? "}"
@@ -97,12 +129,12 @@ sources               → "sources:" "{" source-entries? "}"
 notes                 → "notes:" object
 
 domain-schema         → object | boolean
-storage               → "{" resource-list partition? key? keys? relationship-list? "}"
+storage               → "{" resource-list partition? key? storage-keys? relationship-list? "}"
 resource-list         → "resources:" "[" id-items? "]"
 partition             → "partition:" plain-text
 key                   → "key:" id
 id-entries            → id ":" ids id-entries?
-keys                  → "keys:" "{" id-entries? "}"
+storage-keys          → "keys:" "{" id-entries? "}"
 relationships         → relationship relationships?
 relationship-list     → "relationships:" "[" relationships? "]"
 

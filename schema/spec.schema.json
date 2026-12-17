@@ -144,6 +144,12 @@
         "story": {
           "$ref": "#/$defs/plain-text"
         },
+        "inputs": {
+          "$ref": "#/$defs/parameters"
+        },
+        "returns": {
+          "$ref": "#/$defs/id"
+        },
         "when": {
           "$ref": "#/$defs/plain-text"
         },
@@ -234,6 +240,12 @@
         "perform": {
           "$ref": "#/$defs/id"
         },
+        "inputs": {
+          "$ref": "#/$defs/arguments"
+        },
+        "expect": {
+          "$ref": "#/$defs/expectation"
+        },
         "intent": {
           "$ref": "#/$defs/plain-text"
         },
@@ -267,10 +279,122 @@
               ],
               "properties": {
                 "perform": false,
+                "inputs": false,
+                "expect": false,
                 "use": false
               }
             }
           ]
+        }
+      ]
+    },
+    "parameters": {
+      "type": "object",
+      "propertyNames": {
+        "$ref": "#/$defs/id"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/type-name"
+      }
+    },
+    "arguments": {
+      "type": "object",
+      "propertyNames": {
+        "$ref": "#/$defs/id"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/argument"
+      },
+      "minProperties": 1
+    },
+    "argument": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/input-ref"
+        },
+        {
+          "type": "object",
+          "required": [
+            "step"
+          ],
+          "properties": {
+            "step": {
+              "$ref": "#/$defs/id"
+            },
+            "path": {
+              "$ref": "#/$defs/pointer"
+            }
+          },
+          "additionalProperties": false
+        }
+      ]
+    },
+    "input-ref": {
+      "type": "object",
+      "required": [
+        "input"
+      ],
+      "properties": {
+        "input": {
+          "$ref": "#/$defs/id"
+        },
+        "path": {
+          "$ref": "#/$defs/pointer"
+        }
+      },
+      "additionalProperties": false
+    },
+    "pointer": {
+      "type": "string",
+      "pattern": "^(?:^(/([^~/]|~[01])*)*$)$"
+    },
+    "expectation": {
+      "anyOf": [
+        {
+          "type": "object",
+          "required": [
+            "result"
+          ],
+          "properties": {
+            "result": {}
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": [
+            "error"
+          ],
+          "properties": {
+            "error": {
+              "$ref": "#/$defs/id"
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": [
+            "check"
+          ],
+          "properties": {
+            "check": {
+              "$ref": "#/$defs/id"
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": [
+            "success"
+          ],
+          "properties": {
+            "success": {
+              "type": "boolean"
+            }
+          },
+          "additionalProperties": false
         }
       ]
     },
@@ -338,13 +462,7 @@
               "$ref": "#/$defs/type-name"
             },
             "inputs": {
-              "type": "object",
-              "propertyNames": {
-                "$ref": "#/$defs/id"
-              },
-              "additionalProperties": {
-                "$ref": "#/$defs/type-name"
-              }
+              "$ref": "#/$defs/parameters"
             },
             "service": {
               "$ref": "#/$defs/id"
@@ -390,13 +508,7 @@
               "$ref": "#/$defs/type-name"
             },
             "inputs": {
-              "type": "object",
-              "propertyNames": {
-                "$ref": "#/$defs/id"
-              },
-              "additionalProperties": {
-                "$ref": "#/$defs/type-name"
-              }
+              "$ref": "#/$defs/parameters"
             },
             "service": {
               "$ref": "#/$defs/id"
@@ -431,27 +543,158 @@
         }
       ]
     },
+    "target": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/input-ref"
+        },
+        {
+          "type": "object",
+          "required": [
+            "keys"
+          ],
+          "properties": {
+            "keys": {
+              "type": "object",
+              "propertyNames": {
+                "$ref": "#/$defs/id"
+              },
+              "additionalProperties": {
+                "$ref": "#/$defs/input-ref"
+              },
+              "minProperties": 1
+            }
+          },
+          "additionalProperties": false
+        }
+      ]
+    },
     "change": {
       "type": "object",
       "required": [
-        "entity",
-        "from",
-        "to"
+        "entity"
       ],
       "properties": {
         "entity": {
           "$ref": "#/$defs/id"
+        },
+        "target": {
+          "$ref": "#/$defs/target"
         },
         "field": {
           "$ref": "#/$defs/id"
         },
         "from": {},
         "to": {},
+        "set": {
+          "$ref": "#/$defs/input-ref"
+        },
+        "increment": {
+          "$ref": "#/$defs/input-ref"
+        },
+        "decrement": {
+          "$ref": "#/$defs/input-ref"
+        },
+        "add": {
+          "$ref": "#/$defs/input-ref"
+        },
+        "remove": {
+          "$ref": "#/$defs/input-ref"
+        },
         "when": {
           "$ref": "#/$defs/plain-text"
         }
       },
-      "additionalProperties": false
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "anyOf": [
+            {
+              "required": [
+                "from",
+                "to"
+              ],
+              "properties": {
+                "set": false,
+                "increment": false,
+                "decrement": false,
+                "add": false,
+                "remove": false
+              }
+            },
+            {
+              "required": [
+                "field",
+                "set"
+              ],
+              "properties": {
+                "from": false,
+                "to": false,
+                "increment": false,
+                "decrement": false,
+                "add": false,
+                "remove": false
+              }
+            },
+            {
+              "required": [
+                "field",
+                "increment"
+              ],
+              "properties": {
+                "from": false,
+                "to": false,
+                "set": false,
+                "decrement": false,
+                "add": false,
+                "remove": false
+              }
+            },
+            {
+              "required": [
+                "field",
+                "decrement"
+              ],
+              "properties": {
+                "from": false,
+                "to": false,
+                "set": false,
+                "increment": false,
+                "add": false,
+                "remove": false
+              }
+            },
+            {
+              "required": [
+                "field",
+                "add"
+              ],
+              "properties": {
+                "from": false,
+                "to": false,
+                "set": false,
+                "increment": false,
+                "decrement": false,
+                "remove": false
+              }
+            },
+            {
+              "required": [
+                "field",
+                "remove"
+              ],
+              "properties": {
+                "from": false,
+                "to": false,
+                "set": false,
+                "increment": false,
+                "decrement": false,
+                "add": false
+              }
+            }
+          ]
+        }
+      ]
     },
     "includes": {
       "type": "object",
