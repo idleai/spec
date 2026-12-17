@@ -40,7 +40,6 @@ features:
             kind: query
             allow: [member]
             result: Recommendation[]
-            checks: [authenticated]
             errors:
               sign_in_required: authenticated
 
@@ -57,7 +56,6 @@ features:
             kind: query
             allow: [member]
             result: Connection[]
-            checks: [authenticated]
             errors:
               sign_in_required: authenticated
 
@@ -103,7 +101,7 @@ features:
             inputs:
               draft: AppletDraft
             result: Applet
-            checks: [valid-applet, authenticated, recorded-runs, documented-create]
+            checks: [valid-applet, recorded-runs, documented-create]
             errors:
               incomplete_draft: valid-applet
               sign_in_required: authenticated
@@ -136,7 +134,7 @@ features:
             kind: query
             allow: [member]
             result: Applet[]
-            checks: [authenticated, documented-create]
+            checks: [documented-create]
             errors:
               sign_in_required: authenticated
           getApplet:
@@ -145,7 +143,7 @@ features:
             inputs:
               appletId: Id
             result: Applet
-            checks: [archive-state, private-applet, authenticated, saved-readable]
+            checks: [archive-state, private-applet, saved-readable]
             errors:
               unavailable: private-applet
               sign_in_required: authenticated
@@ -183,7 +181,7 @@ features:
             inputs:
               appletId: Id
             result: Applet
-            checks: [archive-state, private-applet, authenticated, documented-archive]
+            checks: [archive-state, private-applet, documented-archive]
             errors:
               unavailable: private-applet
               sign_in_required: authenticated
@@ -196,7 +194,7 @@ features:
             kind: query
             allow: [member]
             result: Applet[]
-            checks: [documented-archive, authenticated]
+            checks: [documented-archive]
             errors:
               sign_in_required: authenticated
           restoreApplet:
@@ -205,7 +203,7 @@ features:
             inputs:
               appletId: Id
             result: Applet
-            checks: [documented-archive, authenticated, private-applet, service-required]
+            checks: [documented-archive, private-applet, service-required]
             errors:
               sign_in_required: authenticated
               unavailable: private-applet
@@ -239,7 +237,6 @@ features:
               service: Id
               label: Id
             result: Connection
-            checks: [documented-connect, authenticated]
             errors:
               sign_in_required: authenticated
             changes:
@@ -271,7 +268,7 @@ features:
               appletId: Id
               enabled: Enabled
             result: Applet
-            checks: [documented-off, authenticated, private-applet, service-required]
+            checks: [documented-off, private-applet, service-required]
             errors:
               sign_in_required: authenticated
               unavailable: private-applet
@@ -316,7 +313,6 @@ features:
             inputs:
               service: Id
             result: Applet[]
-            checks: [documented-disconnect, authenticated]
             errors:
               sign_in_required: authenticated
             changes:
@@ -356,7 +352,6 @@ features:
             kind: query
             allow: [member]
             result: ActivityItem[]
-            checks: [authenticated, recorded-runs, documented-history]
             errors:
               sign_in_required: authenticated
           listRuns:
@@ -365,7 +360,7 @@ features:
             inputs:
               appletId: Id
             result: Run[]
-            checks: [private-applet, authenticated, recorded-runs, documented-history]
+            checks: [private-applet, recorded-runs, documented-history]
             errors:
               unavailable: private-applet
               sign_in_required: authenticated
@@ -390,7 +385,6 @@ features:
             inputs:
               plan: PollingPlan
             result: Interval
-            checks: [documented-poll, authenticated]
             errors:
               sign_in_required: authenticated
 
@@ -417,7 +411,6 @@ features:
               conditionMatches: Enabled
               skipOnMatch: Enabled
             result: FilterResult
-            checks: [documented-filter, authenticated]
             errors:
               sign_in_required: authenticated
 

@@ -78,6 +78,30 @@ fn collect_checks(checks: &mut Value, owner: &Value) -> Result<()> {
     Ok(())
 }
 
+// Only declarations enter the global index. The compiled view includes parent rules.
+fn inherit_checks(child: &mut Value, parent: &Value) {
+    if let Some(inherited) = parent.get("checks") {
+        let mut checks = inherited.obj().clone();
+        if let Some(local) = child["checks"].as_object_mut() {
+            checks.append(local);
+        }
+        child["checks"] = Value::Object(checks);
+    }
+}
+
+// Explicit action IDs select flow outcomes, but cannot drop product or feature rules.
+fn action_checks(feature: &Value, flow: &Value, action: &Value) -> Vec<Value> {
+    let parent = if action.has("checks") { feature } else { flow };
+    let inherited = &parent["checks"];
+    let mut ids: Vec<_> = inherited.obj().keys().cloned().map(Value::String).collect();
+    for id in action["checks"].items() {
+        if !inherited.has(id.text()) {
+            ids.push(id.clone());
+        }
+    }
+    ids
+}
+
 fn compatible(left: &Value, right: &Value, label: &str) -> Result<()> {
     if left.has("platforms") && right.has("platforms") {
         ensure!(
@@ -117,8 +141,8 @@ fn declarations(root: &Value, view: &mut Value) -> Result<Value> {
         for p in feature["platforms"].items() {
             root["platforms"].knows(p.text(), name)?;
         }
-        view["features"][name] = record;
         collect_checks(&mut view["checks"], feature)?;
+        inherit_checks(&mut record, &root["product"]);
         for (id, flow) in feature["flows"].obj() {
             ensure!(!view["flows"].has(id), "Duplicate shared flow: {id}");
             root["product"]["roles"].knows(flow["as"].text(), "flow role")?;
@@ -126,6 +150,8 @@ fn declarations(root: &Value, view: &mut Value) -> Result<Value> {
                 view["services"].knows(service.text(), "flow service")?;
             }
             let mut built = flow.clone();
+            collect_checks(&mut view["checks"], flow)?;
+            inherit_checks(&mut built, &record);
             let scope = feature.get("platforms").unwrap_or(&root["platforms"]);
             for p in flow["platforms"].items() {
                 scope.knows(p.text(), id)?;
@@ -135,7 +161,11 @@ fn declarations(root: &Value, view: &mut Value) -> Result<Value> {
             }
             for (key, action) in flow["actions"].obj() {
                 ensure!(!actions.has(key), "Duplicate action: {key}");
-                let mut entry = indexed(json!({"feature":name,"flow":id}), action);
+                let checks = action_checks(&record, &built, action);
+                if !checks.is_empty() {
+                    built["actions"][key]["checks"] = Value::Array(checks);
+                }
+                let mut entry = indexed(json!({"feature":name,"flow":id}), &built["actions"][key]);
                 if let Some(platforms) = built.get("platforms") {
                     entry["platforms"] = platforms.clone();
                 }
@@ -156,8 +186,8 @@ fn declarations(root: &Value, view: &mut Value) -> Result<Value> {
             built["steps"] = Value::Array(steps);
             unique(&built["steps"], &format!("{id} step"))?;
             view["flows"][id] = built;
-            collect_checks(&mut view["checks"], flow)?;
         }
+        view["features"][name] = record;
     }
     for (name, feature) in view["features"].obj() {
         for f in feature["flows"].items() {

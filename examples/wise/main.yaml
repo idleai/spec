@@ -38,7 +38,6 @@ features:
               source: Text
               target: Text
             result: TransferPreview
-            checks: [send]
 
       verify-address:
         as: sender
@@ -65,7 +64,6 @@ features:
               documentAddress: Text
               clear: Flag
             result: AddressMatch
-            checks: [address]
 
       receive-domestic-usd:
         as: sender
@@ -90,7 +88,6 @@ features:
             inputs:
               account: Id
             result: AccountDetails
-            checks: [receive]
 
       open-wise:
         as: sender
@@ -146,7 +143,6 @@ features:
               live: Count
               withinLimit: Flag
             result: FxDecision
-            checks: [quote]
 
       fund-scheduled-transfer:
         as: sender
@@ -169,7 +165,6 @@ features:
               transfer: Id
               available: Count
             result: Transfer
-            checks: [funding]
             changes:
               - entity: Transfer
                 field: state
@@ -235,7 +230,6 @@ features:
               transfer: Id
               minute: Count
             result: Transfer
-            checks: [schedule, cancelSchedule-cutoff-passed]
             errors:
               cutoff_passed: cancelSchedule-cutoff-passed
             changes:
@@ -268,7 +262,6 @@ features:
               transfer: Id
             result: ReturnRoute
             service: bank
-            checks: [recall]
 
       cancel-unpaid-transfer:
         as: sender
@@ -303,7 +296,6 @@ features:
             inputs:
               transfer: Id
             result: Transfer
-            checks: [inflight, cancelUnpaid-already-completed]
             errors:
               already_completed: cancelUnpaid-already-completed
             changes:

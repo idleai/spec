@@ -72,7 +72,6 @@ features:
             allow: [member]
             inputs: {id: Id}
             result: Booking
-            checks: [released, owner-only]
             errors: {unavailable: owner-only}
             changes:
               - {entity: Booking, field: status, from: confirmed, to: canceled}

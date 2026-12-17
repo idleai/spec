@@ -43,7 +43,6 @@ features:
             inputs:
               course: Id
             result: Course
-            checks: [course]
             changes:
               - entity: Course
                 field: current
@@ -72,7 +71,6 @@ features:
               course: Id
               firstUnit: Count
             result: Course
-            checks: [placement]
             changes:
               - entity: Course
                 from: first unit
@@ -112,7 +110,6 @@ features:
               lesson: Id
               xpAward: Count
             result: Progress
-            checks: [earn]
             changes:
               - entity: Progress
                 from: in-practice
@@ -143,7 +140,6 @@ features:
               course: Id
               unit: Count
             result: Course
-            checks: [review, openSection-locked]
             errors:
               locked: openSection-locked
 
@@ -169,7 +165,6 @@ features:
               skill: Skill
               offered: Flag
             result: Practice
-            checks: [practice]
 
       account-for-energy:
         as: learner
@@ -193,7 +188,6 @@ features:
               phase: Phase
               regularUnits: Count
             result: ExerciseCost
-            checks: [energy]
 
       review-mistakes:
         as: learner
@@ -227,7 +221,6 @@ features:
               day: Count
               practiced: Flag
             result: Progress
-            checks: [streak]
             changes:
               - entity: Progress
                 from: active
@@ -259,7 +252,6 @@ features:
               plan: Id
               learner: Id
             result: Subscription
-            checks: [family, acceptFamilyInvite-plan-full]
             errors:
               plan_full: acceptFamilyInvite-plan-full
             changes:

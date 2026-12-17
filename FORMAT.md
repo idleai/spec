@@ -64,7 +64,6 @@ buy-ticket:
       allow: [attendee]
       inputs: {admission: Id, order: Id, price: Count}
       result: Order
-      checks: [buy, issueOrder-sold-out]
       errors: {sold_out: issueOrder-sold-out}
       changes:
         - {entity: Order, field: status, from: null, to: issued}
@@ -81,14 +80,28 @@ Declare each action once under its flow’s `actions`. Any flow can call it by I
 
 - Set `allow` to a nonempty list of distinct IDs from `product.roles`. For each `perform`, the compiler checks the step’s `as`, falling back to the calling flow’s `as`. In Airbnb, `allow: [guest, host]` lets both parties send a message.
 - Omitting `allow` leaves the action without a role restriction. The compiler checks the written steps. The application still handles permissions and record ownership at runtime.
-- Each action needs a `kind` and a `result` type. Map `inputs` to types and `errors` to IDs in the action’s `checks`.
+- Each action needs a `kind` and a `result` type. Map `inputs` to types. Each `errors` value must name a check that applies to the action, including inherited checks.
 - A `query` reads state. A `command` may declare `changes` to a stored `entity`. Supply a `field` to validate `from` and `to` against its type. A null origin means creation and a list gives alternative origins.
 
 To migrate an older package, move each `model.actions` entry into the flow named by its `flow` field, then remove that field. Review every `perform` that calls the action when choosing its `allow` list.
 
 ## Checks
 
-Attach each check to the narrowest relevant product, feature or flow. Write a sentence or an object with `expect` and optional `when`, `basis` and `metric`. The compiler treats `metric` as an annotation.
+Declare a check once at the narrowest level where it applies. Write a sentence or an object with `expect` and optional `when`, `basis` and `metric`.
+
+| Declare the check on | Where it applies |
+|---|---|
+| Product | Every feature, flow and action in the product. |
+| Feature | The flows declared in that feature and their actions. |
+| Flow | The flow and, by default, every action declared in it. |
+
+In [IFTTT](examples/ifttt/main.yaml), all 15 actions inherit the product’s `authenticated` check. Each can map `sign_in_required` directly to that ID. In the Eventbrite example above, `issueOrder` inherits both checks from `buy-ticket`.
+
+When different actions handle different outcomes, list the relevant IDs under the action’s `checks`. This list replaces the default flow checks and can reference checks declared elsewhere in the product. For example, [Airbnb](examples/airbnb/main.yaml) uses `checks: [preview]` on `previewCancellation` and `checks: [cancel, documented-cancel]` on `cancelStay`. An empty list selects no flow checks. Product and feature checks always remain in effect.
+
+Inheritance follows the declaring feature and flow. Reusing a flow or calling an action elsewhere leaves its checks unchanged. The compiler combines inherited and selected IDs once each, in that order. It preserves `when` and `metric` for readers and tools without evaluating them.
+
+The Rust library exposes the resolved checks in `Spec::view()` and `Spec::actions()`. `Spec::state()` retains the authored declarations.
 
 | `basis` | Meaning |
 |---|---|

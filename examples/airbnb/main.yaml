@@ -55,7 +55,6 @@ features:
               criteria: SearchCriteria
               at: Instant
             result: Id[]
-            checks: [filter, documented-discover]
 
       price-stay:
         as: guest
@@ -76,7 +75,6 @@ features:
             inputs:
               stay: StaySelection
             result: Quote
-            checks: [price]
 
       message-host:
         as: guest
@@ -117,7 +115,6 @@ features:
               context: ThreadRef
               body: Text
             result: Thread
-            checks: [inquiry, thread-context, documented-contact]
 
       open-account:
         as: visitor
@@ -133,6 +130,7 @@ features:
     goal: Agree on the nights and price, and know when the guest can rely on a confirmed stay.
     checks:
       decision:
+        when: A guest requests a stay that requires host approval.
         expect: The booking request distinguishes pending, accepted, declined, withdrawn and expired outcomes.
           In this card example a successful payment follows acceptance before the stay is relied on as
           confirmed.
@@ -175,7 +173,6 @@ features:
               stay: StaySelection
               at: Instant
             result: BookingView
-            checks: [pending, decision]
 
       instant-book:
         as: guest
@@ -206,7 +203,6 @@ features:
               stay: StaySelection
               at: Instant
             result: BookingView
-            checks: [instant, documented-instant]
 
       manage-calendar:
         as: host
@@ -228,7 +224,6 @@ features:
               homeId: Id
               date: Date
             result: Night
-            checks: [block]
 
       decide-request:
         as: host
@@ -266,7 +261,7 @@ features:
               decision: Decision
               at: Instant
             result: BookingView
-            checks: [accept, decline, hold, decision, payment]
+            checks: [accept, decline, hold, payment]
             changes:
               - entity: Request
                 field: state
@@ -290,7 +285,7 @@ features:
               requestId: Id
               at: Instant
             result: BookingView
-            checks: [expire-request, decision]
+            checks: [expire-request]
             changes:
               - entity: Request
                 field: state
@@ -329,7 +324,6 @@ features:
               requestId: Id
               at: Instant
             result: BookingView
-            checks: [withdraw, decision]
             changes:
               - entity: Request
                 field: state
@@ -375,7 +369,7 @@ features:
               at: Instant
             result: BookingView
             service: payments
-            checks: [recover, decision, payment]
+            checks: [recover, payment]
             changes:
               - entity: Request
                 field: state
@@ -390,7 +384,7 @@ features:
               at: Instant
             result: BookingView
             service: payments
-            checks: [release, documented-payment, decision, payment]
+            checks: [release, documented-payment, payment]
             changes:
               - entity: Request
                 field: state
@@ -647,7 +641,6 @@ features:
               reservationId: Id
               at: Instant
             result: ArrivalDetails
-            checks: [arrival, arrival-window]
             errors:
               arrival_not_released: arrival-window
 
@@ -674,7 +667,6 @@ features:
               response: MoneyResponse
               counterCents: Cents
             result: MoneyRequest
-            checks: [documented-resolution]
             changes:
               - entity: MoneyRequest
                 field: response
@@ -715,7 +707,6 @@ features:
             inputs:
               reservationId: Id
             result: CheckoutDetails
-            checks: [checkout]
 
       exchange-reviews:
         as: guest

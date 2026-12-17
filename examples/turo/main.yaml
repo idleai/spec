@@ -33,7 +33,6 @@ features:
               location: Text
               exact: Flag
             result: Vehicle[]
-            checks: [search]
 
       qualify-to-list:
         as: host
@@ -59,7 +58,6 @@ features:
               eligibleCar: Flag
               insured: Flag
             result: Eligibility
-            checks: [list]
 
       enroll-in-orientation:
         as: host
@@ -105,7 +103,6 @@ features:
               protection: Count
               fee: Count
             result: Charges
-            checks: [checkout]
 
       cancel-trip:
         as: guest
@@ -135,7 +132,6 @@ features:
               trip: Id
               atMinute: Count
             result: Cancellation
-            checks: [cancel, cancelRefundableTrip-outside-example-window]
             errors:
               outside_example_window: cancelRefundableTrip-outside-example-window
             changes:
@@ -166,7 +162,6 @@ features:
               untilHour: Count
               autoEligible: Flag
             result: Extension
-            checks: [extend]
             changes:
               - entity: Extension
                 field: outcome
@@ -229,7 +224,6 @@ features:
             inputs:
               trip: Id
             result: Trip
-            checks: [checkin, verifyDriver-missing-photos]
             errors:
               missing_photos: verifyDriver-missing-photos
             changes:
@@ -260,7 +254,6 @@ features:
               trip: Id
               reportHour: Count
             result: DamageReport
-            checks: [damage]
             changes:
               - entity: DamageReport
                 from: new
@@ -292,7 +285,6 @@ features:
               place: Text
               supported: Flag
             result: ReturnChange
-            checks: [handover, requestReturnPlace-unsupported]
             errors:
               unsupported: requestReturnPlace-unsupported
             changes:

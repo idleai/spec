@@ -26,6 +26,8 @@ structured-step = {? as: id, ? when: plain-text, instruction}
 instruction = (perform: id, ? intent: plain-text
             // use: id, ? intent: plain-text
             // intent: plain-text)
+; Product and feature checks apply to all descendants by declaration.
+; Actions inherit flow checks unless they select specific check IDs.
 checks = {+ id => check}
 check = plain-text / structured-check
 structured-check = {expect: plain-text, ? when: plain-text, ? basis: basis, ? metric: object}

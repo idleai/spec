@@ -126,10 +126,61 @@ fn nested_flow_closure_and_check_ownership() -> Result<()> {
             "preview-booking"
         ]
     );
-    assert!(spec.view()["features"]["preview"].get("checks").is_none());
+    assert!(spec.state()["features"]["preview"].get("checks").is_none());
+    assert_eq!(
+        spec.view()["features"]["preview"]["checks"],
+        spec.state()["product"]["checks"]
+    );
+    assert_eq!(
+        spec.view()["flows"]["isolated"]["checks"],
+        spec.state()["product"]["checks"]
+    );
     assert_eq!(
         spec.view()["checks"]["global"]["promise"],
         "Every member can preview."
+    );
+    Ok(())
+}
+
+#[test]
+fn actions_inherit_checks_from_their_declaring_feature_and_flow() -> Result<()> {
+    let mut root = state();
+    root["product"]["checks"] = json!({"session":{"expect":"Members sign in.","basis":"proposed"}});
+    root["features"]["release"]["checks"] = json!({"history":"Keep cancellation history."});
+    let cancel =
+        &mut root["features"]["release"]["flows"]["cancel-booking"]["actions"]["cancelBooking"];
+    cancel["errors"]["signed_out"] = json!("session");
+    cancel["errors"]["missing_history"] = json!("history");
+    let read = &mut root["features"]["reserve"]["flows"]["read-booking"]["actions"]["readBooking"];
+    read["checks"] = json!(["private", "session", "released"]);
+    let spec = resolve(root.clone())?;
+    assert_eq!(spec.state(), &root);
+    let checks = &spec.view()["checks"];
+    let expected = json!(["session", "history", "released", "owner-only"]);
+    assert_eq!(spec.actions()["cancelBooking"]["checks"], expected);
+    assert_eq!(
+        spec.view()["flows"]["cancel-booking"]["actions"]["cancelBooking"]["checks"],
+        expected
+    );
+    // release uses read-booking, but its checks stay local to the actions it declares.
+    assert_eq!(
+        spec.actions()["readBooking"]["checks"],
+        json!(["session", "private", "released"])
+    );
+    assert_eq!(checks["history"]["actions"], json!(["cancelBooking"]));
+    assert_eq!(
+        checks["session"]["actions"],
+        json!(["reserveDesk", "readBooking", "cancelBooking"])
+    );
+
+    let cancel =
+        &mut root["features"]["release"]["flows"]["cancel-booking"]["actions"]["cancelBooking"];
+    cancel["checks"] = json!([]);
+    cancel["errors"] = json!({"signed_out":"session"});
+    let spec = resolve(root)?;
+    assert_eq!(
+        spec.actions()["cancelBooking"]["checks"],
+        json!(["session", "history"])
     );
     Ok(())
 }

@@ -35,7 +35,6 @@ features:
               destination: Text
               nights: Text[]
             result: Room[]
-            checks: [discover]
 
       earn-genius-level:
         as: traveler
@@ -58,7 +57,6 @@ features:
               member: Id
               booking: Id
             result: Membership
-            checks: [genius]
             changes:
               - entity: Membership
                 field: level
@@ -88,7 +86,6 @@ features:
             inputs:
               room: Id
             result: Amounts
-            checks: [price]
 
       review-genius-benefits:
         as: traveler
@@ -161,7 +158,6 @@ features:
               guest: Id
             result: Order
             service: demand
-            checks: [book, confirmRoom-unknown-token]
             errors:
               unknown_token: confirmRoom-unknown-token
             changes:
@@ -201,7 +197,6 @@ features:
               room: Id
             result: Preview
             service: demand
-            checks: [quote]
             changes:
               - entity: Preview
                 from: new
@@ -212,7 +207,6 @@ features:
             inputs:
               guest: Id
             result: Order[]
-            checks: [quote]
 
     uses: [find-accommodation, disclose-room-total]
 
@@ -241,7 +235,6 @@ features:
               room: Id
               at: Count
             result: Count
-            checks: [cancel]
 
       check-flight-cancellation:
         as: traveler
@@ -264,7 +257,6 @@ features:
             inputs:
               fare: Id
             result: FlightFare
-            checks: [flight]
 
       acknowledge-reservation-change:
         as: property
@@ -288,7 +280,6 @@ features:
               message: Id
             result: Message
             service: connectivity
-            checks: [delivery]
             changes:
               - entity: Message
                 field: acknowledged

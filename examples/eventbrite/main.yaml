@@ -34,7 +34,6 @@ features:
               event: Id
               visibility: Visibility
             result: Event
-            checks: [publish]
             changes:
               - entity: Event
                 field: published
@@ -63,7 +62,6 @@ features:
             inputs:
               admission: Id
             result: Admission
-            checks: [capacity]
 
   get-and-manage-tickets:
     goal: Give attendees tickets and handle registration changes.
@@ -95,7 +93,6 @@ features:
               order: Id
               price: Count
             result: Order
-            checks: [buy, issueOrder-sold-out]
             errors:
               sold_out: issueOrder-sold-out
             changes:
@@ -127,7 +124,6 @@ features:
             inputs:
               order: Id
             result: Order
-            checks: [cancel, cancelFreeOrder-paid-order]
             errors:
               paid_order: cancelFreeOrder-paid-order
             changes:
@@ -157,7 +153,6 @@ features:
             inputs:
               order: Id
             result: SingleChange
-            checks: [single]
 
       request-paid-refund:
         as: attendee
@@ -183,7 +178,6 @@ features:
             inputs:
               order: Id
             result: Refund
-            checks: [refund]
             changes:
               - entity: Refund
                 field: state
@@ -195,7 +189,6 @@ features:
             inputs:
               order: Id
             result: Refund
-            checks: [refund]
             changes:
               - entity: Refund
                 field: state
@@ -285,7 +278,6 @@ features:
             inputs:
               ticket: Id
             result: Ticket
-            checks: [admit, scanTicket-already-used]
             errors:
               already_used: scanTicket-already-used
             changes:
@@ -317,7 +309,6 @@ features:
               bankConfirmed: Flag
             result: Settlement
             service: settlement
-            checks: [payout]
 
     uses: [publish-event, buy-ticket, retrieve-ticket]
 

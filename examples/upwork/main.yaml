@@ -32,7 +32,6 @@ features:
             inputs:
               job: Id
             result: Job
-            checks: [post]
             changes:
               - entity: Job
                 field: state
@@ -99,7 +98,6 @@ features:
               required: Count
               optional: Count
             result: ConnectsCost
-            checks: [boost]
 
       withdraw-and-reapply:
         as: freelancer
@@ -141,7 +139,6 @@ features:
               replacement: Id
               required: Count
             result: Proposal
-            checks: [withdraw, reapply-ineligible]
             errors:
               ineligible: reapply-ineligible
             changes:
@@ -170,7 +167,6 @@ features:
             inputs:
               proposal: Id
             result: Proposal
-            checks: [review]
             changes:
               - entity: Proposal
                 field: state
@@ -251,7 +247,6 @@ features:
             inputs:
               offer: Id
             result: Offer
-            checks: [hire, acceptOffer-wrong-freelancer]
             errors:
               wrong_freelancer: acceptOffer-wrong-freelancer
             changes:
@@ -296,7 +291,6 @@ features:
               elapsedDays: Count
             result: Milestone
             service: escrow
-            checks: [milestone]
             changes:
               - entity: Milestone
                 field: state
@@ -325,7 +319,6 @@ features:
               minutes: Count
               source: TimeSource
             result: TimeEntry
-            checks: [hourly]
             changes:
               - entity: TimeEntry
                 from: new

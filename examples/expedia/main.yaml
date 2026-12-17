@@ -46,7 +46,6 @@ features:
               trip: Id
               property: Id
             result: Trip
-            checks: [trips]
             changes:
               - entity: Trip
                 from: planning
@@ -57,7 +56,6 @@ features:
             inputs:
               trip: Id
             result: Trip
-            checks: [trips]
 
       choose-payment-timing:
         as: traveler
@@ -81,7 +79,6 @@ features:
               timing: Timing
               currency: Text
             result: Collection
-            checks: [timing]
 
       check-booked-fare:
         as: traveler
@@ -104,7 +101,6 @@ features:
             inputs:
               fare: Id
             result: Fare
-            checks: [flight]
 
       start-travel-account:
         as: traveler
@@ -147,7 +143,6 @@ features:
               quoted: Count
             result: PriceCheck
             service: rapid
-            checks: [reprice]
 
       update-room-supply:
         as: property
@@ -172,7 +167,6 @@ features:
               inventory: Count
             result: RoomRate
             service: rapid
-            checks: [supply]
             changes:
               - entity: RoomRate
                 from: available
@@ -204,7 +198,6 @@ features:
               reservation: Id
             result: Notice
             service: mail
-            checks: [confirm]
             changes:
               - entity: Notice
                 field: state
@@ -233,7 +226,6 @@ features:
               supplierFee: Count
               administration: Count
             result: CancellationPrice
-            checks: [cancel]
 
       settle-trip-rewards:
         as: traveler
@@ -259,7 +251,6 @@ features:
               traveled: Flag
               postingWindowElapsed: Flag
             result: Reward
-            checks: [rewards]
             changes:
               - entity: Reward
                 from: pending

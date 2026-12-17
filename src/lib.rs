@@ -37,12 +37,12 @@ impl Spec {
         })
     }
 
-    /// Indexed features, flows, checks and variants.
+    /// Indexed features, flows, checks and variants, with inherited checks resolved.
     pub fn view(&self) -> &Value {
         &self.view
     }
 
-    /// Product-wide action index with the declaring feature, flow and effective platform scope.
+    /// Actions with their declaring feature and flow, effective checks and platform scope.
     pub fn actions(&self) -> &Value {
         &self.actions
     }

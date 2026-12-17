@@ -46,7 +46,7 @@ In Eventbrite’s [`check-in-ticket` flow](examples/eventbrite/main.yaml), `scan
 
 Imagine a café that gives customers one stamp per paid order. Sometimes the register retries a request after a timeout. How do you make sure the same order never earns two stamps?
 
-**Describe the rule and action.** Create a `coffee/` directory at the repository root and save this as `coffee/main.yaml`. The `earn-stamp` flow defines `stampOrder`. Its `allow` list names the roles that can perform it.
+**Describe the rule and action.** Create a `coffee/` directory at the repository root and save this as `coffee/main.yaml`. The `stampOrder` action inherits the `one-per-order` check from its flow. Its `allow` list names the roles that can perform it.
 
 ```yaml
 format: spec/product
@@ -73,7 +73,6 @@ features:
             allow: [barista]
             inputs: {order: OrderId}
             result: StampCount
-            checks: [one-per-order]
 ```
 
 **Define the types.** Append this block to the same file, with `includes` aligned with `features`. The model defines the input and result types used by `stampOrder`.

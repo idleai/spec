@@ -48,7 +48,6 @@ features:
               appointment: Id
               slot: Id
             result: Appointment
-            checks: [book, bookSlot-slot-taken]
             errors:
               slot_taken: bookSlot-slot-taken
             changes:
@@ -81,7 +80,6 @@ features:
               resourceOpens: Count
               locationOpens: Count
             result: Slot[]
-            checks: [availability]
 
       join-as-client:
         as: client
@@ -121,7 +119,6 @@ features:
               appointment: Id
               slot: Id
             result: Appointment
-            checks: [reschedule, moveBooking-slot-taken]
             errors:
               slot_taken: moveBooking-slot-taken
             changes:
@@ -154,7 +151,6 @@ features:
             inputs:
               appointment: Id
             result: Appointment
-            checks: [cancel]
             changes:
               - entity: Appointment
                 field: status
@@ -166,7 +162,6 @@ features:
             inputs:
               appointment: Id
             result: Appointment
-            checks: [cancel]
 
       assign-team-access:
         as: administrator
@@ -193,7 +188,6 @@ features:
               catalog: Flag
               payments: Flag
             result: RoleAccess
-            checks: [permission]
             changes:
               - entity: RolePolicy
                 from: configured
@@ -204,7 +198,6 @@ features:
             inputs:
               role: Role
             result: RoleAccess
-            checks: [permission]
 
       inspect-calendar:
         as: scheduler
@@ -255,7 +248,6 @@ features:
               requiresCard: Flag
               deposit: Count
             result: Protection
-            checks: [protect]
 
       price-late-cancellation:
         as: scheduler
@@ -279,7 +271,6 @@ features:
               agreed: Count
             result: Count
             service: payments
-            checks: [fee]
 
       refund-deposit:
         as: scheduler
@@ -303,7 +294,6 @@ features:
               appointment: Id
             result: DepositReturn
             service: payments
-            checks: [deposit]
             changes:
               - entity: Appointment
                 from: deposit-held
