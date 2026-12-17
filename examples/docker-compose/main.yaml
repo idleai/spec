@@ -987,9 +987,15 @@ features:
         as: operator
         story: Scale the API without overwriting a temporary database replica count.
         when: The model declares one database replica but an earlier run requested two.
+        inputs: {service: Name, count: Replicas, noDeps: Flag}
+        returns: scale-service
         steps:
           - scale-service:
               perform: scaleService
+              inputs:
+                service: {input: service}
+                count: {input: count}
+                noDeps: {input: noDeps}
           - check:
               use: inspect-services
         checks:
@@ -1350,19 +1356,32 @@ features:
       diagnose-slow-project:
         as: operator
         story: Find a busy service and correlate its process activity with recent events.
+        when: At least one replica is available for inspection. The operator selects the first listed service.
+        inputs: {includeStopped: Flag, filter: Text, aggregate: Flag, format: OutputKind, since: Name, until: Name,
+          index: Index, tail: Replicas, services: 'Name[]'}
+        returns: details
         steps:
           - projects:
               use: locate-project
+              inputs: {includeStopped: {input: includeStopped}, filter: {input: filter}}
           - compare:
               use: sample-resource-use
+              inputs: {aggregate: {input: aggregate}, format: {input: format}}
           - replicas:
               use: inspect-services
+              inputs: {includeStopped: {input: includeStopped}}
           - processes:
               use: inspect-processes
+              inputs: {services: {input: services}}
           - events:
               use: read-events
+              inputs: {since: {input: since}, until: {input: until}}
           - details:
               use: read-logs
+              inputs:
+                service: {step: replicas, path: /0/service}
+                index: {input: index}
+                tail: {input: tail}
 
       locate-project:
         as: operator
@@ -1554,6 +1573,7 @@ features:
           - pending:
               when: Other build inputs change before completion.
               use: queue-rebuild
+              inputs: {service: {input: change, path: /service}, change: {input: change}}
           - test:
               use: exec-in-replica
               inputs: {service: {input: service}}
@@ -1995,6 +2015,7 @@ features:
       customize-deployment:
         as: developer
         story: Generate manifests using a local copy of a transformation.
+        when: The selected local transformation is the first entry returned by the listing.
         inputs: {files: 'Name[]', quiet: Flag, directory: Name}
         returns: convert
         steps:

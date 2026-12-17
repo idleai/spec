@@ -236,6 +236,7 @@ features:
               expect: {check: deadline}
           - finalize:
               use: finish-job
+              inputs: {job: {step: fail, path: /name}}
         checks:
           deadline:
             expect: Select DeadlineExceeded, terminate remaining active Pods and start no new retries.
@@ -251,7 +252,8 @@ features:
                 field: reason
                 from: null
                 to: DeadlineExceeded
-                target: {input: job}
+                target:
+                  input: job
     uses: [inspect-job, finish-job]
 
   manage-lifetime:
@@ -1733,7 +1735,7 @@ features:
         steps:
           - check:
               as: controller
-              use: assess-budget
+              intent: Inspect the current disruption allowance in the supplied budget.
           - evict-pod:
               perform: evictPod
               inputs: {pod: {input: pod}, budget: {input: budget}}
@@ -2542,12 +2544,16 @@ features:
         steps:
           - read:
               use: list-page
+              inputs: {namespace: {input: resource, path: /namespace}}
           - apply-object:
               perform: applyObject
               inputs:
-                resource: {input: resource}
-                manager: {input: manager}
-                force: {input: force}
+                resource:
+                  input: resource
+                manager:
+                  input: manager
+                force:
+                  input: force
               expect: {check: own-fields}
           - conflict:
               when: The server reports a conflict.
@@ -2667,9 +2673,12 @@ features:
           - read:
               use: list-page
               inputs:
-                namespace: {input: namespace}
-                limit: {input: limit}
-                selector: {input: selector}
+                namespace:
+                  input: namespace
+                limit:
+                  input: limit
+                selector:
+                  input: selector
           - preview:
               use: preview-object
               inputs: {resource: {input: resource}}
@@ -2680,14 +2689,18 @@ features:
               when: The server returned Conflict.
               use: list-page
               inputs:
-                namespace: {input: namespace}
-                limit: {input: limit}
-                selector: {input: selector}
+                namespace:
+                  input: namespace
+                limit:
+                  input: limit
+                selector:
+                  input: selector
           - merge: Reapply only the intended change to the current document.
           - retry:
               when: The updated field is still safe to replace.
               use: replace-current
               inputs: {resource: {input: rebased}, version: {input: rebased, path: /version}}
+              intent: Use a rebased resource only after checking that the update is safe.
           - watch:
               use: watch-objects
               inputs: {version: {step: read, path: /version}}
@@ -2782,6 +2795,7 @@ features:
         steps:
           - policy:
               use: bind-role
+              inputs: {namespace: {input: request, path: /namespace}}
           - authorize:
               perform: authorize
               inputs: {request: {input: request}}
@@ -2888,14 +2902,19 @@ features:
 
       reject-unbounded-ratio:
         as: controller
-        story: Refuse a Pod whose first init container still lacks the required CPU request.
-        when: The namespace specifies a maximum ratio and the init container has a limit with no effective request.
-        inputs: {pod: PodBudget, maximum: Quantity}
+        story: Compare a missing init container request with a complete pair that exceeds the ratio.
+        when: The first init container has a limit with no effective request. A second, independent pair exceeds
+          the same maximum ratio.
+        inputs: {pod: PodBudget, maximum: Quantity, excessive: ResourcePair}
         steps:
           - inspect:
               perform: checkLimitRatio
               inputs: {pair: {input: pod, path: /init/0/cpu}, maximum: {input: maximum}}
               expect: {error: missing}
+          - above:
+              perform: checkLimitRatio
+              inputs: {pair: {input: excessive}, maximum: {input: maximum}}
+              expect: {error: excessive}
 
       check-hugepage-bound:
         as: controller

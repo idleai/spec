@@ -723,6 +723,7 @@ features:
               expect: {check: retire-keys}
           - check:
               use: read-batch
+              inputs: {keys: {input: keys}}
         checks:
           retire-keys:
             expect: UNLINK counts keys removed from the keyspace. The objects can be freed asynchronously. Missing
@@ -1311,6 +1312,7 @@ features:
               expect: {check: finish-item}
           - check:
               use: inspect-queue
+              inputs: {key: {input: key}}
         checks:
           finish-item:
             expect: With count 1, remove the first matching item from the head. Repeating against a list without
@@ -1564,12 +1566,14 @@ features:
         steps:
           - rank:
               use: read-rankings
+              inputs: {key: {input: key}}
           - zpopmin:
               perform: takeLowest
               inputs: {key: {input: key}, count: {input: count}}
               expect: {check: take-next}
           - inspect:
               use: read-rankings
+              inputs: {key: {input: key}}
         checks:
           take-next:
             expect: Remove at most the requested number in ascending score order. An exhausted sorted set yields
@@ -1616,12 +1620,16 @@ features:
         steps:
           - seed:
               use: register-sites
+              inputs: {key: {input: key}}
           - geosearch:
               perform: searchSites
               inputs:
-                key: {input: key}
-                center: {input: center}
-                radiusKm: {input: radiusKm}
+                key:
+                  input: key
+                center:
+                  input: center
+                radiusKm:
+                  input: radiusKm
               expect: {check: nearby-sites}
         checks:
           nearby-sites:
@@ -1694,12 +1702,16 @@ features:
           - setbit:
               perform: visit
               inputs:
-                key: {input: key}
-                offset: {input: offset}
-                active: {input: active}
+                key:
+                  input: key
+                offset:
+                  input: offset
+                active:
+                  input: active
               expect: {check: record-day}
           - count:
               use: count-days
+              inputs: {key: {input: key}}
         checks:
           record-day:
             expect: SETBIT returns the previous bit. Repeating the write of 1 returns 1 and does not add a visit.
@@ -1782,11 +1794,13 @@ features:
       weekly-reach:
         as: client
         story: Estimate unique visitors across overlapping days.
+        when: The first source identifies the day receiving the new visitor observations.
         inputs: {target: Key, sources: 'Key[]'}
         returns: pfmerge
         steps:
           - days:
               use: track-visitors
+              inputs: {key: {input: sources, path: /0}}
           - pfmerge:
               perform: mergeEstimates
               inputs: {target: {input: target}, sources: {input: sources}}
@@ -2074,6 +2088,7 @@ features:
               expect: {check: trim-history}
           - check:
               use: read-history
+              inputs: {stream: {input: stream}}
         checks:
           trim-history:
             expect: Exact MINID trims IDs strictly lower than the threshold. The reply counts removed entries.
@@ -2381,21 +2396,27 @@ features:
           - evalsha:
               perform: runCached
               inputs:
-                digest: {step: prepare}
-                keys: {input: keys}
-                arguments: {input: arguments}
+                digest:
+                  step: prepare
+                keys:
+                  input: keys
+                arguments:
+                  input: arguments
               expect: {check: run-cached-script}
           - load:
               when: The digest was absent.
               use: prepare-script
               inputs: {script: {input: script}}
           - retry:
-              when: Loading succeeded after a miss.
+              when: The digest was absent.
               perform: runCached
               inputs:
-                digest: {step: prepare}
-                keys: {input: keys}
-                arguments: {input: arguments}
+                digest: {step: load}
+                keys:
+                  input: keys
+                arguments:
+                  input: arguments
+              intent: Retry with the digest returned by the successful reload.
         checks:
           run-cached-script:
             expect: With the script cached, EVALSHA returns its result for the supplied keys and arguments.
@@ -2889,29 +2910,52 @@ features:
       grow-on-overflow:
         as: client
         story: Inspect storage after a failed one-bit assignment beyond the end of an empty string.
-        when: The key holds an empty string. Both requests use OVERFLOW FAIL and SET u1 with operand 2 at offsets 63 and 0 respectively.
+        when: The key holds an empty string. Both requests name the same key and use OVERFLOW FAIL and SET u1
+          with operand 2 at offsets 63 and 0 respectively.
         inputs: {beyond: BitWrite, inside: BitWrite}
         returns: length
         steps:
-          - extend: {perform: setUnsignedBit, inputs: {write: {input: beyond}}, expect: {result: [null]}}
-          - length: {perform: stringLength, inputs: {key: {input: beyond, path: /key}}, expect: {result: 8}}
-          - repeat: {perform: setUnsignedBit, inputs: {write: {input: inside}}, expect: {result: [null]}}
-          - verify: {perform: stringLength, inputs: {key: {input: inside, path: /key}}, expect: {result: 8}}
+          - extend:
+              perform: setUnsignedBit
+              inputs: {write: {input: beyond}}
+              expect: {result: [null]}
+          - length:
+              perform: stringLength
+              inputs: {key: {input: beyond, path: /key}}
+              expect: {result: 8}
+          - repeat:
+              perform: setUnsignedBit
+              inputs: {write: {input: inside}}
+              expect: {result: [null]}
+          - verify:
+              perform: stringLength
+              inputs: {key: {input: inside, path: /key}}
+              expect: {result: 8}
         checks:
           storage-grew:
-            expect: Extending the allocation to eight bytes counts as one change even when the overflowing operand yields a null subreply.
+            expect: Extending the allocation to eight bytes counts as one change even when the overflowing operand
+              yields a null subreply.
             basis: documented
           no-second-growth:
             expect: The second overflowing assignment lies inside the new allocation and adds no further change.
             basis: documented
-          byte-count: {expect: STRLEN reports the current byte length of the string., basis: documented}
+          byte-count:
+            expect: STRLEN reports the current byte length of the string.
+            basis: documented
         actions:
           setUnsignedBit:
             kind: command
             inputs: {write: BitWrite}
             result: BitReply[]
-            checks: [storage-grew, no-second-growth]
-          stringLength: {kind: query, inputs: {key: Key}, result: Count, checks: [byte-count]}
+            checks:
+              - storage-grew
+              - no-second-growth
+          stringLength:
+            kind: query
+            inputs: {key: Key}
+            result: Count
+            checks:
+              - byte-count
 
       compare-overflow-policies:
         as: client

@@ -112,6 +112,8 @@ class Product:
                     }
                 }
             )
+            if inputs:
+                flow["steps"][-1]["denied"]["inputs"] = {arg: {"input": arg} for arg in inputs}
         feature["flows"][key] = flow
 
     def save(self, refresh):
@@ -146,6 +148,71 @@ class Product:
             f"{len(self.links)} linked to reviewed checks.",
             flush=True,
         )
+
+
+def parameter_schema(name):
+    if name.endswith("[]"):
+        return {"type": "array", "items": ref(name[:-2])}
+    return ref(name)
+
+
+def complete_inputs(product):
+    """Stress the optional grammar by exposing each remaining argument to a caller.
+
+    Each group is a schema of the values a scenario still has to supply. It is
+    deliberately separate from step-to-step links established in the review.
+    """
+    flows = {
+        k: f for group in product.spec["features"].values() for k, f in group.get("flows", {}).items()
+    }
+    actions = {k: a for flow in flows.values() for k, a in flow.get("actions", {}).items()}
+    assumptions = {}
+    done = set()
+
+    def record(fields):
+        return {
+            "type": "object",
+            "properties": fields,
+            "required": list(fields),
+            "additionalProperties": False,
+        }
+
+    def visit(name):
+        if name in done:
+            return
+        done.add(name)
+        flow = flows[name]
+        gaps = {}
+        for entry in flow.get("steps", []):
+            step, call = next(iter(entry.items()))
+            if not isinstance(call, dict):
+                continue
+            if "use" in call:
+                visit(call["use"])
+                callee = flows[call["use"]]
+            elif "perform" in call:
+                callee = actions[call["perform"]]
+            else:
+                continue
+            missing = {}
+            for arg, typename in callee.get("inputs", {}).items():
+                if arg in call.get("inputs", {}):
+                    continue
+                missing[arg] = parameter_schema(typename)
+                call.setdefault("inputs", {})[arg] = {"input": "callerInputs", "path": f"/{step}/{arg}"}
+            if missing:
+                gaps[step] = record(missing)
+        if gaps:
+            typename = "Caller." + name
+            if typename in product.types or "callerInputs" in flow.get("inputs", {}):
+                raise ValueError(f"Reserved expansion name in {name}")
+            flow.setdefault("inputs", {})["callerInputs"] = typename
+            product.types[typename] = record(gaps)
+            assumptions[name] = {step: list(schema["properties"]) for step, schema in gaps.items()}
+
+    for name in flows:
+        visit(name)
+    product.model["notes"]["callerSupplied"] = assumptions
 
 
 def compose(p, _):
@@ -517,5 +584,6 @@ if __name__ == "__main__":
     args = parser.parse_args()
     for slug in args.products or PROJECTS:
         product = Product(slug)
+        complete_inputs(product)
         PROJECTS[slug](product, args)
         product.save(args.refresh)

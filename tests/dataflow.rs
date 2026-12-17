@@ -51,7 +51,7 @@ features:
         inputs: {shop: Shop}
         returns: fetch
         steps:
-          - fetch: {use: inventory, expect: {result: []}}
+          - fetch: {use: inventory, expect: {result: [{s/k~u: item}]}}
           - view: Inspect the list.
       inventory:
         as: manager
@@ -243,23 +243,27 @@ fn shape_rejects_mixed_forms() {
         (
             "/order/steps/0/list/expect",
             json!({"success":true,"result":[]}),
-            "",
+            "/features/orders/flows/",
         ),
         (
             "/order/steps/1/submit/inputs/sku",
             json!({"input":"id","step":"list"}),
-            "",
+            "/features/orders/flows/",
         ),
-        ("/order/steps/1/submit/inputs/sku/path", json!("/~2"), ""),
+        (
+            "/order/steps/1/submit/inputs/sku/path",
+            json!("/~2"),
+            "/features/orders/flows/",
+        ),
         (
             "/low/steps/1/view",
             json!({"intent":"Observe","expect":{"success":true}}),
-            "",
+            "/features/orders/flows/",
         ),
         (
             "/order/actions/restock/changes/0/set",
             json!({"input":"qty"}),
-            "",
+            "/features/orders/flows/",
         ),
     ]);
 }
@@ -276,5 +280,119 @@ fn reference_keywords_in_data_and_property_names_are_literal() -> anyhow::Result
         json!({"$ref":"https://example.org/schema"});
     let err = compile(doc).err().expect("external schema accepted");
     assert!(format!("{err:#}").contains("must be local"));
+    Ok(())
+}
+
+#[test]
+fn guards_and_unexported_children() -> anyhow::Result<()> {
+    let mut doc = example();
+    let flows = &mut doc["features"]["orders"]["flows"];
+    let order = &mut flows["order"];
+    order.as_object_mut().unwrap().shift_remove("returns");
+    order["steps"][0]["list"]["when"] = json!("Low stock.");
+    order["steps"][1]["submit"]["when"] = json!("Low stock.");
+    compile(doc)?;
+    let mut doc = example();
+    doc["features"]["orders"]["flows"]["low"]
+        .as_object_mut()
+        .unwrap()
+        .shift_remove("returns");
+    let error = compile(doc).err().expect("implicit flow export");
+    assert!(format!("{error:#}").contains("no result from list"));
+    Ok(())
+}
+
+#[test]
+fn single_key_operand_and_legacy_changes_can_coexist() -> anyhow::Result<()> {
+    let mut doc = example();
+    doc["includes"]["model"]["document"]["storage"] = json!({"resources":["Item"], "key":"sku"});
+    let changes = &mut doc["features"]["orders"]["flows"]["order"]["actions"]["restock"]["changes"];
+    changes[0]["target"] = json!({"input":"sku"});
+    changes.as_array_mut().unwrap().push(json!({
+        "entity":"Item","target":{"input":"sku"},"field":"count","from":1,"to":2
+    }));
+    compile(doc.clone())?;
+    doc["features"]["orders"]["flows"]["order"]["actions"]["restock"]["changes"][0]["target"] =
+        json!({"input":"shop"});
+    let error = compile(doc).err().expect("wrong simple key");
+    assert!(format!("{error:#}").contains("Invalid target type for Item.sku"));
+    Ok(())
+}
+
+#[test]
+fn visual_and_library_results_are_checked_at_their_consumers() -> anyhow::Result<()> {
+    for (product, path, replacement, consumer) in [
+        (
+            "eventbrite",
+            "/features/get-and-manage-tickets/flows/buy-ticket/actions/issueOrder/result",
+            "Id",
+            "buy-ticket.retrieve.order",
+        ),
+        (
+            "pandas",
+            "/features/prepare-orders/flows/parse-dates/actions/parseOrderDates/result",
+            "Flag",
+            "report-orders.deduplicate.orders",
+        ),
+        (
+            "pandas",
+            "/features/prepare-orders/flows/parse-dates/actions/parseOrderDates/inputs/orders",
+            "Text",
+            "parse-dates.convert.orders",
+        ),
+    ] {
+        let spec = Spec::load(&Path::new("examples").join(product).join("main.yaml"))?;
+        let mut doc = spec.state().clone();
+        *doc.pointer_mut(path).unwrap() = json!(replacement);
+        let error = compile(doc).err().expect("incompatible type accepted");
+        assert!(format!("{error:#}").contains(consumer), "{error:#}");
+    }
+    Ok(())
+}
+
+#[test]
+fn reviewed_error_codes_and_inventory_links_resolve() -> anyhow::Result<()> {
+    use std::collections::BTreeSet;
+    for product in [
+        "docker-compose",
+        "redis",
+        "pandas",
+        "kubernetes",
+        "github-actions-runner",
+    ] {
+        let path = Path::new("examples").join(product);
+        let spec = Spec::load(&path.join("main.yaml"))?;
+        let mut errors = BTreeSet::new();
+        for (name, action) in spec.actions().as_object().unwrap() {
+            if let Some(codes) = action["errors"].as_object() {
+                errors.extend(codes.keys().map(|code| (name.as_str(), code.as_str())));
+            }
+        }
+        for flow in spec.view()["flows"].as_object().unwrap().values() {
+            for step in flow["steps"].as_array().unwrap() {
+                if let Some(code) = step["expect"]["error"].as_str() {
+                    errors.remove(&(step["perform"].as_str().unwrap(), code));
+                }
+            }
+        }
+        assert!(
+            errors.is_empty(),
+            "{product} error cases missing {errors:?}"
+        );
+        let data = std::fs::read_to_string(path.join("coverage.tsv"))?;
+        let mut seen = BTreeSet::new();
+        for line in data.lines().skip(1) {
+            let fields: Vec<_> = line.split('\t').collect();
+            assert_eq!(fields.len(), 4, "{line}");
+            assert!(seen.insert(fields[0]), "duplicate inventory entry {line}");
+            for check in fields[3].split_whitespace().filter(|key| *key != "-") {
+                assert!(
+                    spec.view()["checks"].get(check).is_some(),
+                    "{product} missing {check}"
+                );
+            }
+        }
+        assert!(!seen.is_empty());
+    }
     Ok(())
 }

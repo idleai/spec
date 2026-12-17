@@ -195,9 +195,12 @@ features:
               use: enrich-records
               intent: Require many_to_one validation.
               inputs:
-                orders: {step: deduplicate}
-                customers: {input: customers}
-                validate: {input: validate}
+                orders:
+                  step: deduplicate
+                customers:
+                  input: customers
+                validate:
+                  input: validate
           - count:
               use: count-orders
               intent: Retain the missing-region group.
@@ -208,6 +211,7 @@ features:
           - export:
               use: render-csv
               inputs: {report: {step: sort}}
+              expect: {success: true}
 
       count-orders:
         as: analyst
@@ -695,14 +699,17 @@ features:
               perform: positionRange
               intent: Use DataFrame.iloc.
               inputs:
-                frame: {input: frame}
-                start: {input: start}
-                stop: {input: stop}
+                frame:
+                  input: frame
+                start:
+                  input: start
+                stop:
+                  input: stop
               expect: {check: slice-positions}
           - compare:
               perform: positionRange
               intent: Try a stop beyond the last row.
-              inputs: {frame: {input: frame}}
+              inputs: {frame: {input: frame}, start: {input: start}}
         checks:
           slice-positions:
             expect: iloc[0:2] returns positions 0 and 1. Slices beyond the end are clipped, while a single missing
@@ -1488,6 +1495,7 @@ features:
           - compare:
               perform: encode
               intent: Repeat with the missing indicator enabled.
+              inputs: {values: {input: values}}
         checks:
           encode-categories:
             expect: With dummy_na=True a missing category has its own indicator. With the default it receives
@@ -2440,13 +2448,17 @@ features:
               perform: resampleSum
               intent: Use Series.resample.
               inputs:
-                readings: {input: readings}
-                frequency: {input: frequency}
-                origin: {input: origin}
+                readings:
+                  input: readings
+                frequency:
+                  input: frequency
+                origin:
+                  input: origin
               expect: {check: bucket-readings}
           - compare:
               perform: resampleSum
               intent: Change origin, retaining the same frequency and time zone.
+              inputs: {readings: {input: readings}, frequency: {input: frequency}}
         checks:
           bucket-readings:
             expect: origin controls alignment for fixed tick frequencies. A nondefault origin on calendar month-end

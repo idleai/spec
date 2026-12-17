@@ -867,7 +867,7 @@ features:
       start-assignment:
         as: runner
         story: Set up a reused machine before evaluating the user’s first step.
-        inputs: {repository: Id, clean: Clean, payload: Text, job: Mapping, step: Mapping}
+        inputs: {repository: Id, clean: Clean, payload: Text, job: Mapping, step: Mapping, hookPath: Id}
         returns: environment
         steps:
           - clean:
@@ -879,6 +879,7 @@ features:
           - hook:
               when: The administrator configured a pre-job hook.
               use: start-hook
+              inputs: {path: {input: hookPath}}
           - event:
               use: write-event
               inputs: {payload: {input: payload}}
@@ -2199,7 +2200,8 @@ features:
       annotate-build:
         as: step
         story: Interpret diagnostics only while the relevant problem matcher is active.
-        inputs: {title: Text, file: Id, issue: Annotation, endLine: Count, endColumn: Count, owner: Id}
+        when: The matcher file registers one owner and that matcher is removed after the annotation.
+        inputs: {title: Text, file: Id, issue: Annotation, endLine: Count, endColumn: Count}
         returns: issue
         steps:
           - group:
@@ -2211,12 +2213,15 @@ features:
           - issue:
               use: report-issue
               inputs:
-                issue: {input: issue}
-                endLine: {input: endLine}
-                endColumn: {input: endColumn}
+                issue:
+                  input: issue
+                endLine:
+                  input: endLine
+                endColumn:
+                  input: endColumn
           - remove:
               use: remove-matcher
-              inputs: {owner: {input: owner}}
+              inputs: {owner: {step: match, path: /0/owner}}
           - close:
               use: close-log-group
 
@@ -2442,7 +2447,7 @@ features:
       settle-job:
         as: runner
         story: Complete the job after resolving step outcomes and pending cleanup.
-        inputs: {outputs: Mapping, enabled: Flag, records: Text, job: Id, status: Status}
+        inputs: {outputs: Mapping, enabled: Flag, records: Text, job: Id, status: Status, completionHook: Id}
         returns: finish
         steps:
           - post:
@@ -2451,6 +2456,7 @@ features:
           - hook:
               when: The administrator configured a completion hook.
               use: complete-hook
+              inputs: {path: {input: completionHook}}
           - outputs:
               use: evaluate-outputs
               inputs: {outputs: {input: outputs}}
@@ -2461,9 +2467,12 @@ features:
           - finish:
               use: finish-job
               inputs:
-                job: {input: job}
-                result: {input: status}
-                outputs: {step: outputs}
+                job:
+                  input: job
+                result:
+                  input: status
+                outputs:
+                  step: outputs
 
       complete-hook:
         as: runner
