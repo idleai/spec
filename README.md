@@ -126,3 +126,14 @@ cargo test --locked --workspace
 cargo fmt --all --check
 cargo clippy --locked --workspace --all-targets -- -D warnings
 ```
+
+## Checklist for drafting a new spec
+
+- [ ] Create `my-product/main.yaml` using the [ticket example](#spec).
+- [ ] Name the product, explain what it does and list the roles that use it.
+- [ ] Pick one feature and state its goal.
+- [ ] Write one flow showing how a role reaches that goal, step by step.
+- [ ] Add a check for the result, such as “The ticket matches the selected order.”
+- [ ] Run `cargo run --locked -- check my-product` from the repository root.
+
+See the [format guide](FORMAT.md) when you need actions, shared types or platform screens.
