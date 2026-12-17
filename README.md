@@ -61,7 +61,7 @@ In Docker Compose’s [`wait-for-database` flow](examples/docker-compose/main.ya
 
 A [typed call](FORMAT.md#typed-calls) can pass part of a result to the next step, specify a local outcome and identify the record a command changes. These annotations are optional.
 
-The [format review](examples/ANALYSIS.md) follows five open-source products from issue reports to code, tests and specifications. It compares them with the ten visual examples and shows which changes to a workflow the compiler can detect.
+The [Phase 1–3 comparison](examples/PHASES.md) follows five open-source products through 524 reviewed flows and 3,535 interface entries. It includes the [baseline review](examples/ANALYSIS.md), repeated compiler experiments and instructions for generating the expanded YAML packages from pinned source.
 
 ## Author a product
 

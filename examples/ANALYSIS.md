@@ -1,4 +1,6 @@
-# How well does one product format cover a UI, a library and a server?
+# Baseline review of visual products, libraries and servers
+
+> This document records the [packages and compiler before Phases 1–3](https://github.com/idleai/spec/tree/7cdcd6520adba70fb7ee83ca16cad2094a43f6ee9aea0a44310e5db35c842024). All counts, limitations and recommendations below refer to that revision. The [follow-up comparison](PHASES.md) repeats the experiments and links the expanded studies.
 
 **Keep the shared product, feature, flow and action structure. The first gap to address is how one call uses the result of another.** A reviewer can follow an order through a checkout or a table through pandas. Today the compiler checks an order price against the type of a screen input. It has no corresponding way to check which table reaches a merge, or which ticket a second scan uses.
 
