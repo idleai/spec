@@ -14,13 +14,12 @@ fn check(path: &Path) -> Result<()> {
     let spec = Spec::load(path).with_context(|| path.display().to_string())?;
     let view = spec.view();
     println!(
-        "{}  {}  {} features, {} flows, {} actions, {} cases",
+        "{}  {}  {} features, {} flows, {} actions",
         path.display(),
         view["product"]["name"].text(),
         view["features"].obj().len(),
         view["flows"].obj().len(),
-        spec.actions().obj().len(),
-        view["cases"].items().len()
+        spec.actions().obj().len()
     );
     Ok(())
 }

@@ -280,5 +280,5 @@ sources:
     supports: [permission]
 
 notes:
-  units_and_limits: Fees and deposits use integer minor units in one booking currency. Example calendar
-    slots are local whole hours at one location. The fixture uses equal service duration for each slot.
+  units_and_limits: Fees and deposits use integer minor units in one booking currency. Calendar slots
+    use whole hours in local time.

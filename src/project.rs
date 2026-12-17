@@ -129,9 +129,7 @@ impl Spec {
         let temp = tempfile::tempdir_in(parent(out))?;
         let root = temp.path().join("starter");
         let shared = root.join("shared");
-        let acceptance = root.join("acceptance");
         fs::create_dir_all(&shared)?;
-        fs::create_dir(&acceptance)?;
         fs::write(
             root.join("state.yaml"),
             serde_yaml_ng::to_string(self.state())?,
@@ -173,11 +171,6 @@ impl Spec {
                 }
             }
         }
-        json_file(
-            &acceptance,
-            "cases.json",
-            &json!({"cases":self.view["cases"],"fixtures":self.view["fixtures"]}),
-        )?;
         fs::rename(root, out)?;
         Ok(())
     }

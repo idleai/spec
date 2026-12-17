@@ -93,7 +93,6 @@ fn graph_reuse_and_reverse_impact() -> Result<()> {
             "flow":"read-booking",
             "features":["reserve","release"],
             "flows":["book-desk","read-booking","cancel-booking"],
-            "cases":["release-and-rebook","other-member"],
             "platforms":["web","ios"]
         })
     );
@@ -117,17 +116,20 @@ fn nested_flow_closure_and_check_ownership() -> Result<()> {
         "isolated":{"actor":"member","story":"Inspect.","steps":[{"see":"Look."}]}
     }});
     root["product"]["checks"] = json!({"global":"Every member can preview."});
-    root["includes"]["examples"]["document"]["cases"][0]["covers"] = json!(["global"]);
     let spec = resolve(root)?;
     assert_eq!(
-        spec.impact("read-booking")?.flows.last().unwrap(),
-        "preview-booking"
+        spec.impact("read-booking")?.flows,
+        [
+            "book-desk",
+            "read-booking",
+            "cancel-booking",
+            "preview-booking"
+        ]
     );
-    assert!(spec.view()["flows"]["isolated"].get("cases").is_none());
     assert!(spec.view()["features"]["preview"].get("checks").is_none());
     assert_eq!(
-        spec.view()["flows"]["preview-booking"]["cases"],
-        json!(["release-and-rebook", "other-member"])
+        spec.view()["checks"]["global"]["promise"],
+        "Every member can preview."
     );
     Ok(())
 }
@@ -178,15 +180,14 @@ fn named_references_and_exclusive_steps() {
 }
 
 #[test]
-fn scope_is_enforced_for_composition_bindings_and_cases() {
+fn scope_is_enforced_for_composition_and_bindings() {
     let mut doc = state();
     doc["features"]["reserve"]["flows"]["book-desk"]["platforms"] = json!(["web"]);
     doc["features"]["reserve"]["flows"]["read-booking"]["platforms"] = json!(["ios"]);
     reject(doc, "no common platform");
     let mut doc = state();
-    doc["features"]["reserve"]["flows"]["book-desk"]["platforms"] = json!(["web"]);
-    doc["includes"]["examples"]["document"]["cases"][0]["steps"][0]["platform"] = json!("ios");
-    reject(doc, "action platform");
+    doc["features"]["reserve"]["flows"]["book-desk"]["platforms"] = json!(["ios"]);
+    reject(doc, "bound feature scope");
     let mut doc = state();
     doc["features"]["release"]["platforms"] = json!(["android"]);
     reject(doc, "unknown reference");
@@ -228,6 +229,11 @@ fn surface_hierarchy_anchors_and_triggers() {
 fn grammar_checks_names_and_package_references() {
     let root = invalid_at("");
     root("product/name", json!("a\nb"), "/product/name");
+    root(
+        "includes",
+        json!({"examples":{"file":"examples.yaml"}}),
+        "/includes",
+    );
     root(
         "includes/model",
         json!({"file":"model.yaml","document":{}}),
@@ -278,6 +284,11 @@ fn types_storage_and_state_transitions() {
     model("storage/keys/Booking", json!(["unknown"]), "Unknown field");
     model("context/bookingId/type", json!("Day"), "context type");
     model(
+        "actions/readBooking/result",
+        json!("Unknown[]"),
+        "domain type",
+    );
+    model(
         "actions/readBooking/errors/unavailable",
         json!("conflict"),
         "failure check",
@@ -307,32 +318,6 @@ fn inherited_properties_and_nested_relationships() -> Result<()> {
         json!("office.unknown");
     reject(root, "Unknown relationship field");
     Ok(())
-}
-
-#[test]
-fn cases_saved_results_and_expected_fields() {
-    let step = invalid_at("/includes/examples/document/cases/0/steps");
-    step("0/with/day", json!("2030-02-30"), "Day");
-    step("0/expect/fields/status", json!("missing"), "Booking.status");
-    step("0/expect/fields", json!({}), "/includes");
-    step("0/save/first", json!("missing"), "Booking.missing");
-    step("1/with/id/saved", json!("absent"), "unknown reference");
-    step("1/as", json!("absent"), "unknown reference");
-    let case = invalid_at("/includes/examples/document/cases");
-    case("0/steps", json!([]), "/includes");
-    case("0/covers", json!([]), "/includes");
-    case("1/id", json!("release-and-rebook"), "duplicate case");
-
-    let mut root = state();
-    root["includes"]["examples"]["document"]["cases"][0]["steps"][2]["save"] =
-        json!({"failed":"id"});
-    reject(root, "cannot save");
-
-    let mut root = state();
-    let case = &mut root["includes"]["examples"]["document"]["cases"][0];
-    case["steps"].as_array_mut().unwrap().truncate(1);
-    case["covers"] = json!(["owner-only"]);
-    reject(root, "no action exercises");
 }
 
 #[test]
@@ -385,7 +370,7 @@ fn local_files_cannot_escape_via_symlink() -> Result<()> {
 }
 
 #[test]
-fn projection_preserves_portable_state_and_acceptance_cases() -> Result<()> {
+fn projection_preserves_portable_state() -> Result<()> {
     let temp = tempfile::tempdir()?;
     let out = temp.path().join("starter");
     desk().project(&out)?;
@@ -402,7 +387,6 @@ fn projection_preserves_portable_state_and_acceptance_cases() -> Result<()> {
     fs::copy(out.join("state.yaml"), &entry)?;
     assert_eq!(Spec::load(&entry)?.state(), desk().state());
 
-    let cases: Value = serde_json::from_slice(&fs::read(out.join("acceptance/cases.json"))?)?;
-    assert_eq!(cases, desk().state()["includes"]["examples"]["document"]);
+    assert!(!out.join("acceptance").exists());
     Ok(())
 }

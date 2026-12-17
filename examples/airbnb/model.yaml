@@ -34,8 +34,7 @@ types:
     type: string
     enum: [listing, request, reservation]
   Home:
-    description: Listing identity persists across searches and reservations. Alder Loft is H17 and Birch
-      Studio is H23.
+    description: Listing identity persists across searches and reservations.
     type: object
     required: [id, host, title, city, capacity, amenities, bookingMode, timeZone, currency, nightCents,
       cleaningCents, taxByNights, arrivalTime, entry, checkoutTime, departure]
@@ -177,8 +176,8 @@ types:
         $ref: '#/$defs/Text'
     additionalProperties: false
   Thread:
-    description: The guest, the host and the listing identify the inquiry context in this example. Booking
-      and change requests have their own identities.
+    description: The guest, the host and the listing identify the inquiry. Booking and change requests
+      have their own identities.
     type: object
     required: [id, context, homeId, guest, host, messages]
     properties:
@@ -199,7 +198,6 @@ types:
     additionalProperties: false
   Request:
     description: A request has its own identity and refers to one listing, date interval and booking guest.
-      BR7 is the example request.
     type: object
     required: [id, guest, state, selection, submittedAt, hostDeadline]
     properties:
@@ -223,7 +221,7 @@ types:
     additionalProperties: false
   Reservation:
     description: One confirmation identifier follows the same stay across guest and host views and approved
-      date changes. R7 is the example stay.
+      date changes.
     type: object
     required: [id, guest, invited, state, homeId, checkIn, checkOut, guests, currency, totalCents, paidCents]
     properties:
@@ -309,8 +307,7 @@ types:
         $ref: '#/$defs/SignedCents'
     additionalProperties: false
   Change:
-    description: Each proposed revision has its own identity and points to one existing reservation. C1
-      proposes different dates for R7.
+    description: Each proposed revision has its own identity and points to one existing reservation.
     type: object
     required: [id, state, quote]
     properties:
@@ -801,10 +798,9 @@ storage:
       key: id
 services:
   identity: Verifies account details and identifies the signed-in guest, host or invited traveler.
-  payments: Records authorization, card collection and refund instructions. The cases exercise the instruction
-    ledger. Bank posting is outside the example.
-  clock: Supplies real time for host decisions, payment holds, arrival and review publication. Fixtures
-    use Portland timestamps with explicit offsets.
+  payments: Records authorization, card collection and refund instructions in a ledger. Bank posting
+    is outside scope.
+  clock: Supplies real time for host decisions, payment holds, arrival and review publication.
 context:
   selectedStay:
     type: StaySelection
@@ -933,12 +929,6 @@ sources:
     checked: '2026-12-12'
     basis: documented
     supports: [blind, publish, ineligible]
-  fixture:
-    title: Portland stay acceptance fixtures
-    basis: proposed
-    scope: Named people, access, example fees, tax amounts, refund policy and payment outcomes are specified
-      in this bundle.
-    supports: [reconcile-once, thread-context, booking-lookup, arrival-window]
   airbnb.search:
     kind: product-doc
     publisher: Airbnb
@@ -1005,7 +995,5 @@ sources:
     supports: [documented-resolution]
 
 notes:
-  scenarios: All named guests, the invitation, payment responses, ID allocation, and USD-cent amounts
-    belong to the proposed fixtures. Screen evidence describes other stays.
-  platform_steps: A step's platform identifies where the action should occur. The guest-to-host handoff in
-    cross-channel specifies the host’s iOS behavior as an acceptance requirement.
+  platform_steps: The web flow shows a guest sending a date change request. Host approval on iOS is
+    proposed.

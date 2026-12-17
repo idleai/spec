@@ -206,5 +206,3 @@ platforms:
 includes:
   model:
     file: model.yaml
-  examples:
-    file: examples.yaml

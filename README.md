@@ -31,7 +31,7 @@ features:
 
 ## Check a specification
 
-`spec check <path>` takes one YAML entry or directory. For a directory it looks for `main.yaml` files recursively. Each valid package gets a summary of its features, flows, actions and cases.
+`spec check <path>` takes one YAML entry or directory. For a directory it looks for `main.yaml` files recursively. Each valid package gets a summary of its features, flows and actions.
 
 Use stable Rust 1.89 or later and a native linker. From the repository root, check [Eventbrite](examples/eventbrite/main.yaml) or [all ten products](examples/README.md).
 
@@ -40,7 +40,7 @@ cargo run --locked -- check examples/eventbrite/main.yaml
 cargo run --locked -- check examples
 ```
 
-Eventbrite has [six acceptance cases](examples/eventbrite/examples.yaml). The first specifies that one scan admits the ticket holder and a second scan of the same ticket returns `already_used`.
+In Eventbrite’s [`check-in-ticket` flow](examples/eventbrite/main.yaml), the first scan admits the ticket holder. The [model](examples/eventbrite/model.yaml) connects a second scan’s `already_used` error to the check that prevents a second admission.
 
 ## Author a product
 
@@ -69,7 +69,7 @@ features:
           one-per-order: Scanning the same receipt again leaves the count unchanged.
 ```
 
-**Define the expected results.** Append this block to the same file, with `includes` aligned with `features`. The model defines the input and result of `stampOrder`. The case starts with an empty card. Scanning receipts A, A and B should give stamp counts of 1, 1 and 2.
+**Define the action.** Append this block to the same file, with `includes` aligned with `features`. The model defines the input and result of `stampOrder` and links it to the `one-per-order` check.
 
 ```yaml
 includes:
@@ -85,18 +85,6 @@ includes:
           inputs: {order: OrderId}
           result: StampCount
           checks: [one-per-order]
-  examples:
-    document:
-      fixtures:
-        empty-card: {principals: [barista], records: []}
-      cases:
-        - id: retry-order
-          given: empty-card
-          covers: [one-per-order]
-          steps:
-            - {as: barista, perform: stampOrder, with: {order: A}, expect: {value: 1}}
-            - {as: barista, perform: stampOrder, with: {order: A}, expect: {value: 1}}
-            - {as: barista, perform: stampOrder, with: {order: B}, expect: {value: 2}}
 ```
 
 **Validate the blueprint.** Check the package from the repository root.
@@ -105,7 +93,7 @@ includes:
 cargo run --locked -- check coffee
 ```
 
-The summary should report one feature, one flow, one action and one case. See the [format guide](FORMAT.md) for separate model files, platform mappings and more cases.
+The summary should report one feature, one flow and one action. See the [format guide](FORMAT.md) for separate model files and platform mappings.
 
 ## Capture from Mobbin
 
@@ -124,8 +112,8 @@ The generator supports the CDDL constructs used here, including named group choi
 | Library | Decision | Reason |
 |---|---|---|
 | [cddl-cat](https://docs.rs/cddl-cat/latest/cddl_cat/ast/) | Build time | Parses the CDDL once for both the [JSON Schema](codegen/schema.rs) and [Swift-style grammar](codegen/swift.rs) generators. |
-| [jsonschema](https://docs.rs/jsonschema/latest/jsonschema/) | Compiler | Validates documents against the generated Draft 2020-12 schema and values against product-defined schemas. Format checks are enabled. External file and network resolution are disabled. |
-| [petgraph](https://docs.rs/petgraph/latest/petgraph/algo/fn.toposort.html) | Compiler | The [flow graph](src/graph.rs) uses topological sorting to detect cycles and order case propagation, and depth-first search to find callers and dependencies. |
+| [jsonschema](https://docs.rs/jsonschema/latest/jsonschema/) | Compiler | Validates documents against the generated Draft 2020-12 schema and state changes against the declared field types. Format checks are enabled. External file and network resolution are disabled. |
+| [petgraph](https://docs.rs/petgraph/latest/petgraph/algo/fn.toposort.html) | Compiler | The [flow graph](src/graph.rs) uses topological sorting to detect cycles and depth-first search to find callers and dependencies. |
 | [Salsa](https://docs.rs/salsa/latest/salsa/) | Revisit for an editor or watch mode | Incremental queries can reuse results across edits. A single CLI run offers little reuse. |
 | [Oxigraph](https://docs.rs/oxigraph/latest/oxigraph/) | Revisit for a shared RDF catalog | SPARQL could join products and external vocabularies once packages have stable identities and an RDF mapping. |
 | [Rudof](https://rudof-project.github.io/rudof/) | Revisit for RDF export | SHACL and ShEx could validate exported graphs. JSON Schema already covers the product document. |

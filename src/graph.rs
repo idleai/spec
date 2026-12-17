@@ -20,25 +20,22 @@ pub struct Impact {
     pub flow: String,
     pub features: Vec<String>,
     pub flows: Vec<String>,
-    pub cases: Vec<String>,
     pub platforms: Vec<String>,
 }
 
 impl Spec {
-    /// Reverse reachability, ordered by declaration. Cases are related, not proof of coverage.
+    /// Reverse reachability, ordered by declaration.
     pub fn impact(&self, flow: &str) -> Result<Impact> {
         let reverse = Reversed(&self.graph.graph);
         let affected: HashSet<_> = Dfs::new(reverse, self.graph.node(flow)?)
             .iter(reverse)
             .map(|n| self.graph.graph[n].as_str())
             .collect();
-        let mut cases = HashSet::new();
         let mut platforms = HashSet::new();
         let mut flows = vec![];
         for (id, f) in self.view["flows"].obj() {
             if affected.contains(id.as_str()) {
                 flows.push(id.clone());
-                cases.extend(f["cases"].items().iter().map(Fields::text));
                 platforms.extend(f["variants"].items().iter().map(|v| v["platform"].text()));
             }
         }
@@ -57,13 +54,6 @@ impl Spec {
             flow: flow.into(),
             features,
             flows,
-            cases: self.view["cases"]
-                .items()
-                .iter()
-                .map(|c| c["id"].text())
-                .filter(|c| cases.contains(c))
-                .map(str::to_owned)
-                .collect(),
             platforms: self.view["platforms"]
                 .obj()
                 .keys()
@@ -260,90 +250,25 @@ impl FlowGraph {
                 }
             }
         }
+        toposort(&graph, None)
+            .map_err(|cycle| anyhow!("Recursive flow composition at {}", graph[cycle.node_id()]))?;
         Ok(Self { graph, ids })
-    }
-
-    fn link_cases(&self, view: &mut Value, cases: &Value) -> Result<()> {
-        let order = toposort(&self.graph, None).map_err(|cycle| {
-            anyhow!(
-                "Recursive flow composition at {}",
-                self.graph[cycle.node_id()]
-            )
-        })?;
-        unique(cases, "case")?;
-        let cases = cases.items();
-        let mut by_check = HashMap::<_, Vec<usize>>::new();
-        let mut by_action = HashMap::<_, Vec<usize>>::new();
-        for (i, case) in cases.iter().enumerate() {
-            for check in case["covers"].items() {
-                by_check.entry(check.text()).or_default().push(i);
-            }
-            for step in case["steps"].items() {
-                by_action.entry(step["perform"].text()).or_default().push(i);
-            }
-        }
-
-        // Case positions preserve declaration order as links propagate to callers.
-        let direct = |record: &Value| -> BTreeSet<usize> {
-            let checks = record["checks"]
-                .obj()
-                .keys()
-                .filter_map(|k| by_check.get(k.as_str()));
-            let actions = record["steps"]
-                .items()
-                .iter()
-                .filter_map(|s| s["perform"].as_str())
-                .filter_map(|a| by_action.get(a));
-            checks.chain(actions).flatten().copied().collect()
-        };
-        let attach = |record: &mut Value, set: &BTreeSet<usize>| {
-            if !set.is_empty() {
-                record["cases"] =
-                    Value::Array(set.iter().map(|&i| cases[i]["id"].clone()).collect());
-            }
-        };
-        let mut related = vec![BTreeSet::new(); self.graph.node_count()];
-        for n in order.into_iter().rev() {
-            let flow = &mut view["flows"][&self.graph[n]];
-            let mut found = direct(flow);
-            for child in self.graph.neighbors(n) {
-                found.extend(&related[child.index()]);
-            }
-            attach(flow, &found);
-            related[n.index()] = found;
-        }
-        for feature in view["features"].as_object_mut().unwrap().values_mut() {
-            let mut found = direct(feature);
-            for id in feature["flows"].items() {
-                found.extend(&related[self.ids[id.text()].index()]);
-            }
-            attach(feature, &found);
-        }
-        Ok(())
     }
 }
 
 pub(super) fn index(root: &Value) -> Result<(Value, Value, FlowGraph)> {
     let model = &root["includes"]["model"]["document"];
-    let examples = &root["includes"]["examples"]["document"];
     let mut view = json!({"product":root["product"],"features":{},"flows":{},"checks":{},
-        "types":{},"storage":{"resources":[]},"services":{},"context":{},"bindings":[],"changes":[],
-        "cases":[],"fixtures":{}});
+        "types":{},"storage":{"resources":[]},"services":{},"context":{},"bindings":[],"changes":[]});
     for key in ["types", "storage", "services", "context"] {
         if model.has(key) {
             view[key] = model[key].clone();
-        }
-    }
-    for key in ["cases", "fixtures"] {
-        if examples.has(key) {
-            view[key] = examples[key].clone();
         }
     }
     let owners = declarations(root, model, &mut view)?;
     evidence(model, &view["checks"])?;
     let actions = actions(model, &mut view, &owners)?;
     let graph = FlowGraph::build(&view, &actions)?;
-    graph.link_cases(&mut view, &examples["cases"])?;
     Ok((view, actions, graph))
 }
 

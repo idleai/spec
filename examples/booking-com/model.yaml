@@ -282,6 +282,5 @@ sources:
     supports: [delivery]
 
 notes:
-  units_and_limits: Amounts use integer minor units for a single room currency. Example cutoff comparisons
-    use minutes on one clock. The seeded loyalty counter includes only qualifying completed stays within
-    two years.
+  units_and_limits: Amounts use integer minor units for a single room currency. Cutoff comparisons use
+    minutes on one clock. The loyalty counter includes only qualifying completed stays within two years.

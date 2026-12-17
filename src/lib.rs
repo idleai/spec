@@ -37,7 +37,7 @@ impl Spec {
         })
     }
 
-    /// Indexed features, flows, checks, variants and related case IDs.
+    /// Indexed features, flows, checks and variants.
     pub fn view(&self) -> &Value {
         &self.view
     }
@@ -122,19 +122,17 @@ fn shape(doc: &Value) -> Result<()> {
         validator(&schema).expect("embedded product schema")
     });
     SCHEMA.validate(doc).map_err(|err| {
-        // A failed union would otherwise print the whole action or case step.
         let value = err.instance();
-        let path = err.instance_path();
-        match err.schema_path().as_str() {
-            "/$defs/action/anyOf"
-                if value["kind"] == "query" && !value["changes"].items().is_empty() =>
-            {
-                anyhow::anyhow!("{path}: a query cannot change stored state")
-            }
-            "/$defs/case-step/anyOf" if value["expect"].has("error") && value.has("save") => {
-                anyhow::anyhow!("{path}: cannot save from a failed action")
-            }
-            _ => validation_error(err),
+        if err.schema_path().as_str() == "/$defs/action/anyOf"
+            && value["kind"] == "query"
+            && !value["changes"].items().is_empty()
+        {
+            anyhow::anyhow!(
+                "{}: a query cannot change stored state",
+                err.instance_path()
+            )
+        } else {
+            validation_error(err)
         }
     })
 }

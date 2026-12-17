@@ -1,7 +1,7 @@
 ; Source grammar for spec/product YAML documents.
 ; Cargo generates spec.grammar and spec.schema.json from this file.
 ; Start at spec for an entry or a resolved export. For a separate file,
-; use the platform, model or examples rule corresponding to its registration.
+; use the platform or model rule corresponding to its registration.
 ; ? optional    * zero or more    + one or more    / choice    // group choice
 
 ; Product, features and flows
@@ -30,9 +30,8 @@ structured-check = {expect: prose, ? when: prose, ? basis: basis, ? metric: obje
 basis = "observed" / "documented" / "proposed"
 
 ; Package references
-includes = {? model: {model-source}, ? examples: {examples-source}}
+includes = {? model: {model-source}}
 model-source = (file: prose // document: model)
-examples-source = (file: prose // document: examples)
 platform-part = {platform-source, ? view_format: view-format}
 platform-source = (file: prose // document: platform)
 view-format = "html" / "swiftui" / "json"
@@ -93,18 +92,6 @@ control = {
 inspection = {ref: id, given: prose, probe: prose, expect: prose}
 evidence = {url: url, release: id, checked: date}
 binding = {action: id, ? control: id, ? inputs: {* id => id}}
-
-; Fixtures and acceptance cases
-examples = {fixtures: {* id => fixture}, cases: [* case]}
-fixture = {principals: ids, records: [* record], ? unauthenticated: [* id], ? settings: object}
-record = {owner: id, type: id, value: any}
-case = {id: id, given: id, covers: ids, steps: [+ case-step], ? title: prose, ? outcome: prose}
-case-step = {invocation, expect: success, ? save: {+ id => id}}
-          / {invocation, expect: {error: id}}
-invocation = (as: id, perform: id, ? platform: platform-id, ? with: {* id => input})
-success = {value: any} / {fields: {+ tstr => any}}
-; A single saved key has special meaning. The compiler resolves its alias.
-input = {saved: id} / any
 
 ; Scalar and collection rules. ID arrays have distinct elements.
 ids = [+ id]

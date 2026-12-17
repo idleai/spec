@@ -286,5 +286,4 @@ sources:
 
 notes:
   units_and_limits: Amounts use integer minor units in the indicated currency, rates use millionths and
-    all fixture deadlines use a single minute clock. A quote sent for review has no actionable conversion
-    rate.
+    deadlines use minutes on a single clock. A quote sent for review has no actionable conversion rate.

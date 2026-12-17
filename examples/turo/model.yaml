@@ -329,6 +329,5 @@ sources:
     supports: [damage]
 
 notes:
-  units_and_limits: The trip fixture is a US standard refundable booking. Monetary amounts are integer
-    USD cents. Booking, start and end use hours on one clock; the cancellation input uses minutes on that
-    clock.
+  units_and_limits: For a US standard refundable booking, monetary amounts are integer USD cents.
+    Booking, start and end use hours on one clock. The cancellation input uses minutes on that clock.

@@ -59,7 +59,6 @@ platforms:
   ios: {file: ios.yaml, view_format: swiftui}
 includes:
   model: {file: model.yaml}
-  examples: {file: examples.yaml}
 ```
 
 ### Types and actions
@@ -69,16 +68,6 @@ Define [model types](examples/eventbrite/model.yaml) with JSON Schema. Use `#/$d
 Each action declares its owning `flow`, `kind` and `result`. Map `inputs` to types and `errors` to IDs in the action’s `checks`.
 
 A `query` reads state. A `command` may declare `changes` to a stored `entity`. Supply a `field` to validate `from` and `to` against its type. A null origin means creation and a list gives alternative origins.
-
-### Cases
-
-Each [case](examples/eventbrite/examples.yaml) names a fixture in `given` and check IDs in `covers`. For each check linked to actions, include at least one of those actions.
-
-- Each step names a fixture principal (`as`) and action (`perform`). Add `with` for inputs and `platform` when relevant.
-- Under `expect`, choose `value` for a complete result, `fields` for a nonempty subset or `error` for a declared failure.
-- Save a successful result’s ID with `save: {ticket-id: id}`. Reuse it with `with: {ticket: {saved: ticket-id}}`. Add a later read to verify persistence or visibility to another account.
-
-`spec check <path>` validates fixtures, action inputs and expected results without running product actions.
 
 ### Platform mapping
 

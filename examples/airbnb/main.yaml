@@ -6,8 +6,7 @@ product:
   revision: 3
   purpose: Help guests and hosts agree on a home, dates, guests and price, then carry that agreement through
     arrival, changes, checkout and reviews.
-  scope: Home stays, from the guest’s first search through host decisions and feedback. The worked cases
-    use short US stays, Portland local time and a fully paid USD card booking.
+  scope: Home stays, from the guest’s first search through host decisions and feedback.
   people:
     guest: The person who chooses, books and pays for the stay.
     host: The person who offers the home, manages its calendar and responds to guests.
@@ -447,5 +446,3 @@ platforms:
 includes:
   model:
     file: model.yaml
-  examples:
-    file: examples.yaml

@@ -1,12 +1,11 @@
-//! Local JSON Schema types, state changes, stored records and acceptance cases.
+//! Local JSON Schema types, storage and state changes.
 use crate::{Fields, validation_error, validator};
 use anyhow::{Context, Result, ensure};
 use serde_json::{Value, json};
-use std::collections::{HashMap, HashSet};
+use std::collections::{HashMap, HashSet, hash_map::Entry};
 
 struct Types {
     root: Value,
-    compiled: HashMap<(String, Option<String>), jsonschema::Validator>,
 }
 
 fn local_refs(node: &Value, root: &Value) -> Result<()> {
@@ -32,16 +31,11 @@ impl Types {
         local_refs(defs, &root)?;
         jsonschema::draft202012::meta::validate(&root)
             .map_err(|err| anyhow::anyhow!("Invalid domain schema: {err}"))?;
-        Ok(Self {
-            root,
-            compiled: HashMap::new(),
-        })
+        Ok(Self { root })
     }
 
-    fn item_type<'a>(&self, name: &'a str) -> Result<&'a str> {
-        let item = name.strip_suffix("[]").unwrap_or(name);
-        self.root["$defs"].knows(item, "domain type")?;
-        Ok(item)
+    fn check_type(&self, name: &str) -> Result<()> {
+        self.root["$defs"].knows(name.strip_suffix("[]").unwrap_or(name), "domain type")
     }
 
     fn properties<'a>(&'a self, mut pending: Vec<&'a Value>, field: &str) -> Vec<&'a Value> {
@@ -70,33 +64,7 @@ impl Types {
         Ok(found)
     }
 
-    fn check(&mut self, name: &str, field: Option<&str>, value: &Value) -> Result<()> {
-        let key = (name.to_owned(), field.map(str::to_owned));
-        if !self.compiled.contains_key(&key) {
-            let mut schema = if let Some(f) = field {
-                json!({"allOf":self.fields(name,f)?})
-            } else {
-                let item = self.item_type(name)?;
-                let reference = json!({"$ref":format!("#/$defs/{item}")});
-                if name == item {
-                    reference
-                } else {
-                    json!({"type":"array","items":reference})
-                }
-            };
-            schema["$defs"] = self.root["$defs"].clone();
-            self.compiled.insert(key.clone(), validator(&schema)?);
-        }
-        self.compiled[&key]
-            .validate(value)
-            .map_err(validation_error)
-            .with_context(|| match field {
-                Some(f) => format!("Invalid value for {name}.{f}"),
-                None => format!("Invalid value for {name}"),
-            })
-    }
-
-    fn storage(&mut self, view: &Value) -> Result<()> {
+    fn storage(&self, view: &Value) -> Result<()> {
         let storage = &view["storage"];
         let resources = &storage["resources"];
         for name in storage["keys"].obj().keys() {
@@ -129,6 +97,7 @@ impl Types {
                 );
             }
         }
+        let mut compiled = HashMap::new();
         for change in view["changes"].items() {
             let name = change["entity"].text();
             resources.knows(name, "transition entity")?;
@@ -142,100 +111,22 @@ impl Types {
                     !origins.is_empty(),
                     "Missing transition origin for {name}.{field}"
                 );
-                for value in origins.iter().filter(|v| !v.is_null()) {
-                    self.check(name, Some(field), value)?;
+                let schema = match compiled.entry((name, field)) {
+                    Entry::Occupied(entry) => entry.into_mut(),
+                    Entry::Vacant(entry) => entry.insert(validator(&json!({
+                        "$defs": self.root["$defs"], "allOf": self.fields(name, field)?
+                    }))?),
+                };
+                for value in origins
+                    .iter()
+                    .filter(|v| !v.is_null())
+                    .chain([&change["to"]])
+                {
+                    schema
+                        .validate(value)
+                        .map_err(validation_error)
+                        .with_context(|| format!("Invalid value for {name}.{field}"))?;
                 }
-                self.check(name, Some(field), &change["to"])?;
-            }
-        }
-        for fixture in view["fixtures"].obj().values() {
-            let principals = &fixture["principals"];
-            for id in fixture["unauthenticated"].items() {
-                principals.knows(id.text(), "fixture identity")?;
-            }
-            for record in fixture["records"].items() {
-                principals.knows(record["owner"].text(), "fixture owner")?;
-                let resource = record["type"].text();
-                resources.knows(resource, "fixture resource")?;
-                self.check(resource, None, &record["value"])?;
-            }
-        }
-        Ok(())
-    }
-
-    fn case(&mut self, case: &Value, view: &Value, actions: &Value) -> Result<()> {
-        let key = case["id"].text();
-        for covered in case["covers"].items() {
-            let c = covered.text();
-            view["checks"].knows(c, key)?;
-            let bound = view["checks"][c]["actions"].items();
-            ensure!(
-                bound.is_empty()
-                    || case["steps"]
-                        .items()
-                        .iter()
-                        .any(|s| bound.contains(&s["perform"])),
-                "{key}: no action exercises {c}"
-            );
-        }
-        let given = case["given"].text();
-        view["fixtures"].knows(given, "case fixture")?;
-        // None represents a declared field whose runtime value is not asserted.
-        let mut saved: HashMap<&str, Option<&Value>> = HashMap::new();
-        for step in case["steps"].items() {
-            let name = step["perform"].text();
-            actions.knows(name, key)?;
-            let action = &actions[name];
-            view["fixtures"][given]["principals"].knows(step["as"].text(), key)?;
-            if let Some(platform) = step.get("platform") {
-                action
-                    .get("platforms")
-                    .unwrap_or(&view["platforms"])
-                    .knows(platform.text(), "action platform")?;
-            }
-            let expect = &step["expect"];
-            let inputs = step["with"].obj();
-            let types = &action["inputs"];
-            if let Some(error) = expect.get("error") {
-                action["errors"].knows(error.text(), "action failure")?;
-            } else {
-                ensure!(
-                    inputs.len() == types.obj().len(),
-                    "{key}: missing inputs for {name}"
-                );
-            }
-            for (field, val) in inputs {
-                types.knows(field, "action input")?;
-                let kind = types[field].text();
-                if val.obj().len() == 1 && val.has("saved") {
-                    let alias = val["saved"]
-                        .as_str()
-                        .context("Expected a saved field name")?;
-                    if let Some(value) = saved
-                        .get(alias)
-                        .with_context(|| format!("{key}: unknown reference {alias}"))?
-                    {
-                        self.check(kind, None, value)?;
-                    }
-                } else if !expect.has("error") {
-                    self.check(kind, None, val)?;
-                }
-            }
-            let result = action["result"].text();
-            if let Some(v) = expect.get("value") {
-                self.check(result, None, v)?;
-            }
-            for (field, v) in expect["fields"].obj() {
-                self.check(result, Some(field), v)?;
-            }
-            for (alias, field) in step["save"].obj() {
-                self.fields(result, field.text())?;
-                let fields = expect.get("value").unwrap_or(&expect["fields"]);
-                ensure!(
-                    !expect.has("value") || fields.has(field.text()),
-                    "{key}: saved field {field} is absent in the expected value"
-                );
-                saved.insert(alias, fields.get(field.text()));
             }
         }
         Ok(())
@@ -243,21 +134,15 @@ impl Types {
 }
 
 pub(super) fn validate(view: &Value, actions: &Value) -> Result<()> {
-    let mut types = Types::new(&view["types"])?;
+    let types = Types::new(&view["types"])?;
     for action in actions.obj().values() {
-        types.item_type(action["result"].text())?;
+        types.check_type(action["result"].text())?;
         for input in action["inputs"].obj().values() {
-            types.item_type(input.text())?;
+            types.check_type(input.text())?;
         }
     }
     for slot in view["context"].obj().values() {
-        types.item_type(slot["type"].text())?;
+        types.check_type(slot["type"].text())?;
     }
-    types.storage(view)?;
-    for case in view["cases"].items() {
-        types
-            .case(case, view, actions)
-            .with_context(|| format!("Case {}", case["id"]))?;
-    }
-    Ok(())
+    types.storage(view)
 }

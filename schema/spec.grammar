@@ -51,15 +51,11 @@ basis-field           → "basis:" basis
 metric                → "metric:" object
 
 basis                 → "observed" | "documented" | "proposed"
-includes              → "{" includes-model? includes-examples? "}"
+includes              → "{" includes-model? "}"
 includes-model        → "model:" "{" model-source "}"
-includes-examples     → "examples:" "{" examples-source "}"
 
 model-source          → "file:" prose
 model-source          → "document:" model
-
-examples-source       → "file:" prose
-examples-source       → "document:" examples
 
 platform-part         → "{" platform-source view-format-field? "}"
 view-format-field     → "view_format:" view-format
@@ -185,42 +181,6 @@ binding               → "{" "action:" id binding-control? binding-inputs? "}"
 binding-control       → "control:" id
 binding-inputs        → "inputs:" "{" id-pairs? "}"
 
-examples              → "{" fixtures case-list "}"
-fixture-entries       → id ":" fixture fixture-entries?
-fixtures              → "fixtures:" "{" fixture-entries? "}"
-cases                 → case cases?
-case-list             → "cases:" "[" cases? "]"
-
-fixture               → "{" "principals:" ids record-list unauthenticated-list? settings? "}"
-records               → record records?
-record-list           → "records:" "[" records? "]"
-unauthenticated-list  → "unauthenticated:" "[" id-items? "]"
-settings              → "settings:" object
-
-record                → "{" "owner:" id "type:" id "value:" value "}"
-case                  → "{" "id:" id "given:" id "covers:" ids case-step-list title? outcome? "}"
-case-steps            → case-step case-steps?
-case-step-list        → "steps:" "[" case-steps "]"
-title                 → "title:" prose
-outcome               → "outcome:" prose
-
-case-step             → "{" invocation "expect:" success save? "}"
-case-step             → "{" invocation "expect:" "{" "error:" id "}" "}"
-save                  → "save:" "{" id-pairs "}"
-
-invocation            → "as:" id "perform:" id invocation-platform? with?
-invocation-platform   → "platform:" platform-id
-input-entries         → id ":" input input-entries?
-with                  → "with:" "{" input-entries? "}"
-
-success               → "{" "value:" value "}"
-success               → "{" fields "}"
-members               → string ":" value members?
-fields                → "fields:" "{" members "}"
-
-input                 → "{" "saved:" id "}"
-input                 → value
-
 ids                   → "[" id-items "]"
 id                    → /[a-zA-Z0-9_][a-zA-Z0-9_.-]*/
 platform-id           → /[a-z][a-z0-9]*(-[a-z0-9]+)*/
@@ -234,6 +194,7 @@ single-line           → /[^\r\n]*\S[^\r\n]*/
 date                  → /[0-9]{4}-[0-9]{2}-[0-9]{2}/
 url                   → /https?:\/\/[^\/ ]+.*/
 object                → "{" members? "}"
+members               → string ":" value members?
 
 value                 → object | array | string | number | boolean | "null"
 array                 → "[" values? "]"
