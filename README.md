@@ -47,14 +47,19 @@ includes:
 
 `spec check <path>` takes one YAML entry or directory. For a directory it looks for `main.yaml` files recursively. Each valid package gets a summary of its features, flows and actions.
 
-Use stable Rust 1.89 or later and a native linker. From the repository root, check [Eventbrite](examples/eventbrite/main.yaml) or [all ten products](examples/README.md).
+Use stable Rust 1.89 or later and a native linker. The [15 examples](examples/README.md) include ten visual products with web and iOS screens and [five non-visual products](examples/README.md#non-visual-products) with flows and a shared model. From the repository root, check a single product or the whole collection.
 
 ```sh
 cargo run --locked -- check examples/eventbrite/main.yaml
+cargo run --locked -- check examples/docker-compose
 cargo run --locked -- check examples
 ```
 
 In Eventbrite’s [`check-in-ticket` flow](examples/eventbrite/main.yaml), `scanTicket` allows staff to admit a ticket holder. The action connects a second scan’s `already_used` error to the check that prevents a second admission.
+
+In Docker Compose’s [`wait-for-database` flow](examples/docker-compose/main.yaml), Compose reads the database health and decides whether to wait, proceed or fail startup. The [model](examples/docker-compose/model.yaml) links those checks to the implementation and its tests.
+
+The [format review](examples/ANALYSIS.md) follows five open-source products from issue reports to code, tests and specifications. It compares them with the ten visual examples and shows which changes to a workflow the compiler can detect.
 
 ## Author a product
 
@@ -128,7 +133,7 @@ The generator supports the CDDL constructs used here, including named group choi
 
 ## Tests
 
-`cargo test --locked` checks the [ten product packages](examples/README.md), compiles each YAML example in this README and compares the [format guide](FORMAT.md) excerpts with Eventbrite. Use `--workspace` to include Mobbin capture.
+`cargo test --locked` checks the [15 product packages](examples/README.md), compiles each YAML example in this README and compares the [format guide](FORMAT.md) excerpts with Eventbrite. Use `--workspace` to include Mobbin capture.
 
 ```sh
 cargo test --locked --workspace

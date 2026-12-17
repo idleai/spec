@@ -1,0 +1,1795 @@
+format: spec/product
+
+product:
+  name: Redis
+  purpose: Store and query shared data, coordinate updates and deliver work across client connections.
+  roles:
+    client: Reads and updates keys using a Redis connection.
+    producer: Appends work to a stream.
+    consumer: Processes entries on behalf of a consumer group.
+    operator: Monitors availability, durability and memory across Redis instances.
+    subscriber: Receives live messages on a subscribed connection.
+
+features:
+  expiring-values:
+    goal: Store a temporary value and distinguish expiration from a persistent key.
+    flows:
+      claim-key:
+        as: client
+        story: Store a value for a limited time if the key is available.
+        steps:
+          - claim: {perform: setIfAbsent, intent: Use SET with NX and EX.}
+          - inspect: {use: inspect-key}
+        checks:
+          claim:
+            expect: An absent key receives the value and expiry. An existing live key yields a null reply
+              and keeps its value and deadline.
+            basis: documented
+        actions:
+          setIfAbsent:
+            kind: command
+            allow: [client]
+            inputs: {key: Key, value: Text, lifetime: Seconds}
+            result: SetReply
+
+      inspect-key:
+        as: client
+        story: Read the current value and see how much longer it will be available.
+        steps:
+          - read: {perform: getValue}
+          - remaining: {perform: getTTL}
+        checks:
+          missing:
+            expect: GET returns null for a missing key and the stored string for a live string key.
+            basis: documented
+          lifetime:
+            expect: TTL returns remaining seconds, -1 for a persistent key and -2 for a missing key.
+            basis: documented
+        actions:
+          getValue:
+            kind: query
+            allow: [client]
+            inputs: {key: Key}
+            result: Value
+            checks: [missing]
+          getTTL:
+            kind: query
+            allow: [client]
+            inputs: {key: Key}
+            result: TTL
+            checks: [lifetime]
+
+      replace-value:
+        as: client
+        story: Replace an expiring value while deciding whether to retain its deadline.
+        steps:
+          - replace: {perform: replaceValue}
+          - remaining: {perform: getTTL}
+        checks:
+          preserve-deadline:
+            expect: Ordinary SET clears the previous expiry. SET with KEEPTTL preserves it.
+            basis: documented
+        actions:
+          replaceValue:
+            kind: command
+            allow: [client]
+            inputs: {key: Key, value: Text, keepTTL: Flag}
+            result: OK
+
+  transactions:
+    goal: Commit a set of writes only while the client's assumptions hold.
+    flows:
+      increment-watched-counter:
+        as: client
+        story: Increment a live numeric counter only if it stays unchanged through EXEC.
+        when: One connection handles the entire transaction and the increment fits a signed 64-bit integer.
+        steps:
+          - watch: {perform: watchKey}
+          - read: {perform: getValue}
+          - queue: {use: queue-increment}
+          - commit: {perform: executeTransaction}
+        checks:
+          expired:
+            when: The key expires after WATCH and before EXEC.
+            expect: EXEC returns null and discards the queued increment, even before physical deletion.
+            basis: documented
+          unchanged:
+            when: The key remains live and unchanged.
+            expect: EXEC returns an array containing the incremented value.
+            basis: documented
+        actions:
+          watchKey:
+            kind: command
+            allow: [client]
+            inputs: {key: Key}
+            result: OK
+            checks: []
+          executeTransaction:
+            kind: command
+            allow: [client]
+            result: ExecReply
+            checks: [expired, unchanged, invalid-queue, runtime-error]
+            errors: {EXECABORT: invalid-queue}
+            changes:
+              - {entity: Connection, field: mode, from: queuing, to: normal}
+
+      queue-increment:
+        as: client
+        story: Defer an increment until the transaction is ready to execute.
+        steps:
+          - begin: {perform: beginTransaction}
+          - queue: {perform: queueIncrement}
+        checks:
+          deferred:
+            expect: After MULTI, a valid INCR returns QUEUED. The counter has not yet changed.
+            basis: documented
+        actions:
+          beginTransaction:
+            kind: command
+            allow: [client]
+            result: OK
+            changes:
+              - {entity: Connection, field: mode, from: normal, to: queuing}
+          queueIncrement:
+            kind: command
+            allow: [client]
+            inputs: {key: Key}
+            result: Queued
+
+      discard-writes:
+        as: client
+        story: Abandon a queued change on a watched connection.
+        steps:
+          - watch: {perform: watchKey}
+          - prepare: {use: queue-increment}
+          - cancel: {perform: discardTransaction}
+        checks:
+          discarded:
+            expect: DISCARD clears the queue and all watches without executing the increment.
+            basis: documented
+        actions:
+          discardTransaction:
+            kind: command
+            allow: [client]
+            result: OK
+            changes:
+              - {entity: Connection, field: mode, from: queuing, to: normal}
+
+      handle-transaction-errors:
+        as: client
+        story: Determine whether other writes ran when one command failed.
+        steps:
+          - begin: {perform: beginTransaction}
+          - queue: Submit an invalid command or a valid operation against the wrong data type, then a valid SET.
+          - inspect: {perform: executeTransaction}
+        checks:
+          invalid-queue:
+            when: A command has the wrong number of arguments and fails to queue.
+            expect: EXEC reports EXECABORT and the SET never runs.
+            basis: documented
+          runtime-error:
+            when: A queued command fails with a type error during execution.
+            expect: EXEC includes the error in its reply array and still runs the SET.
+            basis: documented
+
+  stream-delivery:
+    goal: Track work from publication through acknowledgment in an existing consumer group.
+    flows:
+      process-entry:
+        as: producer
+        story: Publish one entry and let a consumer confirm successful processing.
+        when: The group is caught up and no other client publishes or consumes during the flow.
+        steps:
+          - send: {use: append-entry}
+          - receive: {as: consumer, use: receive-entry}
+          - process: {as: consumer, intent: Process the delivered entry.}
+          - confirm: {as: consumer, use: acknowledge-entry}
+
+      append-entry:
+        as: producer
+        story: Add work to a stream with a server-generated ID.
+        steps:
+          - append: {perform: appendEntry, intent: Use XADD with an asterisk as the ID.}
+        checks:
+          assigned:
+            expect: The reply identifies the newly appended entry.
+            basis: documented
+        actions:
+          appendEntry:
+            kind: command
+            allow: [producer]
+            inputs: {stream: Key, fields: Fields}
+            result: EntryId
+
+      receive-entry:
+        as: consumer
+        story: Receive a new entry and check the group's pending work.
+        when: An entry is available and acknowledgments are enabled.
+        steps:
+          - receive: {perform: readNewEntry, intent: Use XREADGROUP with COUNT 1 and the greater-than ID.}
+          - inspect: {perform: countPending}
+        checks:
+          pending:
+            expect: The delivered entry counts toward the group's XPENDING total until acknowledged.
+            basis: documented
+        actions:
+          readNewEntry:
+            kind: command
+            allow: [consumer]
+            inputs: {stream: Key, group: Text, consumer: Text}
+            result: Entry
+            changes:
+              - {entity: Delivery, field: pending, from: null, to: true}
+          countPending:
+            kind: query
+            allow: [consumer]
+            inputs: {stream: Key, group: Text}
+            result: Count
+            checks: [pending, acknowledged]
+
+      acknowledge-entry:
+        as: consumer
+        story: Confirm a pending entry and retry the acknowledgment for the same ID.
+        steps:
+          - acknowledge: {perform: acknowledgeEntry}
+          - repeat: {perform: acknowledgeEntry}
+          - inspect: {perform: countPending}
+        checks:
+          acknowledged:
+            expect: The first XACK removes the pending entry and returns one. A second XACK returns zero.
+            basis: documented
+        actions:
+          acknowledgeEntry:
+            kind: command
+            allow: [consumer]
+            inputs: {stream: Key, group: Text, id: EntryId}
+            result: Count
+            changes:
+              - {entity: Delivery, field: pending, from: true, to: false, when: The ID is still pending.}
+
+  manage-keyspace:
+    goal: Control key lifetime, bulk updates, discovery and migration.
+    flows:
+      renew-session:
+        as: client
+        story: Create a session, renew it on access and invalidate it on sign-out.
+        steps:
+          - create: {use: claim-key}
+          - touch: {use: renew-on-read}
+          - ttl: {perform: getTTL}
+          - signout: {use: consume-value}
+          - absent: {use: inspect-key}
+
+      renew-on-read:
+        as: client
+        story: Read a token and give it a fresh inactivity deadline.
+        steps:
+          - getex: {perform: readAndExtend}
+          - verify: {perform: getTTL}
+        checks:
+          renew-on-read:
+            expect: GETEX with EX returns the old value and refreshes expiry. A missing key yields null and remains
+              absent.
+            basis: documented
+        actions:
+          readAndExtend:
+            kind: command
+            allow: [client]
+            inputs: {key: Key, lifetime: Seconds}
+            result: Value
+
+      consume-value:
+        as: client
+        story: Consume a single-use string.
+        steps:
+          - getdel: {perform: takeString}
+          - again: {perform: takeString}
+        checks:
+          consume-value:
+            expect: The first call returns and deletes the stored value. A repeated call yields null.
+            basis: documented
+          consume-value-wrongtype:
+            when: The key contains a collection.
+            expect: Fail without deleting the collection.
+            basis: documented
+        actions:
+          takeString:
+            kind: command
+            allow: [client]
+            inputs: {key: Key}
+            result: Value
+            errors: {WRONGTYPE: consume-value-wrongtype}
+            changes:
+              - entity: StringKey
+                field: lifetime
+                from:
+                  - volatile
+                  - persistent
+                to: absent
+                when: GETDEL returned the stored value.
+
+      change-lease:
+        as: client
+        story: Prevent a delayed renewal from shortening a lease.
+        steps:
+          - expire: {perform: extendLease}
+          - check: {perform: getTTL}
+        checks:
+          later:
+            when: The existing expiry is sooner than the proposed expiry.
+            expect: EXPIRE GT returns 1 and changes the deadline.
+            basis: documented
+          persistent:
+            when: The key is persistent.
+            expect: GT treats its lifetime as infinite and returns 0.
+            basis: documented
+        actions:
+          extendLease:
+            kind: command
+            allow: [client]
+            inputs: {key: Key, seconds: Seconds}
+            result: Bit
+
+      cancel-expiry:
+        as: client
+        story: Keep a previously temporary value.
+        steps:
+          - persist: {perform: makePersistent}
+          - check: {use: inspect-key}
+        checks:
+          cancel-expiry:
+            expect: PERSIST returns 1 for a removed deadline and 0 when there is no deadline to remove. TTL becomes
+              -1 on the retained key.
+            basis: documented
+        actions:
+          makePersistent:
+            kind: command
+            allow: [client]
+            inputs: {key: Key}
+            result: Bit
+            changes:
+              - entity: StringKey
+                field: lifetime
+                from: volatile
+                to: persistent
+                when: PERSIST returned 1.
+
+      reserve-pair:
+        as: client
+        story: Reserve two related names together.
+        steps:
+          - msetnx: {perform: reserveNames}
+          - verify: {use: read-batch}
+        checks:
+          reserve-pair:
+            expect: If either name already exists, MSETNX returns 0 and neither value is written. Otherwise both
+              names appear together.
+            basis: documented
+        actions:
+          reserveNames:
+            kind: command
+            allow: [client]
+            inputs: {pairs: 'Request[]'}
+            result: Bit
+
+      read-batch:
+        as: client
+        story: Load an ordered batch containing absent keys and mixed types.
+        steps:
+          - mget: {perform: readStrings}
+        checks:
+          read-batch:
+            expect: There is one result per requested key, in order. Missing keys and non-string values both occupy
+              null positions.
+            basis: documented
+        actions:
+          readStrings:
+            kind: query
+            allow: [client]
+            inputs: {keys: 'Key[]'}
+            result: Value[]
+
+      increment-balance:
+        as: client
+        story: Change an integer balance without a separate read and write.
+        steps:
+          - before: {perform: getValue}
+          - incrby: {perform: addBalance}
+          - after: {perform: getValue}
+        checks:
+          increment-balance:
+            expect: An absent balance starts at zero. The reply is the new value.
+            basis: documented
+          increment-balance-overflow:
+            when: The result would exceed the signed 64-bit range.
+            expect: Return an error and preserve the previous value.
+            basis: documented
+          increment-balance-not-integer:
+            when: The value is not an integer string.
+            expect: Reject the change.
+            basis: documented
+        actions:
+          addBalance:
+            kind: command
+            allow: [client]
+            inputs: {key: Key, delta: Signed}
+            result: Signed
+            errors: {overflow: increment-balance-overflow, not_integer: increment-balance-not-integer}
+
+      find-keys:
+        as: client
+        story: Iterate over string keys matching a pattern in a large database.
+        steps:
+          - scan: {perform: scanKeys}
+          - continue:
+              when: The returned cursor is nonzero.
+              perform: scanKeys
+              intent: Pass back the cursor unchanged.
+        checks:
+          cursor-end:
+            expect: Begin at cursor 0 and follow each returned cursor until it is 0 again. An empty page alone
+              does not end the scan.
+            basis: documented
+          scan-size:
+            expect: COUNT is a work hint. Deduplicate returned keys if the consumer needs exactly one record per
+              key.
+            basis: documented
+        actions:
+          scanKeys:
+            kind: query
+            allow: [client]
+            inputs: {cursor: Cursor, pattern: Text, hint: Count}
+            result: Page
+
+      rename-without-replacement:
+        as: client
+        story: Move a record into a namespace without overwriting an existing name.
+        steps:
+          - renamenx: {perform: renameIfAbsent}
+          - check: {use: read-batch}
+        checks:
+          rename-without-replacement:
+            expect: An occupied destination returns 0 and leaves both records untouched.
+            basis: documented
+          rename-without-replacement-missing:
+            when: The source key does not exist.
+            expect: Return a missing-key error.
+            basis: documented
+        actions:
+          renameIfAbsent:
+            kind: command
+            allow: [client]
+            inputs: {source: Key, target: Key}
+            result: Bit
+            errors: {missing: rename-without-replacement-missing}
+
+      copy-record:
+        as: client
+        story: Stage a second independent copy of a record.
+        steps:
+          - copy: {perform: copyRecord}
+          - check: {use: read-batch}
+        checks:
+          copy-record:
+            expect: An existing destination is preserved unless REPLACE is selected. Success returns 1 and the
+              source remains available.
+            basis: documented
+        actions:
+          copyRecord:
+            kind: command
+            allow: [client]
+            inputs: {source: Key, target: Key, replace: Flag}
+            result: Bit
+
+      retire-keys:
+        as: client
+        story: Remove a group of large keys from reads immediately.
+        steps:
+          - unlink: {perform: unlinkKeys}
+          - check: {use: read-batch}
+        checks:
+          retire-keys:
+            expect: UNLINK counts keys removed from the keyspace. The objects can be freed asynchronously. Missing
+              keys do not contribute.
+            basis: documented
+        actions:
+          unlinkKeys:
+            kind: command
+            allow: [client]
+            inputs: {keys: 'Key[]'}
+            result: Count
+
+      serialize-record:
+        as: client
+        story: Export the value of an expiring key for migration.
+        steps:
+          - dump: {perform: dumpRecord}
+        checks:
+          serialize-record:
+            expect: DUMP returns serialized bytes or null. Capture the expiry separately because the payload excludes
+              it.
+            basis: documented
+        actions:
+          dumpRecord:
+            kind: query
+            allow: [client]
+            inputs: {key: Key}
+            result: Value
+
+      restore-record:
+        as: client
+        story: Restore a serialized value with a chosen lifetime.
+        steps:
+          - export: {use: serialize-record}
+          - restore: {perform: restoreRecord}
+          - verify: {use: inspect-key}
+        checks:
+          restore-record:
+            expect: A zero lifetime restores a persistent key. A positive lifetime is in milliseconds.
+            basis: documented
+          restore-record-busykey:
+            when: The destination exists and REPLACE was omitted.
+            expect: Reject the restore without changing the destination.
+            basis: documented
+        actions:
+          restoreRecord:
+            kind: command
+            allow: [client]
+            inputs: {target: Key, ttlMillis: Count, payload: Text, replace: Flag}
+            result: OK
+            errors: {BUSYKEY: restore-record-busykey}
+            changes:
+              - entity: StringKey
+                field: lifetime
+                from: absent
+                to: persistent
+                when: A serialized string is restored without expiry to a new destination.
+
+      rotate-token:
+        as: client
+        story: Replace a token, observe the previous value and set a fresh deadline in one request.
+        steps:
+          - existing: {use: claim-key}
+          - set: {perform: swapToken}
+          - new: {use: inspect-key}
+        checks:
+          rotate-token:
+            expect: SET with GET and EX returns the previous string or null if absent. The replacement has the
+              new expiry.
+            basis: documented
+        actions:
+          swapToken:
+            kind: command
+            allow: [client]
+            inputs: {key: Key, value: Text, ttl: Seconds}
+            result: Value
+            changes:
+              - entity: StringKey
+                field: lifetime
+                from:
+                  - absent
+                  - persistent
+                to: volatile
+                when: The key acquires a new expiration.
+    uses: [claim-key, inspect-key, replace-value]
+
+  structured-records:
+    goal: Update individual fields and represent sparse ordered data.
+    flows:
+      cart-session:
+        as: client
+        story: Add a line item once, change its quantity and expire a promotional field.
+        steps:
+          - insert: {use: initialize-field}
+          - qty: {use: add-to-field}
+          - offer: {use: store-fields}
+          - expire: {use: expire-field}
+          - read: {use: read-fields}
+
+      store-fields:
+        as: client
+        story: Patch several fields of an existing record.
+        steps:
+          - hset: {perform: storeFields}
+        checks:
+          store-fields:
+            expect: HSET counts newly added fields. Overwriting an existing field changes its value without increasing
+              that count.
+            basis: documented
+        actions:
+          storeFields:
+            kind: command
+            allow: [client]
+            inputs: {key: Key, fields: Fields}
+            result: Count
+
+      initialize-field:
+        as: client
+        story: Set a starting quantity only when the field is absent.
+        steps:
+          - hsetnx: {perform: initializeField}
+          - repeat:
+              perform: initializeField
+              intent: Use the same field and a different value.
+          - read: {use: read-fields}
+        checks:
+          initialize-field:
+            expect: A second HSETNX on the same field returns 0 and leaves the original value intact.
+            basis: documented
+        actions:
+          initializeField:
+            kind: command
+            allow: [client]
+            inputs: {key: Key, field: Text, value: Text}
+            result: Bit
+
+      add-to-field:
+        as: client
+        story: Increment a quantity without rewriting other fields.
+        steps:
+          - hincrby: {perform: incrementField}
+        checks:
+          add-to-field:
+            expect: The result is the new integer value. A missing field starts at zero.
+            basis: documented
+          add-to-field-invalid:
+            when: The old value cannot be interpreted as an integer.
+            expect: The operation fails without modifying the field.
+            basis: documented
+        actions:
+          incrementField:
+            kind: command
+            allow: [client]
+            inputs: {key: Key, field: Text, count: Signed}
+            result: Signed
+            errors: {invalid: add-to-field-invalid}
+
+      read-fields:
+        as: client
+        story: Read known fields from a partially populated record.
+        steps:
+          - hmget: {perform: selectFields}
+        checks:
+          read-fields:
+            expect: HMGET preserves requested order and represents each absent field by null. HGETALL lists only
+              fields present.
+            basis: documented
+        actions:
+          selectFields:
+            kind: query
+            allow: [client]
+            inputs: {key: Key, fields: 'Text[]'}
+            result: Value[]
+
+      expire-field:
+        as: client
+        story: Give one field a shorter lifetime than its hash.
+        steps:
+          - hexpire: {perform: expireFields}
+          - inspect: {use: read-fields}
+        checks:
+          expire-field:
+            expect: Return a status per field. A missing field yields -2, an unmet condition 0, a set deadline
+              1 and immediate deletion 2.
+            basis: documented
+        actions:
+          expireFields:
+            kind: command
+            allow: [client]
+            inputs: {key: Key, fields: 'Text[]', lifetime: Count}
+            result: FieldTTL[]
+
+      remove-fields:
+        as: client
+        story: Clear the final field in a hash.
+        steps:
+          - hdel: {perform: removeFields}
+        checks:
+          remove-fields:
+            expect: Count only fields actually removed. Removing the final field also removes the key.
+            basis: documented
+        actions:
+          removeFields:
+            kind: command
+            allow: [client]
+            inputs: {key: Key, fields: 'Text[]'}
+            result: Count
+
+      write-sparse:
+        as: client
+        story: Record a reading at a high array index.
+        steps:
+          - arset: {perform: writeSlots}
+          - overwrite: {perform: writeSlots, intent: Replace the same index.}
+        checks:
+          write-sparse:
+            expect: ARSET reports newly filled slots. Replacing the same slot changes the value without adding
+              a slot.
+            basis: documented
+        actions:
+          writeSlots:
+            kind: command
+            allow: [client]
+            inputs: {key: Key, start: Count, values: 'Text[]'}
+            result: Count
+
+      measure-sparse:
+        as: client
+        story: Distinguish the array span from the number of readings.
+        steps:
+          - write: {use: write-sparse}
+          - arlen:
+              perform: arrayOccupancy
+              intent: Read ARCOUNT alongside ARLEN and probe the gap.
+        checks:
+          measure-sparse:
+            expect: With only index 8 occupied, ARLEN is 9, ARCOUNT is 1 and ARGET at index 7 is null.
+            basis: documented
+        actions:
+          arrayOccupancy:
+            kind: query
+            allow: [client]
+            inputs: {key: Key}
+            result: Count
+
+  queues-and-membership:
+    goal: Coordinate work lists and make membership changes idempotent.
+    flows:
+      recoverable-list:
+        as: client
+        story: Hand off work without losing the item if a worker stops mid-task.
+        steps:
+          - enqueue: {use: push-jobs}
+          - take: {use: move-job}
+          - verify: {use: inspect-queue}
+          - finish: {when: Processing succeeded., use: finish-item}
+          - retry:
+              when: The worker left the item unfinished.
+              perform: moveJob
+              intent: Move it from processing back to the ready list.
+
+      push-jobs:
+        as: client
+        story: Append tasks in submission order.
+        steps:
+          - rpush: {perform: pushJobs}
+        checks:
+          push-jobs:
+            expect: RPUSH appends values on the right in argument order and returns the new length.
+            basis: documented
+        actions:
+          pushJobs:
+            kind: command
+            allow: [client]
+            inputs: {key: Key, values: 'Text[]'}
+            result: Count
+
+      move-job:
+        as: client
+        story: Pop from the ready queue and place the task in a processing list.
+        steps:
+          - lmove: {perform: moveJob}
+        checks:
+          move-job:
+            expect: LMOVE LEFT RIGHT removes the head and appends it to the destination atomically. An empty source
+              returns null.
+            basis: documented
+        actions:
+          moveJob:
+            kind: command
+            allow: [client]
+            inputs: {source: Key, target: Key, from: Side, to: Side}
+            result: Value
+
+      wait-for-job:
+        as: client
+        story: Listen on a priority queue and a regular queue.
+        steps:
+          - blpop: {perform: waitForItem}
+        checks:
+          wait-for-job:
+            expect: If both lists have data, pop from the first nonempty key in argument order and return the
+              key and item. A timeout yields null.
+            basis: documented
+        actions:
+          waitForItem:
+            kind: command
+            allow: [client]
+            inputs: {keys: 'Key[]', timeout: Seconds}
+            result: MaybeList
+
+      inspect-queue:
+        as: client
+        story: Preview the end of the queue without claiming jobs.
+        steps:
+          - lrange: {perform: peekJobs}
+        checks:
+          inspect-queue:
+            expect: LRANGE includes both endpoints. A stop index of -1 includes the final item and out-of-range
+              slices can be empty.
+            basis: documented
+        actions:
+          peekJobs:
+            kind: query
+            allow: [client]
+            inputs: {key: Key, start: Signed, stop: Signed}
+            result: Text[]
+
+      finish-item:
+        as: client
+        story: Remove one completed occurrence even if the payload appears twice.
+        steps:
+          - lrem: {perform: finishItem}
+          - check: {use: inspect-queue}
+        checks:
+          finish-item:
+            expect: With count 1, remove the first matching item from the head. Repeating against a list without
+              that value returns 0.
+            basis: documented
+        actions:
+          finishItem:
+            kind: command
+            allow: [client]
+            inputs: {key: Key, item: Text}
+            result: Count
+
+      register-members:
+        as: client
+        story: Collect unique participants from repeated events.
+        steps:
+          - sadd: {perform: addMembers}
+        checks:
+          register-members:
+            expect: The reply counts newly inserted members. Repeated occurrences, including duplicates in one
+              request, do not increase cardinality.
+            basis: documented
+        actions:
+          addMembers:
+            kind: command
+            allow: [client]
+            inputs: {key: Key, members: 'Text[]'}
+            result: Count
+            changes:
+              - entity: Membership
+                field: included
+                from: false
+                to: true
+                when: SADD added a new member.
+
+      compare-audiences:
+        as: client
+        story: Find people active in both periods.
+        steps:
+          - baseline: {use: register-members}
+          - next: {perform: addMembers, intent: Record the second period separately.}
+          - sinter: {perform: sharedMembers}
+        checks:
+          compare-audiences:
+            expect: SINTER returns only members present in every input and is empty if a source key is missing.
+              Compare as a set without relying on iteration order.
+            basis: documented
+        actions:
+          sharedMembers:
+            kind: query
+            allow: [client]
+            inputs: {keys: 'Key[]'}
+            result: Text[]
+
+      move-member:
+        as: client
+        story: Change membership from invited to confirmed.
+        steps:
+          - smove: {perform: transferMember}
+        checks:
+          move-member:
+            expect: An absent source member returns 0. A successful move returns 1 even when the destination already
+              contains the member.
+            basis: documented
+        actions:
+          transferMember:
+            kind: command
+            allow: [client]
+            inputs: {source: Key, target: Key, member: Text}
+            result: Bit
+            changes:
+              - entity: Membership
+                field: included
+                from: true
+                to: false
+                when: The member leaves a distinct source set.
+              - entity: Membership
+                field: included
+                from: false
+                to: true
+                when: The move adds the member to the destination set.
+
+  ranking-and-location:
+    goal: Record scores and locations and retrieve ordered results.
+    flows:
+      publish-standing:
+        as: client
+        story: Update a personal best, display the leaders and look up a competitor.
+        steps:
+          - score: {use: raise-score}
+          - leaders: {use: read-rankings}
+          - rank: {use: find-place}
+
+      raise-score:
+        as: client
+        story: Keep each player’s highest score.
+        steps:
+          - zadd: {perform: raiseScore}
+          - read: {use: read-score}
+        checks:
+          count-added:
+            when: Raise an existing member from 10 to 12 with ZADD GT.
+            expect: The score becomes 12 and the reply is 0 because no member was added.
+            basis: documented
+          count-changed:
+            when: CH is also specified.
+            expect: An actual increase returns 1 and a lower or equal proposal returns 0.
+            basis: documented
+          raise-score-conflict:
+            when: GT and NX appear together.
+            expect: Reject the incompatible options.
+            basis: documented
+        actions:
+          raiseScore:
+            kind: command
+            allow: [client]
+            inputs: {key: Key, member: Text, score: Number, changed: Flag}
+            result: Count
+            errors: {conflict: raise-score-conflict}
+
+      read-score:
+        as: client
+        story: Distinguish an unranked player from one with zero points.
+        steps:
+          - zscore: {perform: readScore}
+        checks:
+          read-score:
+            expect: ZSCORE yields null for a missing member and a numeric score for an existing member.
+            basis: documented
+        actions:
+          readScore:
+            kind: query
+            allow: [client]
+            inputs: {key: Key, member: Text}
+            result: Score
+
+      read-rankings:
+        as: client
+        story: Show three leaders with a deterministic tie order.
+        steps:
+          - zrange: {perform: leaders}
+        checks:
+          read-rankings:
+            expect: ZRANGE 0 2 REV WITHSCORES returns up to three members by descending score. Ties use reverse
+              lexicographic order.
+            basis: documented
+        actions:
+          leaders:
+            kind: query
+            allow: [client]
+            inputs: {key: Key, start: Signed, stop: Signed}
+            result: Scored[]
+
+      find-place:
+        as: client
+        story: Find the zero-based standing of an existing player.
+        when: The member is in the leaderboard.
+        steps:
+          - zrevrank: {perform: getPosition}
+        checks:
+          find-place:
+            expect: The highest-ranked member has reverse rank zero.
+            basis: documented
+        actions:
+          getPosition:
+            kind: query
+            allow: [client]
+            inputs: {key: Key, member: Text}
+            result: Count
+
+      take-next:
+        as: client
+        story: Claim the earliest scheduled jobs.
+        steps:
+          - rank: {use: read-rankings}
+          - zpopmin: {perform: takeLowest}
+          - inspect: {use: read-rankings}
+        checks:
+          take-next:
+            expect: Remove at most the requested number in ascending score order. An exhausted sorted set yields
+              an empty result.
+            basis: documented
+        actions:
+          takeLowest:
+            kind: command
+            allow: [client]
+            inputs: {key: Key, count: Count}
+            result: Scored[]
+
+      register-sites:
+        as: client
+        story: Update a store location without duplicating the store.
+        steps:
+          - geoadd: {perform: putSites}
+        checks:
+          register-sites:
+            expect: An existing member moves to its new position. Without CH the reply counts only added members.
+            basis: documented
+          register-sites-coordinates:
+            when: Latitude is outside the supported range.
+            expect: Reject the invalid location.
+            basis: documented
+        actions:
+          putSites:
+            kind: command
+            allow: [client]
+            inputs: {key: Key, sites: 'Site[]'}
+            result: Count
+            errors: {coordinates: register-sites-coordinates}
+
+      nearby-sites:
+        as: client
+        story: Find nearby stores in order of increasing distance.
+        steps:
+          - seed: {use: register-sites}
+          - geosearch: {perform: searchSites}
+        checks:
+          nearby-sites:
+            expect: FROMMEMBER and BYRADIUS with ASC order results nearest first. Include the center when it lies
+              within the search area.
+            basis: documented
+          nearby-sites-shape:
+            when: Both BYRADIUS and BYBOX are supplied.
+            expect: Reject the ambiguous search.
+            basis: documented
+        actions:
+          searchSites:
+            kind: query
+            allow: [client]
+            inputs: {key: Key, center: Text, radiusKm: Number}
+            result: Text[]
+            errors: {shape: nearby-sites-shape}
+
+  count-activity:
+    goal: Choose exact bit operations or approximate cardinalities for activity reports.
+    flows:
+      record-day:
+        as: client
+        story: Mark a visitor active and distinguish the first visit.
+        steps:
+          - setbit: {perform: visit}
+          - count: {use: count-days}
+        checks:
+          record-day:
+            expect: SETBIT returns the previous bit. Repeating the write of 1 returns 1 and does not add a visit.
+            basis: documented
+        actions:
+          visit:
+            kind: command
+            allow: [client]
+            inputs: {key: Key, offset: Count, active: Bit}
+            result: Bit
+
+      count-days:
+        as: client
+        story: Count distinct active positions.
+        steps:
+          - bitcount: {perform: activePositions}
+        checks:
+          count-days:
+            expect: BITCOUNT without a range counts set bits across the value and returns 0 on a missing key.
+            basis: documented
+        actions:
+          activePositions:
+            kind: query
+            allow: [client]
+            inputs: {key: Key}
+            result: Count
+
+      combine-days:
+        as: client
+        story: Calculate the intersection of two exact visitor bitmaps.
+        steps:
+          - bitop: {perform: combineDays}
+          - population: {use: count-days}
+        checks:
+          combine-days:
+            expect: BITOP AND writes the resulting bitmap to the destination and returns its length in bytes.
+              Use BITCOUNT on the destination for the population.
+            basis: documented
+        actions:
+          combineDays:
+            kind: command
+            allow: [client]
+            inputs: {target: Key, sources: 'Key[]'}
+            result: Count
+
+      track-visitors:
+        as: client
+        story: Track approximate daily cardinality.
+        steps:
+          - pfadd: {perform: trackVisitors}
+        checks:
+          track-visitors:
+            expect: PFADD reports whether a register changed. A zero reply does not establish that each supplied
+              visitor was already present.
+            basis: documented
+        actions:
+          trackVisitors:
+            kind: command
+            allow: [client]
+            inputs: {key: Key, visitors: 'Text[]'}
+            result: Bit
+
+      weekly-reach:
+        as: client
+        story: Estimate unique visitors across overlapping days.
+        steps:
+          - days: {use: track-visitors}
+          - pfmerge: {perform: mergeEstimates}
+          - estimate: {perform: estimateReach}
+        checks:
+          weekly-reach:
+            expect: PFMERGE combines source sketches into the destination. PFCOUNT estimates the union, including
+              overlapping visitors once.
+            basis: documented
+        actions:
+          mergeEstimates:
+            kind: command
+            allow: [client]
+            inputs: {target: Key, sources: 'Key[]'}
+            result: OK
+
+      estimate-reach:
+        as: client
+        story: Read the estimated audience size of the merged sketch.
+        steps:
+          - pfcount: {perform: estimateReach}
+        checks:
+          estimate-reach:
+            expect: PFCOUNT returns an estimated number of unique elements. An absent sketch contributes zero.
+            basis: documented
+        actions:
+          estimateReach:
+            kind: query
+            allow: [client]
+            inputs: {key: Key}
+            result: Count
+
+  recover-deliveries:
+    goal: Handle failed consumers and independent readers before removing stream data.
+    flows:
+      handoff-idle-work:
+        as: consumer
+        story: Recover work that the original consumer did not finish.
+        steps:
+          - create: {use: open-group}
+          - enqueue: {as: producer, use: append-entry}
+          - read: {use: receive-entry}
+          - review: {use: inspect-pending}
+          - transfer: {use: claim-abandoned}
+          - finish: {use: acknowledge-entry}
+          - verify: {use: inspect-pending}
+
+      open-group:
+        as: consumer
+        story: Start a consumer group that will read existing history.
+        steps:
+          - xgroup-create: {perform: createGroup}
+        checks:
+          open-group:
+            expect: MKSTREAM allows creation on a missing key. Starting at 0-0 makes prior entries eligible for
+              delivery.
+            basis: documented
+          open-group-busygroup:
+            when: The group already exists on this stream.
+            expect: Leave its cursor in place and report a duplicate group.
+            basis: documented
+        actions:
+          createGroup:
+            kind: command
+            allow: [consumer]
+            inputs: {stream: Key, group: Text, start: EntryId}
+            result: OK
+            errors: {BUSYGROUP: open-group-busygroup}
+
+      inspect-pending:
+        as: consumer
+        story: Locate entries assigned to idle workers.
+        steps:
+          - xpending: {perform: inspectPending}
+        checks:
+          inspect-pending:
+            expect: The summary gives the number of delivered but unacknowledged entries in this group.
+            basis: documented
+        actions:
+          inspectPending:
+            kind: query
+            allow: [consumer]
+            inputs: {stream: Key, group: Text}
+            result: Count
+
+      claim-abandoned:
+        as: consumer
+        story: Transfer sufficiently idle entries to another worker.
+        steps:
+          - xautoclaim: {perform: claimIdle}
+          - next: {when: The cursor is nonzero., perform: claimIdle}
+        checks:
+          claim-page:
+            expect: Follow the returned cursor, even for an empty batch. A next cursor of 0-0 ends this pass.
+            basis: documented
+          deleted-pending:
+            when: A pending entry was deleted from the stream.
+            expect: Return its ID separately and remove the stale pending reference.
+            basis: documented
+        actions:
+          claimIdle:
+            kind: command
+            allow: [consumer]
+            inputs: {stream: Key, group: Text, worker: Text, idleMs: Count, start: EntryId}
+            result: Claim
+
+      retain-until-acked:
+        as: consumer
+        story: Let two groups complete independently before deleting shared work.
+        steps:
+          - first-read: {use: receive-entry}
+          - other-read:
+              perform: readNewEntry
+              intent: Deliver the same ID to the other group.
+          - xackdel: {perform: ackAndDelete}
+          - first: {use: read-history}
+          - second: {perform: ackAndDelete, intent: Pass the other group and the same ID.}
+          - last: {use: read-history}
+        checks:
+          retain-until-acked:
+            when: Both groups hold a pending copy.
+            expect: With ACKED, the first group gets 2 and the entry remains readable. The second gets 1 and the
+              entry disappears.
+            basis: documented
+        actions:
+          ackAndDelete:
+            kind: command
+            allow: [consumer]
+            inputs: {stream: Key, group: Text, ids: 'EntryId[]'}
+            result: AckStatus[]
+            changes:
+              - entity: Delivery
+                field: pending
+                from: true
+                to: false
+                when: The selected group acknowledges the entry.
+              - entity: Payload
+                field: present
+                from: true
+                to: false
+                when: The entry still exists and no group still needs its payload under ACKED.
+
+      read-history:
+        as: consumer
+        story: Replay a bounded portion of stream history.
+        steps:
+          - xrange: {perform: readHistory}
+        checks:
+          read-history:
+            expect: Plain ID bounds include both endpoints and results are ordered from older to newer entries.
+            basis: documented
+        actions:
+          readHistory:
+            kind: query
+            allow: [consumer]
+            inputs: {stream: Key, start: EntryId, end: EntryId}
+            result: Entry[]
+
+      trim-history:
+        as: consumer
+        story: Drop older entries while retaining the cutoff entry.
+        steps:
+          - xtrim: {perform: trimBefore}
+          - check: {use: read-history}
+        checks:
+          trim-history:
+            expect: Exact MINID trims IDs strictly lower than the threshold. The reply counts removed entries.
+            basis: documented
+        actions:
+          trimBefore:
+            kind: command
+            allow: [consumer]
+            inputs: {stream: Key, cutoff: EntryId}
+            result: Count
+
+      delete-payload:
+        as: producer
+        story: Delete a delivered payload independently of consumer progress.
+        steps:
+          - xdel: {perform: deletePayload}
+        checks:
+          delete-payload:
+            expect: Deleting a stream entry can leave pending references in the groups that already received it.
+            basis: documented
+        actions:
+          deletePayload:
+            kind: command
+            allow: [producer]
+            inputs: {stream: Key, id: EntryId}
+            result: Count
+            changes:
+              - entity: Payload
+                field: present
+                from: true
+                to: false
+                when: XDEL removed the stored entry.
+
+      ack-deleted-payload:
+        as: consumer
+        story: Acknowledge an ID held by two groups after the producer removed the underlying entry.
+        steps:
+          - first: {use: receive-entry}
+          - other: {perform: readNewEntry, intent: Read the same ID as another group.}
+          - delete: {as: producer, use: delete-payload}
+          - xackdel: {perform: ackDeleted}
+          - check: {perform: countPending, intent: Inspect the first group.}
+          - other-count: {perform: countPending, intent: Inspect the other group.}
+          - release: {perform: ackDeleted, intent: Acknowledge on the second group.}
+        checks:
+          ack-deleted-payload:
+            expect: For an ID still pending but already deleted, ACKED returns 1. The first group loses its reference
+              and the other group keeps its own until it acknowledges.
+            basis: documented
+        actions:
+          ackDeleted:
+            kind: command
+            allow: [consumer]
+            inputs: {stream: Key, group: Text, id: EntryId}
+            result: AckStatus[]
+            changes:
+              - entity: Delivery
+                field: pending
+                from: true
+                to: false
+                when: The acknowledging group still has the deleted ID pending.
+    uses: [process-entry, append-entry, acknowledge-entry]
+
+  live-events:
+    goal: Manage a live subscription separately from a durable stream.
+    flows:
+      listen-then-leave:
+        as: subscriber
+        story: Verify that messages are delivered only during an active subscription.
+        steps:
+          - listen: {use: subscribe-channel}
+          - send: {as: producer, use: send-message}
+          - leave: {use: leave-channel}
+          - send-again: {as: producer, use: send-message}
+
+      subscribe-channel:
+        as: subscriber
+        story: Listen for changes on one new channel.
+        steps:
+          - subscribe: {perform: joinChannel}
+        checks:
+          subscribe-channel:
+            expect: The confirmation includes the channel and the active subscription count.
+            basis: documented
+        actions:
+          joinChannel:
+            kind: command
+            allow: [subscriber]
+            inputs: {channel: Text}
+            result: Count
+            changes:
+              - entity: Subscription
+                field: state
+                from: idle
+                to: listening
+
+      send-message:
+        as: producer
+        story: Report the number of recipients at publication time.
+        steps:
+          - publish: {perform: publish}
+        checks:
+          send-message:
+            expect: In standalone mode, publishing to one directly subscribed client reports 1. After it leaves,
+              with no other subscribers, the reply is 0.
+            basis: documented
+        actions:
+          publish:
+            kind: command
+            allow: [producer]
+            inputs: {notice: Notification}
+            result: Count
+
+      leave-channel:
+        as: subscriber
+        story: End all direct channel subscriptions.
+        steps:
+          - unsubscribe: {perform: leaveChannels}
+        checks:
+          leave-channel:
+            expect: Without channel arguments, remove all direct subscriptions and send confirmations with the
+              remaining count.
+            basis: documented
+        actions:
+          leaveChannels:
+            kind: command
+            allow: [subscriber]
+            result: Count
+            changes:
+              - entity: Subscription
+                field: state
+                from: listening
+                to: idle
+
+      watch-prefix:
+        as: client
+        story: Invalidate a local cache of keys under one prefix.
+        steps:
+          - client-tracking: {perform: trackPrefix}
+        checks:
+          watch-prefix:
+            expect: BCAST with PREFIX reports invalidations for matching keys even without a previous read on
+              this connection.
+            basis: documented
+        actions:
+          trackPrefix:
+            kind: command
+            allow: [client]
+            inputs: {prefix: Text}
+            result: OK
+
+  program-and-coordinate:
+    goal: Reuse server-side logic and recover when connection or cache state changes.
+    flows:
+      abandon-watch:
+        as: client
+        story: Stop depending on a read before starting a transaction.
+        steps:
+          - observe: {perform: watchKey}
+          - watch: {perform: clearWatches}
+          - queue: {use: queue-increment}
+          - commit: {perform: executeTransaction}
+        checks:
+          abandon-watch:
+            expect: UNWATCH clears the connection’s watched keys. A later change to those keys alone cannot invalidate
+              the next EXEC.
+            basis: documented
+        actions:
+          clearWatches:
+            kind: command
+            allow: [client]
+            result: OK
+            changes:
+              - entity: Counter
+                field: watched
+                from: true
+                to: false
+                when: The connection was watching this counter.
+
+      prepare-script:
+        as: client
+        story: Prepare reusable logic without running it.
+        steps:
+          - script-load: {perform: cacheScript}
+        checks:
+          prepare-script:
+            expect: SCRIPT LOAD returns the SHA1 digest. SCRIPT EXISTS can confirm that the digest is cached.
+            basis: documented
+        actions:
+          cacheScript:
+            kind: command
+            allow: [client]
+            inputs: {script: Text}
+            result: Digest
+
+      run-cached-script:
+        as: client
+        story: Invoke a cached script that returns an integer.
+        steps:
+          - prepare: {use: prepare-script}
+          - evalsha: {perform: runCached}
+          - load: {when: The digest was absent., use: prepare-script}
+          - retry: {when: Loading succeeded after a miss., perform: runCached}
+        checks:
+          run-cached-script:
+            expect: With the script cached, EVALSHA returns its result for the supplied keys and arguments.
+            basis: documented
+          run-cached-script-noscript:
+            when: The server no longer has the digest.
+            expect: Report the cache miss. The caller can reload before retrying.
+            basis: documented
+        actions:
+          runCached:
+            kind: command
+            allow: [client]
+            inputs: {digest: Digest, keys: 'Key[]', arguments: 'Text[]'}
+            result: Signed
+            errors: {NOSCRIPT: run-cached-script-noscript}
+
+      load-library:
+        as: client
+        story: Register a named library for application use.
+        steps:
+          - function-load: {perform: loadLibrary}
+        checks:
+          load-library:
+            expect: Loading returns the library name. Listing libraries exposes the functions registered by it.
+            basis: documented
+          load-library-duplicate:
+            when: The name is already loaded and REPLACE is absent.
+            expect: Preserve the installed library and reject the load.
+            basis: documented
+        actions:
+          loadLibrary:
+            kind: command
+            allow: [client]
+            inputs: {source: Text, replace: Flag}
+            result: Text
+            errors: {duplicate: load-library-duplicate}
+
+      call-library:
+        as: client
+        story: Read a value through a registered read-only function.
+        steps:
+          - register: {use: load-library}
+          - fcall_ro: {perform: readFunction}
+        checks:
+          call-library:
+            expect: A no-writes function returning a string or null can be called through FCALL_RO.
+            basis: documented
+          call-library-writes:
+            when: The function allows writes.
+            expect: Reject the invocation through the read-only entry point.
+            basis: documented
+        actions:
+          readFunction:
+            kind: query
+            allow: [client]
+            inputs: {name: Text, keys: 'Key[]', arguments: 'Text[]'}
+            result: Value
+            errors: {writes: call-library-writes}
+
+      retry-contended-write:
+        as: client
+        story: Read and update a counter despite a competing writer.
+        steps:
+          - watch: {perform: watchKey, intent: Observe the key before reading.}
+          - read: {perform: getValue}
+          - compete:
+              when: Another connection changes the same counter.
+              perform: addBalance
+          - begin: {use: queue-increment}
+          - attempt: {perform: executeTransaction}
+          - retry: {when: EXEC returned null., use: increment-watched-counter}
+          - check: {use: inspect-key}
+    uses: [increment-watched-counter, discard-writes, handle-transaction-errors]
+
+  operate-instance:
+    goal: Diagnose capacity and distinguish completed commands from persisted or replicated data.
+    flows:
+      check-durability:
+        as: operator
+        story: Review persistence after a client write and request a snapshot.
+        steps:
+          - write: {as: client, use: replace-value}
+          - replicas: {as: client, use: await-replicas}
+          - disk: {as: client, use: await-fsync}
+          - save: {use: start-snapshot}
+          - verify: {use: check-snapshot}
+
+      await-replicas:
+        as: client
+        story: Wait for replicas to acknowledge earlier writes on this connection.
+        steps:
+          - wait: {perform: awaitReplicas}
+          - short:
+              when: The response is smaller than requested.
+              intent: Retain the returned count when deciding whether to proceed.
+        checks:
+          await-replicas:
+            expect: On timeout WAIT returns the actual acknowledgement count, which may be lower than requested.
+            basis: documented
+        actions:
+          awaitReplicas:
+            kind: command
+            allow: [client]
+            inputs: {replicas: Count, timeoutMs: Count}
+            result: Count
+
+      await-fsync:
+        as: client
+        story: Require evidence that earlier writes reached append-only storage.
+        when: Append-only persistence is enabled on instances expected to sync.
+        steps:
+          - waitaof: {perform: awaitFsync}
+        checks:
+          await-fsync:
+            expect: WAITAOF returns separate local and replica synchronization counts. Check both even when the
+              command returned normally.
+            basis: documented
+        actions:
+          awaitFsync:
+            kind: command
+            allow: [client]
+            inputs: {local: Bit, replicas: Count, timeoutMs: Count}
+            result: Count[]
+
+      start-snapshot:
+        as: operator
+        story: Request a background database snapshot.
+        steps:
+          - bgsave: {perform: startSnapshot}
+        checks:
+          start-snapshot:
+            expect: A successful start acknowledges background work. Completion must be checked separately.
+            basis: documented
+        actions:
+          startSnapshot:
+            kind: command
+            allow: [operator]
+            inputs: {schedule: Flag}
+            result: Text
+            changes:
+              - entity: Snapshot
+                field: state
+                from: null
+                to: writing
+                when: A new background save starts.
+
+      check-snapshot:
+        as: operator
+        story: Check when the last successful save completed.
+        steps:
+          - lastsave: {perform: lastSave}
+        checks:
+          check-snapshot:
+            expect: LASTSAVE gives Unix seconds for the last successful save. Consult INFO persistence for the
+              current background job and its result.
+            basis: documented
+        actions:
+          lastSave:
+            kind: query
+            allow: [operator]
+            result: Signed
+
+      inspect-memory:
+        as: operator
+        story: Separate the size of a record from the number of keys.
+        when: The key exists.
+        steps:
+          - memory-usage: {perform: keyBytes}
+        checks:
+          inspect-memory:
+            expect: MEMORY USAGE reports an estimated byte count for this key including administrative overhead.
+              DBSIZE counts keys in the selected database.
+            basis: documented
+        actions:
+          keyBytes:
+            kind: query
+            allow: [operator]
+            inputs: {key: Key}
+            result: Count
+
+      choose-eviction:
+        as: operator
+        story: Keep persistent keys out of the eviction candidate set.
+        steps:
+          - config-get: {perform: setEviction}
+        checks:
+          choose-eviction:
+            expect: Under a volatile policy only expiring keys are candidates. A write requiring memory may fail
+              if no eligible key can be evicted.
+            basis: documented
+        actions:
+          setEviction:
+            kind: command
+            allow: [operator]
+            inputs: {policy: Text}
+            result: OK
+
+      diagnose-latency:
+        as: operator
+        story: Read the latest expensive commands without clearing the history.
+        steps:
+          - slowlog-get: {perform: slowCommands}
+        checks:
+          diagnose-latency:
+            expect: SLOWLOG GET limits the number of entries returned. Each includes the command execution time
+              in microseconds.
+            basis: documented
+        actions:
+          slowCommands:
+            kind: query
+            allow: [operator]
+            inputs: {limit: Count}
+            result: SlowRequest[]
+
+  route-requests:
+    goal: Choose a destination for related keys and follow role changes across deployments.
+    flows:
+      route-batch:
+        as: client
+        story: Send a conditional multi-key write to the appropriate cluster shard.
+        steps:
+          - keys: {use: locate-slot}
+          - map: {use: discover-shards}
+          - batch: {when: The keys share one slot., use: reserve-pair}
+          - refresh: {when: A topology change was reported., use: discover-shards}
+
+      locate-slot:
+        as: client
+        story: Co-locate an account and its balance.
+        when: Cluster mode is enabled.
+        steps:
+          - cluster-keyslot: {perform: keySlot}
+        checks:
+          locate-slot:
+            expect: Keys account:{42} and balance:{42} hash to the same slot because they share a nonempty hash
+              tag.
+            basis: documented
+        actions:
+          keySlot:
+            kind: query
+            allow: [client]
+            inputs: {key: Key}
+            result: Slot
+
+      discover-shards:
+        as: client
+        story: Refresh a cluster client’s routing table.
+        when: Cluster mode is enabled.
+        steps:
+          - cluster-shards: {perform: clusterShards}
+        checks:
+          discover-shards:
+            expect: Each shard describes slot ranges and member nodes. Route writes to the active primary for
+              the key’s slot.
+            basis: documented
+        actions:
+          clusterShards:
+            kind: query
+            allow: [client]
+            result: Shard[]
+
+      discover-primary:
+        as: client
+        story: Look up the current primary by service name after a role change.
+        when: The Sentinel knows this service name.
+        steps:
+          - sentinel-get-master-addr-by-name: {perform: lookupPrimary}
+        checks:
+          discover-primary:
+            expect: A Sentinel monitoring the named service returns its current primary host and port. Its replica
+              listing is a separate result.
+            basis: documented
+        actions:
+          lookupPrimary:
+            kind: query
+            allow: [client]
+            inputs: {name: Text}
+            result: Endpoint
+
+      verify-role:
+        as: client
+        story: Check the reported replication role of the discovered server.
+        steps:
+          - resolve: {use: discover-primary}
+          - role: {perform: replicationRole}
+        checks:
+          verify-role:
+            expect: ROLE identifies the instance as master, slave or sentinel. A replica also reports its upstream
+              connection state.
+            basis: documented
+        actions:
+          replicationRole:
+            kind: query
+            allow: [client]
+            result: Text
+
+includes:
+  model: {file: model.yaml}

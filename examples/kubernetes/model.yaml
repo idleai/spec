@@ -1,0 +1,1335 @@
+types:
+  Name: {type: string, minLength: 1}
+  Flag: {type: boolean}
+  Positive: {type: integer, minimum: 1}
+  Count: {type: integer, minimum: 0}
+  OptionalCount: {type: [integer, 'null'], minimum: 0}
+  IndexSet:
+    type: array
+    uniqueItems: true
+    items: {$ref: '#/$defs/Count'}
+  PolicyAction: {enum: [FailJob, Ignore, Count]}
+  Decision: {enum: [SuccessCriteriaMet, FailureTarget]}
+  Job:
+    type: object
+    required: [name, suspended, succeeded, failed]
+    properties:
+      name: {$ref: '#/$defs/Name'}
+      suspended: {$ref: '#/$defs/Flag'}
+      succeeded: {$ref: '#/$defs/Count'}
+      failed: {$ref: '#/$defs/Count'}
+      reason: {enum: [BackoffLimitExceeded, DeadlineExceeded, PodFailurePolicy, CompletionsReached]}
+      terminal: {enum: [Complete, Failed]}
+  Text:
+    type: string
+  Ratio:
+    type: number
+    minimum: 0
+  Port:
+    type: integer
+    minimum: 1
+    maximum: 65535
+  Version:
+    type: string
+    minLength: 1
+  Labels:
+    type: object
+    additionalProperties:
+      type: string
+  Quantity:
+    type: string
+    minLength: 1
+  Strategy:
+    enum:
+      - Recreate
+      - RollingUpdate
+  Concurrency:
+    enum:
+      - Allow
+      - Forbid
+      - Replace
+  Rollout:
+    enum:
+      - Progressing
+      - Available
+      - Stalled
+      - Paused
+  PodPhase:
+    enum:
+      - Pending
+      - Running
+      - Succeeded
+      - Failed
+      - Unknown
+  PodOrder:
+    enum:
+      - OrderedReady
+      - Parallel
+  StoragePhase:
+    enum:
+      - Pending
+      - Bound
+      - Lost
+  Reclaim:
+    enum:
+      - Delete
+      - Retain
+  Traffic:
+    enum:
+      - Local
+      - Cluster
+  EventType:
+    enum:
+      - ADDED
+      - MODIFIED
+      - DELETED
+      - BOOKMARK
+      - ERROR
+  Policy:
+    enum:
+      - Foreground
+      - Background
+      - Orphan
+  Lifecycle:
+    enum:
+      - Active
+      - Terminating
+      - Absent
+  ObjectId:
+    type: object
+    required: [namespace, name, uid]
+    properties:
+      namespace: {$ref: '#/$defs/Name'}
+      name: {$ref: '#/$defs/Name'}
+      uid: {$ref: '#/$defs/Name'}
+  Pod:
+    type: object
+    required: [namespace, name, phase, ready]
+    properties:
+      namespace: {$ref: '#/$defs/Name'}
+      name: {$ref: '#/$defs/Name'}
+      node: {$ref: '#/$defs/Name'}
+      phase: {$ref: '#/$defs/PodPhase'}
+      ready: {$ref: '#/$defs/Flag'}
+      restarts: {$ref: '#/$defs/Count'}
+  Node:
+    type: object
+    required: [name, labels, cpu, memory]
+    properties:
+      name: {$ref: '#/$defs/Name'}
+      labels: {$ref: '#/$defs/Labels'}
+      cpu: {$ref: '#/$defs/Quantity'}
+      memory: {$ref: '#/$defs/Quantity'}
+  Deployment:
+    type: object
+    required: [namespace, name, desired, updated, available, progress]
+    properties:
+      namespace: {$ref: '#/$defs/Name'}
+      name: {$ref: '#/$defs/Name'}
+      desired: {$ref: '#/$defs/Count'}
+      updated: {$ref: '#/$defs/Count'}
+      available: {$ref: '#/$defs/Count'}
+      progress: {$ref: '#/$defs/Rollout'}
+  ReplicaSet:
+    type: object
+    required: [name, replicas, ready]
+    properties:
+      name: {$ref: '#/$defs/Name'}
+      replicas: {$ref: '#/$defs/Count'}
+      ready: {$ref: '#/$defs/Count'}
+  RolloutPlan:
+    type: object
+    required: [desired, surge, unavailable]
+    properties:
+      desired: {$ref: '#/$defs/Count'}
+      surge: {$ref: '#/$defs/Count'}
+      unavailable: {$ref: '#/$defs/Count'}
+  StatefulSet:
+    type: object
+    required: [name, start, replicas, partition, order]
+    properties:
+      name: {$ref: '#/$defs/Name'}
+      start: {$ref: '#/$defs/Count'}
+      replicas: {$ref: '#/$defs/Count'}
+      partition: {$ref: '#/$defs/Count'}
+      order: {$ref: '#/$defs/PodOrder'}
+  CronJob:
+    type: object
+    required: [name, schedule, zone, concurrency, suspended]
+    properties:
+      name: {$ref: '#/$defs/Name'}
+      schedule: {$ref: '#/$defs/Name'}
+      zone: {$ref: '#/$defs/Name'}
+      concurrency: {$ref: '#/$defs/Concurrency'}
+      suspended: {$ref: '#/$defs/Flag'}
+  Claim:
+    type: object
+    required: [name, request, phase]
+    properties:
+      name: {$ref: '#/$defs/Name'}
+      request: {$ref: '#/$defs/Quantity'}
+      capacity: {$ref: '#/$defs/Quantity'}
+      phase: {$ref: '#/$defs/StoragePhase'}
+  Volume:
+    type: object
+    required: [name, capacity, storageClass, policy]
+    properties:
+      name: {$ref: '#/$defs/Name'}
+      capacity: {$ref: '#/$defs/Quantity'}
+      storageClass: {$ref: '#/$defs/Text'}
+      policy: {$ref: '#/$defs/Reclaim'}
+  Endpoint:
+    type: object
+    required: [address, ready, serving, terminating, service]
+    properties:
+      address: {$ref: '#/$defs/Name'}
+      ready: {$ref: '#/$defs/Flag'}
+      serving: {$ref: '#/$defs/Flag'}
+      terminating: {$ref: '#/$defs/Flag'}
+      service: {$ref: '#/$defs/Name'}
+  Service:
+    type: object
+    required: [name, selector, port, targetPort, clusterIP]
+    properties:
+      name: {$ref: '#/$defs/Name'}
+      selector: {$ref: '#/$defs/Labels'}
+      port: {$ref: '#/$defs/Port'}
+      targetPort: {$ref: '#/$defs/Port'}
+      clusterIP: {$ref: '#/$defs/Name'}
+  Resource:
+    type: object
+    required: [namespace, name, version, phase, finalizers]
+    properties:
+      namespace: {$ref: '#/$defs/Name'}
+      name: {$ref: '#/$defs/Name'}
+      version: {$ref: '#/$defs/Version'}
+      phase: {$ref: '#/$defs/Lifecycle'}
+      finalizers: {type: array, items: {$ref: '#/$defs/Name'}}
+  Page:
+    type: object
+    required: [objects, version, continuation]
+    properties:
+      objects: {type: array, items: {$ref: '#/$defs/ObjectId'}}
+      version: {$ref: '#/$defs/Version'}
+      continuation: {$ref: '#/$defs/Text'}
+  Event:
+    type: object
+    required: [type, version]
+    properties:
+      type: {$ref: '#/$defs/EventType'}
+      version: {$ref: '#/$defs/Version'}
+  Budget:
+    type: object
+    required: [healthy, desired, allowed]
+    properties:
+      healthy: {$ref: '#/$defs/Count'}
+      desired: {$ref: '#/$defs/Count'}
+      allowed: {$ref: '#/$defs/Count'}
+  Metric:
+    type: object
+    required: [current, target]
+    properties:
+      current: {$ref: '#/$defs/Ratio'}
+      target: {$ref: '#/$defs/Ratio'}
+  Taint:
+    type: object
+    required: [key, value, effect]
+    properties:
+      key: {$ref: '#/$defs/Name'}
+      value: {$ref: '#/$defs/Text'}
+      effect: {$ref: '#/$defs/Name'}
+  Request:
+    type: object
+    required: [verb, resource, namespace]
+    properties:
+      verb: {$ref: '#/$defs/Name'}
+      resource: {$ref: '#/$defs/Name'}
+      namespace: {$ref: '#/$defs/Name'}
+  Schedule:
+    type: object
+    required: [scheduled, reason]
+    properties:
+      scheduled: {$ref: '#/$defs/Flag'}
+      reason: {$ref: '#/$defs/Text'}
+  Probe:
+    type: object
+    required: [threshold, period, delay]
+    properties:
+      threshold: {$ref: '#/$defs/Positive'}
+      period: {$ref: '#/$defs/Positive'}
+      delay: {$ref: '#/$defs/Count'}
+  Config:
+    type: object
+    required: [name, immutable]
+    properties:
+      name: {$ref: '#/$defs/Name'}
+      immutable: {$ref: '#/$defs/Flag'}
+
+storage:
+  resources: [Job, Pod, Deployment, CronJob, Claim, Resource, Endpoint, Service, Config]
+  key: name
+  relationships:
+    - {child: Endpoint, field: service, parent: Service, key: name}
+  keys:
+    Pod: [namespace, name]
+    Deployment: [namespace, name]
+    CronJob: [name]
+    Claim: [name]
+    Resource: [namespace, name]
+    Endpoint: [service, address]
+    Service: [name]
+    Config: [name]
+
+services:
+  api: Validate, persist and serve Kubernetes objects including status and subresources.
+
+  metrics: Return a measurement for each autoscaling target that can currently be observed.
+
+sources:
+  jobs:
+    title: Jobs, completions and failure policies
+    kind: product-doc
+    url: https://kubernetes.io/docs/concepts/workloads/controllers/job/
+    supports: [completions, distinct-index, policy-order, give-up, deadline]
+  conditions:
+    title: Terminal Job conditions
+    kind: product-doc
+    url: https://kubernetes.io/docs/concepts/workloads/controllers/job/#terminal-job-conditions
+    supports: [final-status, terminal]
+  suspend:
+    title: Suspend and resume a Job
+    kind: product-doc
+    url: https://kubernetes.io/docs/concepts/workloads/controllers/job/#suspending-a-job
+    supports: [suspended, resumed]
+  retention:
+    title: Automatic cleanup for finished Jobs
+    kind: product-doc
+    url: https://kubernetes.io/docs/concepts/workloads/controllers/ttlafterfinished/
+    supports: [retention]
+  count:
+    title: Accumulate successful indexes
+    kind: code
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/pkg/controller/job/indexed_job_utils.go#L54-L84
+    supports: [distinct-index]
+  policy:
+    title: First matching failure policy rule
+    kind: code
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/pkg/controller/job/pod_failure_policy.go#L36-L88
+    supports: [policy-order]
+  reconcile:
+    title: Evaluate retry and deadline conditions
+    kind: code
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/pkg/controller/job/job_controller.go#L1080-L1114
+    supports: [give-up, deadline, terminal]
+  retry-test:
+    title: A counted failure with no retries left
+    kind: test
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/pkg/controller/job/job_controller_test.go#L954-L976
+    supports: [give-up]
+  resume:
+    title: Update the suspension condition and start time
+    kind: code
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/pkg/controller/job/job_controller.go#L1191-L1219
+    supports: [suspended, resumed]
+  jobspec-completions:
+    title: JobSpec.Completions
+    kind: code
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/staging/src/k8s.io/api/batch/v1/types.go#L343-L352
+    supports: [completions]
+  jobstatus-completedindexes:
+    title: JobStatus.CompletedIndexes
+    kind: code
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/staging/src/k8s.io/api/batch/v1/types.go#L658-L666
+    supports: [distinct-index]
+  jobspec-ttlsecondsafterfinished:
+    title: JobSpec.TTLSecondsAfterFinished
+    kind: code
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/staging/src/k8s.io/api/batch/v1/types.go#L448-L458
+    supports: [retention]
+  cronjobspec-schedule:
+    title: CronJobSpec.Schedule
+    kind: code
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/staging/src/k8s.io/api/batch/v1/types.go#L839-L842
+    supports: [declare-schedule]
+  cronjobspec-timezone:
+    title: CronJobSpec.TimeZone
+    kind: code
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/staging/src/k8s.io/api/batch/v1/types.go#L844-L854
+    supports: [declare-schedule]
+  cronjobspec-jobtemplate:
+    title: CronJobSpec.JobTemplate
+    kind: code
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/staging/src/k8s.io/api/batch/v1/types.go#L875-L877
+    supports: [declare-schedule]
+  cronjobspec-startingdeadlineseconds:
+    title: CronJobSpec.StartingDeadlineSeconds
+    kind: code
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/staging/src/k8s.io/api/batch/v1/types.go#L856-L859
+    supports: [already-seen, late-tick]
+  duplicate-and-late-cronjob-ticks:
+    title: Duplicate and late CronJob ticks
+    kind: code
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/pkg/controller/cronjob/cronjob_controllerv2.go#L559-L596
+    supports: [already-seen, late-tick]
+  controllerv2synccronjob:
+    title: ControllerV2SyncCronJob
+    kind: test
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/pkg/controller/cronjob/cronjob_controllerv2_test.go#L175
+    supports: [already-seen, late-tick]
+  cronjobspec-concurrencypolicy:
+    title: CronJobSpec.ConcurrencyPolicy
+    kind: code
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/staging/src/k8s.io/api/batch/v1/types.go#L861-L868
+    supports: [forbid-seen, replace-seen]
+  concurrency-checks-and-stale-observations:
+    title: Concurrency checks and stale observations
+    kind: code
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/pkg/controller/cronjob/cronjob_controllerv2.go#L596-L629
+    supports: [forbid-seen, replace-seen]
+  cronjobspec-suspend:
+    title: CronJobSpec.Suspend
+    kind: code
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/staging/src/k8s.io/api/batch/v1/types.go#L870-L873
+    supports: [pause-schedule]
+  cronjobspec-successfuljobshistorylimit:
+    title: CronJobSpec.SuccessfulJobsHistoryLimit
+    kind: code
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/staging/src/k8s.io/api/batch/v1/types.go#L879-L882
+    supports: [prune-history]
+  cronjobspec-failedjobshistorylimit:
+    title: CronJobSpec.FailedJobsHistoryLimit
+    kind: code
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/staging/src/k8s.io/api/batch/v1/types.go#L884-L887
+    supports: [prune-history]
+  cleaning-completed-cronjob-executions:
+    title: Cleaning completed CronJob executions
+    kind: code
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/pkg/controller/cronjob/cronjob_controllerv2.go#L705
+    supports: [prune-history]
+  successpolicyrule:
+    title: SuccessPolicyRule
+    kind: code
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/staging/src/k8s.io/api/batch/v1/types.go#L297-L328
+    supports: [finish-subset]
+  matchsuccesspolicy:
+    title: MatchSuccessPolicy
+    kind: test
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/pkg/controller/job/success_policy_test.go#L28
+    supports: [finish-subset]
+  deploymentspec-template:
+    title: DeploymentSpec.Template
+    kind: code
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/staging/src/k8s.io/api/apps/v1/types.go#L435-L438
+    supports: [update-template]
+  equalignorehash:
+    title: EqualIgnoreHash
+    kind: test
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/pkg/controller/deployment/util/deployment_util_test.go#L126
+    supports: [update-template]
+  findnewreplicaset:
+    title: FindNewReplicaSet
+    kind: test
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/pkg/controller/deployment/util/deployment_util_test.go#L219
+    supports: [update-template, select-revision]
+  deploymentspec-replicas:
+    title: DeploymentSpec.Replicas
+    kind: code
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/staging/src/k8s.io/api/apps/v1/types.go#L424-L427
+    supports: [select-revision]
+  findoldreplicasets:
+    title: FindOldReplicaSets
+    kind: test
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/pkg/controller/deployment/util/deployment_util_test.go#L272
+    supports: [select-revision]
+  rollingupdatedeployment-maxunavailable:
+    title: RollingUpdateDeployment.MaxUnavailable
+    kind: code
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/staging/src/k8s.io/api/apps/v1/types.go#L526-L537
+    supports: [compute-surge]
+  rollingupdatedeployment-maxsurge:
+    title: RollingUpdateDeployment.MaxSurge
+    kind: code
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/staging/src/k8s.io/api/apps/v1/types.go#L539-L550
+    supports: [compute-surge]
+  deploymentcontroller-reconcilenewreplicaset:
+    title: DeploymentController_reconcileNewReplicaSet
+    kind: test
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/pkg/controller/deployment/rolling_test.go#L285
+    supports: [compute-surge]
+  deploymentcontroller-reconcileoldreplicasets:
+    title: DeploymentController_reconcileOldReplicaSets
+    kind: test
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/pkg/controller/deployment/rolling_test.go#L378
+    supports: [adjust-replicas]
+  deploymentcontroller-scaledownoldreplicasetsforrollingupdate:
+    title: DeploymentController_scaleDownOldReplicaSetsForRollingUpdate
+    kind: test
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/pkg/controller/deployment/rolling_test.go#L574
+    supports: [adjust-replicas]
+  recreate-ordering:
+    title: Recreate ordering
+    kind: code
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/pkg/controller/deployment/recreate.go#L29
+    supports: [recreate-deployment]
+  deploymentstatus-updatedreplicas:
+    title: DeploymentStatus.UpdatedReplicas
+    kind: code
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/staging/src/k8s.io/api/apps/v1/types.go#L618-L621
+    supports: [inspect-rollout]
+  deploymentstatus-availablereplicas:
+    title: DeploymentStatus.AvailableReplicas
+    kind: code
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/staging/src/k8s.io/api/apps/v1/types.go#L627-L630
+    supports: [inspect-rollout]
+  deploymentspec-minreadyseconds:
+    title: DeploymentSpec.MinReadySeconds
+    kind: code
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/staging/src/k8s.io/api/apps/v1/types.go#L445-L449
+    supports: [inspect-rollout]
+  deploymentspec-progressdeadlineseconds:
+    title: DeploymentSpec.ProgressDeadlineSeconds
+    kind: code
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/staging/src/k8s.io/api/apps/v1/types.go#L461-L468
+    supports: [progress-observed, exceeded, pause-rollout]
+  deploymentprogressing:
+    title: DeploymentProgressing
+    kind: test
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/pkg/controller/deployment/util/deployment_util_test.go#L818
+    supports: [progress-observed, exceeded]
+  deploymenttimedout:
+    title: DeploymentTimedOut
+    kind: test
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/pkg/controller/deployment/util/deployment_util_test.go#L913
+    supports: [progress-observed, exceeded]
+  syncrolloutstatus:
+    title: SyncRolloutStatus
+    kind: test
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/pkg/controller/deployment/progress_test.go#L196
+    supports: [progress-observed, exceeded]
+  deploymentspec-paused:
+    title: DeploymentSpec.Paused
+    kind: code
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/staging/src/k8s.io/api/apps/v1/types.go#L457-L459
+    supports: [pause-rollout]
+  pause-and-resume-conditions:
+    title: Pause and resume conditions
+    kind: code
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/pkg/controller/deployment/sync.go#L84
+    supports: [resume-rollout]
+  statefulsetordinals-start:
+    title: StatefulSetOrdinals.Start
+    kind: code
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/staging/src/k8s.io/api/apps/v1/types.go#L192-L201
+    supports: [choose-ordinals]
+  statefulsetcontrolwithstartordinal:
+    title: StatefulSetControlWithStartOrdinal
+    kind: test
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/pkg/controller/statefulset/stateful_set_control_test.go#L774
+    supports: [choose-ordinals]
+  statefulsetspec-volumeclaimtemplates:
+    title: StatefulSetSpec.VolumeClaimTemplates
+    kind: code
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/staging/src/k8s.io/api/apps/v1/types.go#L233-L245
+    supports: [prepare-claims]
+  statefulsetcontrolrecreateupdatepreservespvc:
+    title: StatefulSetControlRecreateUpdatePreservesPVC
+    kind: test
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/pkg/controller/statefulset/stateful_set_control_test.go#L2393
+    supports: [prepare-claims, no-overlap, preserve-claims, version-gate]
+  statefulsetspec-podmanagementpolicy:
+    title: StatefulSetSpec.PodManagementPolicy
+    kind: code
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/staging/src/k8s.io/api/apps/v1/types.go#L257-L268
+    supports: [start-in-order]
+  ordered-scale-up-readiness-gates:
+    title: Ordered scale-up readiness gates
+    kind: code
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/pkg/controller/statefulset/stateful_set_control.go#L465-L495
+    supports: [start-in-order]
+  rollingupdatestatefulsetstrategy-partition:
+    title: RollingUpdateStatefulSetStrategy.Partition
+    kind: code
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/staging/src/k8s.io/api/apps/v1/types.go#L132-L137
+    supports: [partition-update]
+  statefulsetcontrolrollingupdatewithpartition:
+    title: StatefulSetControlRollingUpdateWithPartition
+    kind: test
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/pkg/controller/statefulset/stateful_set_control_test.go#L2241
+    supports: [partition-update]
+  statefulsetcontrolondeleteupdate:
+    title: StatefulSetControlOnDeleteUpdate
+    kind: test
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/pkg/controller/statefulset/stateful_set_control_test.go#L1936
+    supports: [repair-member]
+  statefulsetpersistentvolumeclaimretentionpolicy-whenscaled:
+    title: StatefulSetPersistentVolumeClaimRetentionPolicy.WhenScaled
+    kind: code
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/staging/src/k8s.io/api/apps/v1/types.go#L180-L186
+    supports: [retire-member]
+  statefulset-processing-order:
+    title: StatefulSet processing order
+    kind: code
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/pkg/controller/statefulset/stateful_set_control.go#L84-L96
+    supports: [retire-member]
+  podstatus-phase:
+    title: PodStatus.Phase
+    kind: code
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/staging/src/k8s.io/api/core/v1/types.go#L5928-L5947
+    supports: [submit-pod, bind-pod, inspect-pod]
+  resourcerequirements-requests:
+    title: ResourceRequirements.Requests
+    kind: code
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/staging/src/k8s.io/api/core/v1/types.go#L3186-L3191
+    supports: [submit-pod]
+  podspec-nodeselector:
+    title: PodSpec.NodeSelector
+    kind: code
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/staging/src/k8s.io/api/core/v1/types.go#L4614-L4619
+    supports: [match-node]
+  nodeaffinity:
+    title: NodeAffinity
+    kind: code
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/staging/src/k8s.io/api/core/v1/types.go#L4398-L4428
+    supports: [match-node]
+  toleration:
+    title: Toleration
+    kind: code
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/staging/src/k8s.io/api/core/v1/types.go#L4482-L4512
+    supports: [check-taints]
+  taint-effect:
+    title: Taint.Effect
+    kind: code
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/staging/src/k8s.io/api/core/v1/types.go#L4448-L4451
+    supports: [check-taints]
+  tainttolerationfilter:
+    title: TaintTolerationFilter
+    kind: test
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/pkg/scheduler/framework/plugins/tainttoleration/taint_toleration_test.go#L330
+    supports: [check-taints]
+  notenoughrequests:
+    title: NotEnoughRequests
+    kind: test
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/pkg/scheduler/framework/plugins/noderesources/fit_test.go#L805
+    supports: [fit-requests]
+  enoughrequests:
+    title: EnoughRequests
+    kind: test
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/pkg/scheduler/framework/plugins/noderesources/fit_test.go#L188
+    supports: [fit-requests]
+  topologyspreadconstraint-maxskew:
+    title: TopologySpreadConstraint.MaxSkew
+    kind: code
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/staging/src/k8s.io/api/core/v1/types.go#L5124-L5144
+    supports: [check-spread]
+  topologyspreadconstraint-whenunsatisfiable:
+    title: TopologySpreadConstraint.WhenUnsatisfiable
+    kind: code
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/staging/src/k8s.io/api/core/v1/types.go#L5156-L5177
+    supports: [check-spread]
+  binding:
+    title: Binding
+    kind: code
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/staging/src/k8s.io/api/core/v1/types.go#L7931-L7942
+    supports: [bind-pod]
+  podspec-nodename:
+    title: PodSpec.NodeName
+    kind: code
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/staging/src/k8s.io/api/core/v1/types.go#L4634-L4640
+    supports: [bind-pod]
+  daemonsetstatus-desirednumberscheduled:
+    title: DaemonSetStatus.DesiredNumberScheduled
+    kind: code
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/staging/src/k8s.io/api/apps/v1/types.go#L828-L831
+    supports: [cover-nodes]
+  nonodesdoesnothing:
+    title: NoNodesDoesNothing
+    kind: test
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/pkg/controller/daemon/daemon_controller_test.go#L974
+    supports: [cover-nodes]
+  onenodedaemonlaunchespod:
+    title: OneNodeDaemonLaunchesPod
+    kind: test
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/pkg/controller/daemon/daemon_controller_test.go#L994
+    supports: [cover-nodes]
+  podspec-initcontainers:
+    title: PodSpec.InitContainers
+    kind: code
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/staging/src/k8s.io/api/core/v1/types.go#L4542-L4560
+    supports: [initialize-containers]
+  container-restartpolicy:
+    title: Container.RestartPolicy
+    kind: code
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/staging/src/k8s.io/api/core/v1/types.go#L3325-L3341
+    supports: [initialize-containers]
+  container-startupprobe:
+    title: Container.StartupProbe
+    kind: code
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/staging/src/k8s.io/api/core/v1/types.go#L3384-L3392
+    supports: [gate-startup]
+  containerstatus-started:
+    title: ContainerStatus.Started
+    kind: code
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/staging/src/k8s.io/api/core/v1/types.go#L3714-L3723
+    supports: [gate-startup]
+  podspec-readinessgates:
+    title: PodSpec.ReadinessGates
+    kind: code
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/staging/src/k8s.io/api/core/v1/types.go#L4728-L4734
+    supports: [mark-ready]
+  container-readinessprobe:
+    title: Container.ReadinessProbe
+    kind: code
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/staging/src/k8s.io/api/core/v1/types.go#L3378-L3383
+    supports: [mark-ready, withdraw-ready]
+  updatepodstatus:
+    title: UpdatePodStatus
+    kind: test
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/pkg/kubelet/prober/prober_manager_test.go#L632
+    supports: [mark-ready]
+  probe-failurethreshold:
+    title: Probe.FailureThreshold
+    kind: code
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/staging/src/k8s.io/api/core/v1/types.go#L3075-L3078
+    supports: [withdraw-ready, restart-container]
+  container-livenessprobe:
+    title: Container.LivenessProbe
+    kind: code
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/staging/src/k8s.io/api/core/v1/types.go#L3372-L3377
+    supports: [restart-container]
+  podspec-restartpolicy:
+    title: PodSpec.RestartPolicy
+    kind: code
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/staging/src/k8s.io/api/core/v1/types.go#L4582-L4587
+    supports: [restart-container]
+  podstatus-conditions:
+    title: PodStatus.Conditions
+    kind: code
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/staging/src/k8s.io/api/core/v1/types.go#L5948-L5955
+    supports: [inspect-pod]
+  podspec-terminationgraceperiodseconds:
+    title: PodSpec.TerminationGracePeriodSeconds
+    kind: code
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/staging/src/k8s.io/api/core/v1/types.go#L4588-L4597
+    supports: [graceful-stop]
+  lifecycle-prestop:
+    title: Lifecycle.PreStop
+    kind: code
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/staging/src/k8s.io/api/core/v1/types.go#L3587-L3597
+    supports: [graceful-stop]
+  horizontalpodautoscalerspec-metrics:
+    title: HorizontalPodAutoscalerSpec.Metrics
+    kind: code
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/staging/src/k8s.io/api/autoscaling/v2/types.go#L76-L87
+    supports: [scale-from-metrics]
+  horizontalpodautoscalerspec-behavior:
+    title: HorizontalPodAutoscalerSpec.Behavior
+    kind: code
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/staging/src/k8s.io/api/autoscaling/v2/types.go#L89-L93
+    supports: [scale-from-metrics]
+  scalecpu:
+    title: ScaleCPU
+    kind: test
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/pkg/controller/podautoscaler/horizontal_test.go#L594
+    supports: [scale-from-metrics]
+  scalewithoneinvalidmetric:
+    title: ScaleWithOneInvalidMetric
+    kind: test
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/pkg/controller/podautoscaler/horizontal_test.go#L1701
+    supports: [handle-missing-metric]
+  partial-metric-failures:
+    title: Partial metric failures
+    kind: code
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/pkg/controller/podautoscaler/horizontal.go#L380
+    supports: [handle-missing-metric]
+  hpascalingrules-stabilizationwindowseconds:
+    title: HPAScalingRules.StabilizationWindowSeconds
+    kind: code
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/staging/src/k8s.io/api/autoscaling/v2/types.go#L202-L209
+    supports: [stabilize-capacity]
+  downscale-stabilization:
+    title: Downscale stabilization
+    kind: code
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/pkg/controller/podautoscaler/horizontal.go#L1085
+    supports: [stabilize-capacity]
+  poddisruptionbudgetspec-maxunavailable:
+    title: PodDisruptionBudgetSpec.MaxUnavailable
+    kind: code
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/staging/src/k8s.io/api/policy/v1/types.go#L44-L49
+    supports: [assess-budget]
+  poddisruptionbudgetstatus-disruptionsallowed:
+    title: PodDisruptionBudgetStatus.DisruptionsAllowed
+    kind: code
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/staging/src/k8s.io/api/policy/v1/types.go#L120-L122
+    supports: [assess-budget]
+  percentagemaxunavailablewithscaling:
+    title: PercentageMaxUnavailableWithScaling
+    kind: test
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/pkg/controller/disruption/disruption_test.go#L521
+    supports: [assess-budget]
+  disruption-allowance-reservation:
+    title: Disruption allowance reservation
+    kind: code
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/pkg/registry/core/pod/storage/eviction.go#L442
+    supports: [request-eviction, request-eviction-toomanyrequests]
+  evictionpdbstatus:
+    title: EvictionPDBStatus
+    kind: test
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/pkg/registry/core/pod/storage/eviction_test.go#L815
+    supports: [request-eviction, request-eviction-toomanyrequests]
+  servicespec-selector:
+    title: ServiceSpec.Selector
+    kind: code
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/staging/src/k8s.io/api/core/v1/types.go#L6640-L6648
+    supports: [create-service]
+  serviceport-port:
+    title: ServicePort.Port
+    kind: code
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/staging/src/k8s.io/api/core/v1/types.go#L6914-L6915
+    supports: [create-service]
+  serviceport-targetport:
+    title: ServicePort.TargetPort
+    kind: code
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/staging/src/k8s.io/api/core/v1/types.go#L6917-L6926
+    supports: [create-service]
+  endpointconditions-ready:
+    title: EndpointConditions.Ready
+    kind: code
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/staging/src/k8s.io/api/discovery/v1/types.go#L147-L154
+    supports: [publish-endpoint]
+  servicespec-publishnotreadyaddresses:
+    title: ServiceSpec.PublishNotReadyAddresses
+    kind: code
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/staging/src/k8s.io/api/core/v1/types.go#L6786-L6795
+    supports: [publish-endpoint]
+  converting-pods-into-endpoints:
+    title: Converting Pods into endpoints
+    kind: test
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/staging/src/k8s.io/endpointslice/utils_test.go#L221
+    supports: [publish-endpoint]
+  endpointconditions:
+    title: EndpointConditions
+    kind: code
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/staging/src/k8s.io/api/discovery/v1/types.go#L145-L168
+    supports: [drain-endpoint, read-backends]
+  serving-and-terminating-computation:
+    title: Serving and terminating computation
+    kind: code
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/staging/src/k8s.io/endpointslice/utils.go#L38-L55
+    supports: [drain-endpoint]
+  endpointslice:
+    title: EndpointSlice
+    kind: code
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/staging/src/k8s.io/api/discovery/v1/types.go#L28-L72
+    supports: [read-backends]
+  servicespec-clusterip:
+    title: ServiceSpec.ClusterIP
+    kind: code
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/staging/src/k8s.io/api/core/v1/types.go#L6650-L6666
+    supports: [headless-service]
+  servicespec-internaltrafficpolicy:
+    title: ServiceSpec.InternalTrafficPolicy
+    kind: code
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/staging/src/k8s.io/api/core/v1/types.go#L6861-L6868
+    supports: [local-traffic]
+  serviceport-nodeport:
+    title: ServicePort.NodePort
+    kind: code
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/staging/src/k8s.io/api/core/v1/types.go#L6928-L6938
+    supports: [expose-node-port, expose-node-port-unavailable]
+  servicespec-type:
+    title: ServiceSpec.Type
+    kind: code
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/staging/src/k8s.io/api/core/v1/types.go#L6695-L6712
+    supports: [expose-node-port, expose-node-port-unavailable]
+  networkpolicyspec-ingress:
+    title: NetworkPolicySpec.Ingress
+    kind: code
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/staging/src/k8s.io/api/networking/v1/types.go#L72-L82
+    supports: [isolate-ingress]
+  networkpolicyspec-podselector:
+    title: NetworkPolicySpec.PodSelector
+    kind: code
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/staging/src/k8s.io/api/networking/v1/types.go#L63-L70
+    supports: [isolate-ingress]
+  networkpolicyspec-policytypes:
+    title: NetworkPolicySpec.PolicyTypes
+    kind: code
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/staging/src/k8s.io/api/networking/v1/types.go#L96-L108
+    supports: [restrict-egress]
+  networkpolicyegressrule:
+    title: NetworkPolicyEgressRule
+    kind: code
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/staging/src/k8s.io/api/networking/v1/types.go#L134-L156
+    supports: [restrict-egress]
+  persistentvolumeclaimspec-storageclassname:
+    title: PersistentVolumeClaimSpec.StorageClassName
+    kind: code
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/staging/src/k8s.io/api/core/v1/types.go#L612-L615
+    supports: [request-claim]
+  persistentvolumeclaimspec-resources:
+    title: PersistentVolumeClaimSpec.Resources
+    kind: code
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/staging/src/k8s.io/api/core/v1/types.go#L602-L608
+    supports: [request-claim, expand-claim]
+  checkvolumesatisfyclaim:
+    title: CheckVolumeSatisfyClaim
+    kind: test
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/pkg/controller/volume/persistentvolume/pv_controller_test.go#L862
+    supports: [bind-volume]
+  claim-binding-and-provisioning:
+    title: Claim binding and provisioning
+    kind: code
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/pkg/controller/volume/persistentvolume/pv_controller.go#L333
+    supports: [bind-volume]
+  storageclass-volumebindingmode:
+    title: StorageClass.VolumeBindingMode
+    kind: code
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/staging/src/k8s.io/api/storage/v1/types.go#L74-L80
+    supports: [defer-binding]
+  delayed-binding-events:
+    title: Delayed binding events
+    kind: code
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/pkg/controller/volume/persistentvolume/pv_controller.go#L308
+    supports: [defer-binding]
+  storageclass-allowvolumeexpansion:
+    title: StorageClass.AllowVolumeExpansion
+    kind: code
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/staging/src/k8s.io/api/storage/v1/types.go#L70-L72
+    supports: [expand-claim]
+  persistentvolumeclaimstatus-capacity:
+    title: PersistentVolumeClaimStatus.Capacity
+    kind: code
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/staging/src/k8s.io/api/core/v1/types.go#L906-L908
+    supports: [expand-claim, inspect-capacity]
+  persistentvolumeclaimstatus-conditions:
+    title: PersistentVolumeClaimStatus.Conditions
+    kind: code
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/staging/src/k8s.io/api/core/v1/types.go#L909-L916
+    supports: [inspect-capacity]
+  persistentvolumeclaimstatus-allocatedresources:
+    title: PersistentVolumeClaimStatus.AllocatedResources
+    kind: code
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/staging/src/k8s.io/api/core/v1/types.go#L917-L938
+    supports: [inspect-capacity]
+  persistentvolumespec-persistentvolumereclaimpolicy:
+    title: PersistentVolumeSpec.PersistentVolumeReclaimPolicy
+    kind: code
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/staging/src/k8s.io/api/core/v1/types.go#L444-L450
+    supports: [release-data]
+  persistent-volume-reclamation:
+    title: Persistent volume reclamation
+    kind: code
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/pkg/controller/volume/persistentvolume/pv_controller.go#L1160
+    supports: [release-data]
+  configmapvolumesource-items:
+    title: ConfigMapVolumeSource.Items
+    kind: code
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/staging/src/k8s.io/api/core/v1/types.go#L2091-L2100
+    supports: [mount-config, mount-config-missing]
+  configmapvolumesource-optional:
+    title: ConfigMapVolumeSource.Optional
+    kind: code
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/staging/src/k8s.io/api/core/v1/types.go#L2110-L2112
+    supports: [mount-config, mount-config-missing]
+  configmap-immutable:
+    title: ConfigMap.Immutable
+    kind: code
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/staging/src/k8s.io/api/core/v1/types.go#L8825-L8830
+    supports: [lock-config, lock-config-immutable]
+  volumesource-emptydir:
+    title: VolumeSource.EmptyDir
+    kind: code
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/staging/src/k8s.io/api/core/v1/types.go#L61-L64
+    supports: [temporary-files]
+  emptydirvolumesource-sizelimit:
+    title: EmptyDirVolumeSource.SizeLimit
+    kind: code
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/staging/src/k8s.io/api/core/v1/types.go#L1098-L1105
+    supports: [temporary-files]
+  listoptions-limit:
+    title: ListOptions.Limit
+    kind: code
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/staging/src/k8s.io/apimachinery/pkg/apis/meta/v1/types.go#L414-L430
+    supports: [list-page]
+  listmeta-continue:
+    title: ListMeta.Continue
+    kind: code
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/staging/src/k8s.io/apimachinery/pkg/apis/meta/v1/types.go#L75-L82
+    supports: [list-page]
+  listoptions-continue:
+    title: ListOptions.Continue
+    kind: code
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/staging/src/k8s.io/apimachinery/pkg/apis/meta/v1/types.go#L431-L445
+    supports: [continue-page, continue-page-resourceexpired]
+  listoptions-allowwatchbookmarks:
+    title: ListOptions.AllowWatchBookmarks
+    kind: code
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/staging/src/k8s.io/apimachinery/pkg/apis/meta/v1/types.go#L383-L390
+    supports: [watch-objects, watch-objects-gone]
+  objectmeta-resourceversion:
+    title: ObjectMeta.ResourceVersion
+    kind: code
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/staging/src/k8s.io/apimachinery/pkg/apis/meta/v1/types.go#L185-L196
+    supports:
+      - watch-objects
+      - watch-objects-gone
+      - replace-current
+      - replace-current-conflict
+  handling-expired-watch-history:
+    title: Handling expired watch history
+    kind: code
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/staging/src/k8s.io/client-go/tools/cache/reflector.go#L1160
+    supports: [watch-objects, watch-objects-gone]
+  createoptions-dryrun:
+    title: CreateOptions.DryRun
+    kind: code
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/staging/src/k8s.io/apimachinery/pkg/apis/meta/v1/types.go#L653-L660
+    supports: [preview-object]
+  update-conflict-handling:
+    title: Update conflict handling
+    kind: code
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/staging/src/k8s.io/apiserver/pkg/registry/generic/registry/store.go#L269
+    supports: [replace-current, replace-current-conflict]
+  applyoptions-force:
+    title: ApplyOptions.Force
+    kind: code
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/staging/src/k8s.io/apimachinery/pkg/apis/meta/v1/types.go#L759-L761
+    supports: [own-fields, own-fields-conflict]
+  applyoptions-fieldmanager:
+    title: ApplyOptions.FieldManager
+    kind: code
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/staging/src/k8s.io/apimachinery/pkg/apis/meta/v1/types.go#L763-L768
+    supports: [own-fields, own-fields-conflict]
+  objectmeta-managedfields:
+    title: ObjectMeta.ManagedFields
+    kind: code
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/staging/src/k8s.io/apimachinery/pkg/apis/meta/v1/types.go#L299-L310
+    supports: [own-fields, own-fields-conflict]
+  objectmeta-deletiontimestamp:
+    title: ObjectMeta.DeletionTimestamp
+    kind: code
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/staging/src/k8s.io/apimachinery/pkg/apis/meta/v1/types.go#L219-L240
+    supports: [begin-deletion]
+  objectmeta-finalizers:
+    title: ObjectMeta.Finalizers
+    kind: code
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/staging/src/k8s.io/apimachinery/pkg/apis/meta/v1/types.go#L277-L293
+    supports: [begin-deletion, finish-deletion]
+  deleteoptions-propagationpolicy:
+    title: DeleteOptions.PropagationPolicy
+    kind: code
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/staging/src/k8s.io/apimachinery/pkg/apis/meta/v1/types.go#L601-L610
+    supports: [begin-deletion]
+  objectmeta-deletiongraceperiodseconds:
+    title: ObjectMeta.DeletionGracePeriodSeconds
+    kind: code
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/staging/src/k8s.io/apimachinery/pkg/apis/meta/v1/types.go#L242-L249
+    supports: [finish-deletion]
+  rolebinding:
+    title: RoleBinding
+    kind: code
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/staging/src/k8s.io/api/rbac/v1/types.go#L138-L159
+    supports: [bind-role]
+  rbac-authorization-cases:
+    title: RBAC authorization cases
+    kind: test
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/plugin/pkg/auth/authorizer/rbac/rbac_test.go#L147
+    supports: [bind-role]
+  verb-and-resource-matching:
+    title: Verb and resource matching
+    kind: test
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/plugin/pkg/auth/authorizer/rbac/rbac_test.go#L273
+    supports: [check-access]
+  unmatched-rbac-decision:
+    title: Unmatched RBAC decision
+    kind: code
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/plugin/pkg/auth/authorizer/rbac/rbac.go#L129
+    supports: [check-access]
+  resourcequotaspec-hard:
+    title: ResourceQuotaSpec.Hard
+    kind: code
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/staging/src/k8s.io/api/core/v1/types.go#L8560-L8563
+    supports: [limit-consumption]
+  resourcequotaspec-scopes:
+    title: ResourceQuotaSpec.Scopes
+    kind: code
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/staging/src/k8s.io/api/core/v1/types.go#L8564-L8568
+    supports: [limit-consumption]
+  resourcequotastatus-used:
+    title: ResourceQuotaStatus.Used
+    kind: code
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/staging/src/k8s.io/api/core/v1/types.go#L8622-L8624
+    supports: [limit-consumption]
+  namespacestatus-phase:
+    title: NamespaceStatus.Phase
+    kind: code
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/staging/src/k8s.io/api/core/v1/types.go#L7819-L7822
+    supports: [terminate-namespace]
+  namespacespec-finalizers:
+    title: NamespaceSpec.Finalizers
+    kind: code
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/staging/src/k8s.io/api/core/v1/types.go#L7810-L7814
+    supports: [terminate-namespace]
+  namespace-deletion-progression:
+    title: Namespace deletion progression
+    kind: code
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/pkg/controller/namespace/deletion/namespaced_resources_deleter.go#L96
+    supports: [terminate-namespace]
+  jobstatus-conditions:
+    title: JobStatus.Conditions
+    kind: code
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/staging/src/k8s.io/api/batch/v1/types.go#L597-L614
+    supports: [final-status]
+  promoting-job-conditions-after-pod-termination:
+    title: Promoting Job conditions after pod termination
+    kind: code
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/pkg/controller/job/job_controller.go#L1421-L1463
+    supports: [final-status]
+  exponential-delay-after-a-failed-pod:
+    title: Exponential delay after a failed Pod
+    kind: code
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/pkg/controller/job/backoff_utils.go#L255
+    supports: [delay-retry]
+  getremainingbackofftime:
+    title: GetRemainingBackoffTime
+    kind: test
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/pkg/controller/job/backoff_utils_test.go#L404
+    supports: [delay-retry]
+  checking-readiness-before-moving-past-a-member:
+    title: Checking readiness before moving past a member
+    kind: code
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/pkg/controller/statefulset/stateful_set_control.go#L463-L493
+    supports: [wait-for-predecessor]
+  statefulsetcontrolrollingupdate:
+    title: StatefulSetControlRollingUpdate
+    kind: test
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/pkg/controller/statefulset/stateful_set_control_test.go#L1768
+    supports: [wait-for-predecessor]
+  statefulset-recreate-semantics:
+    title: StatefulSet Recreate semantics
+    kind: code
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/staging/src/k8s.io/api/apps/v1/types.go#L119-L127
+    supports: [no-overlap, preserve-claims, version-gate]
+  recreate-gate-versions:
+    title: Recreate gate versions
+    kind: code
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/pkg/features/kube_features.go#L2167-L2170
+    supports: [no-overlap, preserve-claims, version-gate]
+  statefulsetcontrolrecreateupdate:
+    title: StatefulSetControlRecreateUpdate
+    kind: test
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/pkg/controller/statefulset/stateful_set_control_test.go#L2462
+    supports: [no-overlap, preserve-claims, version-gate]
+  createbatchv1namespacedjob:
+    title: createBatchV1NamespacedJob
+    kind: api
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/api/openapi-spec/swagger.json#L60611
+    supports: [completions]
+    locator: POST /apis/batch/v1/namespaces/{namespace}/jobs
+    scope: API route and operation identity only.
+  readbatchv1namespacedjob:
+    title: readBatchV1NamespacedJob
+    kind: api
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/api/openapi-spec/swagger.json#L60754
+    supports: [final-status]
+    locator: GET /apis/batch/v1/namespaces/{namespace}/jobs/{name}
+    scope: API route and operation identity only.
+  patchbatchv1namespacedjob:
+    title: patchBatchV1NamespacedJob
+    kind: api
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/api/openapi-spec/swagger.json#L60810
+    supports: [suspended]
+    locator: PATCH /apis/batch/v1/namespaces/{namespace}/jobs/{name}
+    scope: API route and operation identity only.
+  createbatchv1namespacedcronjob:
+    title: createBatchV1NamespacedCronJob
+    kind: api
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/api/openapi-spec/swagger.json#L59911
+    supports: [declare-schedule]
+    locator: POST /apis/batch/v1/namespaces/{namespace}/cronjobs
+    scope: API route and operation identity only.
+  patchbatchv1namespacedcronjob:
+    title: patchBatchV1NamespacedCronJob
+    kind: api
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/api/openapi-spec/swagger.json#L60110
+    supports: [pause-schedule]
+    locator: PATCH /apis/batch/v1/namespaces/{namespace}/cronjobs/{name}
+    scope: API route and operation identity only.
+  patchappsv1namespaceddeployment:
+    title: patchAppsV1NamespacedDeployment
+    kind: api
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/api/openapi-spec/swagger.json#L52987
+    supports: [update-template, pause-rollout, resume-rollout]
+    locator: PATCH /apis/apps/v1/namespaces/{namespace}/deployments/{name}
+    scope: API route and operation identity only.
+  readappsv1namespaceddeployment:
+    title: readAppsV1NamespacedDeployment
+    kind: api
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/api/openapi-spec/swagger.json#L52931
+    supports: [inspect-rollout]
+    locator: GET /apis/apps/v1/namespaces/{namespace}/deployments/{name}
+    scope: API route and operation identity only.
+  createappsv1namespacedstatefulset:
+    title: createAppsV1NamespacedStatefulSet
+    kind: api
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/api/openapi-spec/swagger.json#L54576
+    supports: [choose-ordinals, prepare-claims]
+    locator: POST /apis/apps/v1/namespaces/{namespace}/statefulsets
+    scope: API route and operation identity only.
+  patchappsv1namespacedstatefulset:
+    title: patchAppsV1NamespacedStatefulSet
+    kind: api
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/api/openapi-spec/swagger.json#L54775
+    supports: [partition-update]
+    locator: PATCH /apis/apps/v1/namespaces/{namespace}/statefulsets/{name}
+    scope: API route and operation identity only.
+  createcorev1namespacedpod:
+    title: createCoreV1NamespacedPod
+    kind: api
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/api/openapi-spec/swagger.json#L29108
+    supports: [submit-pod]
+    locator: POST /api/v1/namespaces/{namespace}/pods
+    scope: API route and operation identity only.
+  createcorev1namespacedpodbinding:
+    title: createCoreV1NamespacedPodBinding
+    kind: api
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/api/openapi-spec/swagger.json#L29574
+    supports: [bind-pod]
+    locator: POST /api/v1/namespaces/{namespace}/pods/{name}/binding
+    scope: API route and operation identity only.
+  readcorev1namespacedpod:
+    title: readCoreV1NamespacedPod
+    kind: api
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/api/openapi-spec/swagger.json#L29251
+    supports: [inspect-pod]
+    locator: GET /api/v1/namespaces/{namespace}/pods/{name}
+    scope: API route and operation identity only.
+  createcorev1namespacedpodeviction:
+    title: createCoreV1NamespacedPodEviction
+    kind: api
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/api/openapi-spec/swagger.json#L30055
+    supports: [request-eviction, request-eviction-toomanyrequests]
+    locator: POST /api/v1/namespaces/{namespace}/pods/{name}/eviction
+    scope: API route and operation identity only.
+  createcorev1namespacedservice:
+    title: createCoreV1NamespacedService
+    kind: api
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/api/openapi-spec/swagger.json#L34643
+    supports:
+      - create-service
+      - headless-service
+      - expose-node-port
+      - expose-node-port-unavailable
+    locator: POST /api/v1/namespaces/{namespace}/services
+    scope: API route and operation identity only.
+  listdiscoveryv1namespacedendpointslice:
+    title: listDiscoveryV1NamespacedEndpointSlice
+    kind: api
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/api/openapi-spec/swagger.json#L69073
+    supports: [read-backends]
+    locator: GET /apis/discovery.k8s.io/v1/namespaces/{namespace}/endpointslices
+    scope: API route and operation identity only.
+  createnetworkingv1namespacednetworkpolicy:
+    title: createNetworkingV1NamespacedNetworkPolicy
+    kind: api
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/api/openapi-spec/swagger.json#L77508
+    supports: [isolate-ingress, restrict-egress]
+    locator: POST /apis/networking.k8s.io/v1/namespaces/{namespace}/networkpolicies
+    scope: API route and operation identity only.
+  createcorev1namespacedpersistentvolumeclaim:
+    title: createCoreV1NamespacedPersistentVolumeClaim
+    kind: api
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/api/openapi-spec/swagger.json#L28408
+    supports: [request-claim]
+    locator: POST /api/v1/namespaces/{namespace}/persistentvolumeclaims
+    scope: API route and operation identity only.
+  patchcorev1namespacedpersistentvolumeclaim:
+    title: patchCoreV1NamespacedPersistentVolumeClaim
+    kind: api
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/api/openapi-spec/swagger.json#L28607
+    supports: [expand-claim]
+    locator: PATCH /api/v1/namespaces/{namespace}/persistentvolumeclaims/{name}
+    scope: API route and operation identity only.
+  readcorev1namespacedpersistentvolumeclaim:
+    title: readCoreV1NamespacedPersistentVolumeClaim
+    kind: api
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/api/openapi-spec/swagger.json#L28551
+    supports: [inspect-capacity]
+    locator: GET /api/v1/namespaces/{namespace}/persistentvolumeclaims/{name}
+    scope: API route and operation identity only.
+  patchcorev1namespacedconfigmap:
+    title: patchCoreV1NamespacedConfigMap
+    kind: api
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/api/openapi-spec/swagger.json#L26583
+    supports: [lock-config, lock-config-immutable]
+    locator: PATCH /api/v1/namespaces/{namespace}/configmaps/{name}
+    scope: API route and operation identity only.
+  createrbacauthorizationv1namespacedrolebinding:
+    title: createRbacAuthorizationV1NamespacedRoleBinding
+    kind: api
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/api/openapi-spec/swagger.json#L82690
+    supports: [bind-role]
+    locator: POST /apis/rbac.authorization.k8s.io/v1/namespaces/{namespace}/rolebindings
+    scope: API route and operation identity only.
+  readcorev1namespacedresourcequota:
+    title: readCoreV1NamespacedResourceQuota
+    kind: api
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/api/openapi-spec/swagger.json#L32981
+    supports: [limit-consumption]
+    locator: GET /api/v1/namespaces/{namespace}/resourcequotas/{name}
+    scope: API route and operation identity only.
+  deletecorev1namespace:
+    title: deleteCoreV1Namespace
+    kind: api
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/api/openapi-spec/swagger.json#L35675
+    supports: [terminate-namespace]
+    locator: DELETE /api/v1/namespaces/{name}
+    scope: API route and operation identity only.
+
+notes:
+  issue: https://github.com/kubernetes/kubernetes/issues/102959
+  question: Can a second Pod appear even though the operator has set the retry limit to zero?
+  scope: The Job type summarizes status and configuration within one namespace. A retry limit
+    constrains counted failures and cannot guarantee exactly one execution.
+  history:
+    - flow: handle-counted-failure
+      url: https://github.com/kubernetes/kubernetes/issues/102959
+      question: Does a retry limit imply exactly one Pod or only limit counted failures?
+      discussion: https://github.com/kubernetes/kubernetes/issues/102959#issuecomment-1192077454
+      finding: A limit bounds counted failures. Pod creation, failure observation and terminal conditions
+        occur at different times.
+    - flow: avoid-overlap
+      url: https://github.com/kubernetes/kubernetes/issues/58748
+      question: Could stale status allow a second Job while the first is running?
+      discussion: https://github.com/kubernetes/kubernetes/issues/58748#issuecomment-650287204
+      finding: Forbid consults observed active Jobs. The controller explicitly notes that stale observations
+        can still allow overlap.
+    - flow: wait-for-predecessor
+      url: https://github.com/kubernetes/kubernetes/issues/67250
+      question: What can prevent a bad ordered rollout from advancing even after a template repair?
+      discussion: https://github.com/kubernetes/kubernetes/issues/67250#issuecomment-5026091126
+      finding: An unhealthy member can block ordered progress. The Recreate alternative at this revision waits
+        for full termination and depends on the effective feature gate.
+    - flow: publish-endpoint
+      url: https://github.com/kubernetes/kubernetes/issues/121209
+      question: Can an endpoint still be serving while terminating?
+      discussion: https://github.com/kubernetes/kubernetes/issues/121209#issuecomment-1784126828
+      finding: The publication override changes ready independently of serving. Successful traffic also depends
+        on downstream consumers.
+    - flow: inspect-capacity
+      url: https://github.com/kubernetes/kubernetes/issues/61259
+      question: When should a requested size become visible as actual capacity?
+      finding: A Bound claim reports its observed capacity separately from requested storage. Actual expansion
+        depends on the storage implementation.
+    - flow: detect-stall
+      url: https://github.com/kubernetes/kubernetes/issues/106054
+      question: What makes a rollout deadline apply after a Deployment has already completed?
+      discussion: https://github.com/kubernetes/kubernetes/issues/106054#issuecomment-1403920159
+      finding: The deadline is for rollout progress. It is not a general alarm for subsequent application
+        health.
+  boundary: Resource types are projections of selected fields and derived decisions. Each namespaced example
+    uses one namespace unless specified. An observed condition is scoped to one reconciliation pass. Driver
+    behavior, provider implementations and real-time cluster guarantees are outside these examples.
+  identity: Each workload scenario uses one namespace, including the projected Service and Endpoint records.
+    Resource versions, logical names and UIDs serve different purposes.
+  revision: 0e29604183f53c11154cbe6d48b7a4ab79f06fd4

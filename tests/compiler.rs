@@ -96,8 +96,152 @@ fn check_requires_one_file_or_directory() {
     cli(&["check"], false);
     cli(&["check", ENTRY, ENTRY], false);
     assert_eq!(cli(&["check", ENTRY], true).lines().count(), 1);
+}
+
+#[test]
+fn example_catalog_includes_visual_and_non_visual_products() -> Result<()> {
     let output = cli(&["check", "examples"], true);
-    assert_eq!(output.lines().count(), 10, "{output}");
+    assert_eq!(output.lines().count(), 15, "{output}");
+
+    let mut visual = 0;
+    let mut non_visual = BTreeSet::new();
+    for dir in fs::read_dir("examples")? {
+        let path = dir?.path().join("main.yaml");
+        if !path.is_file() {
+            continue;
+        }
+        let entry = read_yaml(&path)?;
+        if let Some(platforms) = entry.get("platforms") {
+            assert!(platforms.get("web").is_some() && platforms.get("ios").is_some());
+            visual += 1;
+        } else {
+            non_visual.insert(entry["product"]["name"].as_str().unwrap().to_owned());
+        }
+    }
+    assert_eq!(visual, 10);
+    assert_eq!(
+        non_visual,
+        BTreeSet::from(
+            [
+                "Docker Compose",
+                "GitHub Actions runner",
+                "Kubernetes",
+                "Redis",
+                "pandas",
+            ]
+            .map(String::from)
+        )
+    );
+    Ok(())
+}
+
+#[test]
+fn product_journeys_reach_their_actions_and_checks_across_features() -> Result<()> {
+    let journeys = [
+        (
+            "eventbrite",
+            "run-admission",
+            "buy-ticket",
+            "issueOrder",
+            "buy",
+        ),
+        (
+            "docker-compose",
+            "test-release",
+            "capture-fast-exit",
+            "monitorExit",
+            "capture-fast-exit",
+        ),
+        (
+            "redis",
+            "handoff-idle-work",
+            "receive-entry",
+            "readNewEntry",
+            "pending",
+        ),
+        (
+            "pandas",
+            "report-orders",
+            "enrich-records",
+            "leftMerge",
+            "duplicate",
+        ),
+        (
+            "kubernetes",
+            "publish-and-drain",
+            "mark-ready",
+            "confirmReady",
+            "mark-ready",
+        ),
+        (
+            "github-actions-runner",
+            "ephemeral-job",
+            "finish-job",
+            "reportJob",
+            "finish-job",
+        ),
+    ];
+    for (package, journey, component, action, check) in journeys {
+        let spec = Spec::load(&Path::new("examples").join(package).join("main.yaml"))?;
+        assert!(
+            spec.reachable_actions(journey)?.contains(action),
+            "{package}"
+        );
+        assert!(
+            spec.impact(component)?.flows.iter().any(|f| f == journey),
+            "{package}"
+        );
+        assert_eq!(spec.actions()[action]["flow"], component, "{package}");
+        assert!(
+            spec.view()["checks"][check]["actions"]
+                .as_array()
+                .unwrap()
+                .contains(&json!(action)),
+            "{package}"
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn open_source_examples_link_their_claims_to_the_reviewed_revision() -> Result<()> {
+    for package in [
+        "docker-compose",
+        "redis",
+        "pandas",
+        "kubernetes",
+        "github-actions-runner",
+    ] {
+        let spec = Spec::load(&Path::new("examples").join(package).join("main.yaml"))?;
+        let model = &spec.state()["includes"]["model"]["document"];
+        let revision = model["notes"]["revision"].as_str().unwrap();
+        assert_eq!(revision.len(), 40, "{package}");
+        let pin = format!("/blob/{revision}/");
+        let mut supported = BTreeSet::new();
+        for source in model["sources"].as_object().unwrap().values() {
+            if source["url"].as_str().is_some_and(|url| url.contains(&pin)) {
+                for id in source["supports"].as_array().unwrap() {
+                    supported.insert(id.as_str().unwrap());
+                }
+            }
+        }
+        for (id, check) in spec.view()["checks"].as_object().unwrap() {
+            if check["basis"] == "documented" {
+                assert!(
+                    supported.contains(id.as_str()),
+                    "{package} missing evidence for {id}"
+                );
+            }
+        }
+        for entry in model["notes"]["history"].as_array().unwrap() {
+            let flow = entry["flow"].as_str().unwrap();
+            assert!(
+                spec.view()["flows"].get(flow).is_some(),
+                "{package} missing {flow}"
+            );
+        }
+    }
+    Ok(())
 }
 
 #[test]

@@ -1,0 +1,1766 @@
+format: spec/product
+
+product:
+  name: GitHub Actions runner
+  purpose: Accept assigned jobs, prepare their execution environments, run actions and report results before releasing resources.
+  roles:
+    runner: The worker executing an assigned job.
+    step: A shell step or action running inside that job.
+    action: An action invocation with scoped inputs, state and optional cleanup.
+    administrator: Configures the self-hosted runner and its local workspace policy.
+    listener: Maintains the session, accepts jobs and coordinates worker processes.
+    service: Supplies job messages and receives completion reports.
+    author: Defines the job steps, actions, environments and status conditions.
+
+features:
+  execute-steps:
+    goal: Decide which steps run and preserve the outcome of each attempt.
+    flows:
+      run-build:
+        as: runner
+        story: Run a build, record its result and choose which follow-up step should run.
+        steps:
+          - build: Execute the build step with its configured continue-on-error setting.
+          - record: {use: record-failure, when: The build failed.}
+          - inspect: {as: step, use: inspect-result, when: A reporting step runs with always().}
+          - next: {use: evaluate-step, intent: Check the next step against the current job status.}
+
+      evaluate-step:
+        as: runner
+        story: Choose between a normal follow-up step and a diagnostic step after a failure.
+        steps:
+          - decide: {perform: evaluateCondition}
+          - skip: Mark the step skipped if the condition is false.
+        checks:
+          default-success:
+            when: A previous step failed without continue-on-error and the job is not cancelled.
+            expect: The default success condition skips normal work. An explicit failure() condition
+              permits diagnostics and always() permits a final report.
+            basis: documented
+        actions:
+          evaluateCondition:
+            kind: query
+            allow: [runner]
+            inputs: {condition: Condition, jobStatus: Status}
+            result: Flag
+
+      record-failure:
+        as: runner
+        story: Record both the original failure and the result after applying continue-on-error.
+        steps:
+          - record: {perform: completeFailedStep}
+        checks:
+          tolerated:
+            when: The failed step has continue-on-error enabled.
+            expect: Its outcome remains failure and its conclusion becomes success.
+            basis: documented
+          blocking:
+            when: The failed step has continue-on-error disabled.
+            expect: Both outcome and conclusion are failure.
+            basis: documented
+        actions:
+          completeFailedStep:
+            kind: command
+            allow: [runner]
+            inputs: {id: Id, continueOnError: Flag}
+            result: StepResult
+            changes:
+              - {entity: StepResult, field: outcome, from: null, to: failure}
+              - {entity: StepResult, field: conclusion, from: null, to: success, when: Failure is tolerated.}
+              - {entity: StepResult, field: conclusion, from: null, to: failure, when: Failure is blocking.}
+
+      inspect-result:
+        as: step
+        story: Read the outcome and conclusion of a completed step using its ID.
+        steps:
+          - lookup: {perform: readResult}
+        actions:
+          readResult:
+            kind: query
+            allow: [step]
+            inputs: {id: Id}
+            result: StepResult
+            checks: [tolerated, blocking]
+
+  share-job-data:
+    goal: Give later steps the environment, tools and output values they need.
+    flows:
+      share-build-summary:
+        as: step
+        story: Publish a multiline build summary through GITHUB_ENV.
+        when: A shell step writes one new variable named BUILD_SUMMARY.
+        steps:
+          - write: Append the variable name, delimiter, value and closing delimiter to GITHUB_ENV.
+          - apply: {as: runner, perform: importEnvironmentFile}
+          - read: {perform: readSummary, when: A later step runs after the entry was accepted.}
+        checks:
+          visibility:
+            when: The entry has a matching closing delimiter on its own line.
+            expect: Writing the file leaves the current shell unchanged. Later steps in the job see the value.
+            basis: documented
+          malformed:
+            when: The file ends after a newline without a matching delimiter.
+            expect: Report an invalid multiline entry and leave BUILD_SUMMARY unset.
+            basis: documented
+        actions:
+          importEnvironmentFile:
+            kind: command
+            allow: [runner]
+            inputs: {contents: Text}
+            result: Environment
+            errors: {missing_delimiter: malformed}
+          readSummary:
+            kind: query
+            allow: [step]
+            result: Text
+            checks: [visibility]
+
+      add-tool-directory:
+        as: step
+        story: Put a tool directory at the front of the search path for the next step.
+        steps:
+          - write: Append the directory to GITHUB_PATH.
+          - apply: {as: runner, perform: prependPath}
+        checks:
+          next-path:
+            expect: The current step keeps its original PATH. Subsequent steps in the same job see
+              the new directory ahead of existing entries.
+            basis: documented
+        actions:
+          prependPath:
+            kind: command
+            allow: [runner]
+            inputs: {directory: Text}
+            result: Text[]
+
+      publish-output:
+        as: step
+        story: Publish a build version for a later step to consume by name.
+        when: The producing step has an ID.
+        steps:
+          - write: Append the version name and value to GITHUB_OUTPUT.
+          - publish: {as: runner, perform: setOutput}
+          - consume: {use: read-output}
+        checks:
+          identified-output:
+            expect: A subsequent step can read the named output under the producing step's ID.
+            basis: documented
+        actions:
+          setOutput:
+            kind: command
+            allow: [runner]
+            inputs: {step: Id, name: Id, value: Text}
+            result: Output
+
+      read-output:
+        as: step
+        story: Resolve the version from the steps context of this job.
+        steps:
+          - lookup: {perform: readOutput}
+        actions:
+          readOutput:
+            kind: query
+            allow: [step]
+            inputs: {step: Id, name: Id}
+            result: Text
+            checks: [identified-output]
+
+  clean-up-actions:
+    goal: Preserve action-specific state until the matching cleanup script runs.
+    flows:
+      run-action:
+        as: runner
+        story: Run an action that creates a temporary directory and schedules its removal.
+        steps:
+          - register: Register the post script declared in the action metadata.
+          - save: {as: action, use: save-state}
+          - cleanup: {use: run-post}
+
+      save-state:
+        as: action
+        story: Save a temporary path for the post script of this action invocation.
+        steps:
+          - write: Write the path under the name workdir in GITHUB_STATE.
+          - save: {as: runner, perform: saveActionState}
+        checks:
+          isolated:
+            expect: The matching post script receives STATE_workdir. Other action invocations cannot
+              read the value through their own action state.
+            basis: documented
+        actions:
+          saveActionState:
+            kind: command
+            allow: [runner]
+            inputs: {invocation: Id, workdir: Text}
+            result: ActionState
+
+      run-post:
+        as: runner
+        story: Decide whether to run the registered post script at the end of the job.
+        steps:
+          - evaluate: {perform: evaluatePost}
+          - restore: {as: action, perform: readWorkdir, when: The post condition passes.}
+          - remove: {as: action, intent: Remove the saved directory., when: The post script has a saved path.}
+        checks:
+          post-condition:
+            expect: The default post-if is always(). An explicit status condition evaluates the job status.
+            basis: documented
+        actions:
+          evaluatePost:
+            kind: query
+            allow: [runner]
+            inputs: {condition: Condition, jobStatus: Status}
+            result: Flag
+          readWorkdir:
+            kind: query
+            allow: [action]
+            inputs: {invocation: Id}
+            result: Text
+            checks: [isolated]
+
+  register-runner:
+    goal: Prepare a runner installation and keep local configuration separate from a live session.
+    flows:
+      commission-worker:
+        as: administrator
+        story: Prepare a machine, register it in a group and open its first session.
+        steps:
+          - warm: {use: prepare-binaries}
+          - settings: {use: select-labels}
+          - register: {use: configure-runner}
+          - listen: {as: listener, use: open-session}
+
+      prepare-binaries:
+        as: administrator
+        story: Warm up the listener before adding a machine to the pool.
+        steps:
+          - warm-up: {perform: warmUp}
+        checks:
+          prepare-binaries:
+            expect: Warmup visits runner assemblies and prepares their methods before the machine starts receiving
+              jobs.
+            basis: documented
+        actions:
+          warmUp:
+            kind: command
+            allow: [administrator]
+            inputs: {directory: Id}
+            result: ExitCode
+
+      select-labels:
+        as: administrator
+        story: Select custom placement labels for a runner without default labels.
+        steps:
+          - validate-labels: {perform: validateLabels}
+        checks:
+          select-labels:
+            expect: Disabling the defaults succeeds with custom labels.
+            basis: documented
+          select-labels-missing-labels:
+            when: Default labels are disabled and the custom set is empty.
+            expect: Reject configuration.
+            basis: documented
+        actions:
+          validateLabels:
+            kind: query
+            allow: [administrator]
+            inputs: {defaults: Flag, custom: Labels}
+            result: Labels
+            errors: {missing_labels: select-labels-missing-labels}
+
+      configure-runner:
+        as: administrator
+        story: Register a machine in a selected runner group.
+        steps:
+          - register-runner: {perform: registerRunner}
+        checks:
+          configure-runner:
+            expect: Successful configuration saves settings for the selected runner.
+            basis: documented
+          configure-runner-missing-group:
+            when: The requested runner group cannot be found.
+            expect: Fail configuration before accepting work.
+            basis: documented
+        actions:
+          registerRunner:
+            kind: command
+            allow: [administrator]
+            inputs: {name: Id, group: Id, labels: Labels, mode: Mode}
+            result: Installation
+            errors: {missing_group: configure-runner-missing-group}
+            changes:
+              - entity: Installation
+                field: state
+                from: unconfigured
+                to: configured
+                when: Registration succeeds.
+
+      install-service:
+        as: administrator
+        story: Arrange for the configured listener to run as a service.
+        steps:
+          - configure-service: {perform: configureService}
+        checks:
+          install-service:
+            expect: On a supported platform, service installation uses the existing runner configuration.
+            basis: documented
+          install-service-unconfigured:
+            when: The runner has no saved configuration.
+            expect: Fail service installation.
+            basis: documented
+        actions:
+          configureService:
+            kind: command
+            allow: [administrator]
+            inputs: {installation: Installation}
+            result: Flag
+            errors: {unconfigured: install-service-unconfigured}
+
+      remove-local-settings:
+        as: administrator
+        story: Retire a local installation whose server registration is no longer available.
+        steps:
+          - remove-local: {perform: removeLocal}
+        checks:
+          remove-local-settings:
+            expect: The local removal path clears the runner configuration on disk.
+            basis: documented
+        actions:
+          removeLocal:
+            kind: command
+            allow: [administrator]
+            inputs: {id: Id}
+            result: Flag
+            changes:
+              - entity: Installation
+                field: state
+                from:
+                  - configured
+                  - stopped
+                to: unconfigured
+
+  dispatch-work:
+    goal: Coordinate a listener session, a leased job and a single worker process.
+    flows:
+      ephemeral-job:
+        as: listener
+        story: Accept one job on an ephemeral machine and clear its local registration after completion.
+        steps:
+          - listen: {use: open-session}
+          - receive: {use: accept-single}
+          - acquire:
+              use: acknowledge-request
+              intent: Acknowledge when requested. On a missing ephemeral request proceed directly to cleanup.
+          - worker: {use: dispatch-worker, when: Acquisition succeeded.}
+          - lease: {use: renew-request, when: The dispatched job is running.}
+          - execute: {as: runner, use: run-build, when: The worker has started.}
+          - report: {as: runner, use: finish-job, when: The worker has a result.}
+          - close: {use: close-session}
+          - cleanup: {use: clear-ephemeral}
+
+      open-session:
+        as: listener
+        story: Open a listener session before retrieving work.
+        steps:
+          - open-session: {perform: openSession}
+          - switch:
+              when: The service returns a migration instruction.
+              use: migrate-listener
+        checks:
+          open-session:
+            expect: A configured listener creates a session and uses it to obtain job messages.
+            basis: documented
+        actions:
+          openSession:
+            kind: command
+            allow: [listener]
+            inputs: {runner: Installation}
+            result: Id
+            changes:
+              - entity: Installation
+                field: state
+                from: configured
+                to: listening
+                when: Session creation succeeds.
+            service: jobService
+
+      migrate-listener:
+        as: listener
+        story: Keep receiving work when the service directs the listener to a broker.
+        steps:
+          - switch-broker: {perform: switchBroker}
+        checks:
+          migrate-listener:
+            expect: A broker migration message changes the source of subsequent messages. The migration control
+              message is not dispatched as a job.
+            basis: documented
+        actions:
+          switchBroker:
+            kind: command
+            allow: [listener]
+            inputs: {session: Id}
+            result: Id
+
+      accept-single:
+        as: listener
+        story: Restrict a single-use listener to its first assigned job.
+        steps:
+          - take-job: {perform: takeJob}
+        checks:
+          accept-single:
+            expect: Run-once mode dispatches only the first job while waiting for completion, even when another
+              request arrives.
+            basis: documented
+        actions:
+          takeJob:
+            kind: command
+            allow: [listener]
+            inputs: {installation: Installation}
+            result: Assignment
+            changes:
+              - entity: Installation
+                field: state
+                from: listening
+                to: busy
+                when: A job is accepted.
+
+      acknowledge-request:
+        as: listener
+        story: Handle a job that disappeared before the listener could acknowledge it.
+        steps:
+          - receive:
+              as: service
+              intent: Deliver a request reference with acknowledgement enabled.
+          - acknowledge: {perform: acknowledge}
+        checks:
+          vanished-ephemeral:
+            when: Acknowledgement is enabled and the service reports that the request no longer exists.
+            expect: An ephemeral listener exits successfully and proceeds to local cleanup.
+            basis: documented
+          vanished-persistent:
+            when: The same acknowledgement fails on a persistent listener.
+            expect: Log the failed acknowledgement and continue acquisition.
+            basis: documented
+        actions:
+          acknowledge:
+            kind: command
+            allow: [listener]
+            inputs: {id: Id, mode: Mode}
+            result: Flag
+            service: jobService
+
+      dispatch-worker:
+        as: listener
+        story: Hand the acquired job to the worker process.
+        steps:
+          - launch-worker: {perform: launchWorker}
+        checks:
+          dispatch-worker:
+            expect: The dispatcher sends the assigned job to a worker that processes the job message.
+            basis: documented
+        actions:
+          launchWorker:
+            kind: command
+            allow: [listener]
+            inputs: {request: Assignment}
+            result: Assignment
+            changes:
+              - entity: Assignment
+                field: phase
+                from: assigned
+                to: running
+
+      renew-request:
+        as: listener
+        story: Maintain ownership while the job executes.
+        steps:
+          - renew-lease: {perform: renewLease}
+          - retry:
+              when: The failure was transient and the request remains live.
+              perform: renewLease
+        checks:
+          renew-request:
+            expect: A transient failure may recover on retry. A missing job or expired job token stops renewal.
+            basis: documented
+        actions:
+          renewLease:
+            kind: command
+            allow: [listener]
+            inputs: {job: Id}
+            result: Flag
+            service: jobService
+
+      close-session:
+        as: listener
+        story: End polling and release a listener session.
+        steps:
+          - end-session: {perform: endSession}
+        checks:
+          close-session:
+            expect: During single-use shutdown a session deletion exception is tolerated because server-side removal
+              may already have occurred.
+            basis: documented
+        actions:
+          endSession:
+            kind: command
+            allow: [listener]
+            inputs: {session: Id}
+            result: Flag
+            changes:
+              - entity: Installation
+                field: state
+                from:
+                  - busy
+                  - listening
+                to: stopped
+                when: Polling ends.
+            service: jobService
+
+      clear-ephemeral:
+        as: listener
+        story: Clear local state at the end of a single-use assignment.
+        steps:
+          - cleanup-installation: {perform: cleanupInstallation}
+        checks:
+          clear-ephemeral:
+            expect: An ephemeral listener clears local configuration after run-once completion. A server-side
+              not-found cleanup signal is an independent reason to clean up.
+            basis: documented
+        actions:
+          cleanupInstallation:
+            kind: command
+            allow: [listener]
+            inputs: {installation: Installation}
+            result: Flag
+            changes:
+              - entity: Installation
+                field: state
+                from: stopped
+                to: unconfigured
+                when: Local configuration is removed.
+
+      assess-update:
+        as: listener
+        story: Compare the requested update to the installed version.
+        steps:
+          - needs-update: {perform: needsUpdate}
+        checks:
+          assess-update:
+            expect: An older version offered by the update service is not applied.
+            basis: documented
+        actions:
+          needsUpdate:
+            kind: query
+            allow: [listener]
+            inputs: {installed: Id, requested: Id}
+            result: Flag
+
+      stage-update:
+        as: listener
+        story: Prepare a new runner package when an update is requested.
+        steps:
+          - compare: {use: assess-update}
+          - stage-update: {perform: stageUpdate}
+          - retry:
+              when: A transient download error occurred.
+              intent: Retry the download before applying the package.
+        checks:
+          stage-update:
+            expect: The updater retries transient download failures and validates the downloaded package against
+              the supplied digest.
+            basis: documented
+        actions:
+          stageUpdate:
+            kind: command
+            allow: [listener]
+            inputs: {version: Id, digest: Id}
+            result: Flag
+
+  prepare-environment:
+    goal: Prepare job paths, repository tracking and a clean workspace for the assigned job.
+    flows:
+      start-assignment:
+        as: runner
+        story: Set up a reused machine before evaluating the user’s first step.
+        steps:
+          - clean: {use: prepare-workspace}
+          - track: {use: record-repository}
+          - hook: {when: The administrator configured a pre-job hook., use: start-hook}
+          - event: {use: write-event}
+          - environment: {use: resolve-environment}
+
+      prepare-workspace:
+        as: runner
+        story: Select the requested cleanup scope on a reused runner.
+        steps:
+          - locate: Load the tracking record left by the previous job on this machine.
+          - prepare-workspace: {perform: prepareWorkspace}
+        checks:
+          all-files:
+            when: Clean is all.
+            expect: Recreate the pipeline directory including the workspace.
+            basis: documented
+          only-resources:
+            when: Clean is resources.
+            expect: Clean the tracked repository directories.
+            basis: documented
+          only-outputs:
+            when: Clean is outputs.
+            expect: Retain tracked repositories and remove other output directories under the pipeline root.
+            basis: documented
+        actions:
+          prepareWorkspace:
+            kind: command
+            allow: [runner]
+            inputs: {repository: Id, clean: Clean}
+            result: Workspace
+
+      record-repository:
+        as: runner
+        story: Track a checkout and optionally make it the job workspace.
+        steps:
+          - track-repository: {perform: trackRepository}
+        checks:
+          record-repository:
+            expect: Updating a non-workspace repository preserves the current job workspace. A workspace repository
+              changes the workspace location.
+            basis: documented
+          record-repository-invalid-path:
+            when: The repository directory falls outside the pipeline directory.
+            expect: Reject the directory update.
+            basis: documented
+        actions:
+          trackRepository:
+            kind: command
+            allow: [runner]
+            inputs: {root: Id, repository: Id, workspace: Flag}
+            result: Workspace
+            errors: {invalid_path: record-repository-invalid-path}
+
+      start-hook:
+        as: runner
+        story: Run site-specific preparation before user steps.
+        steps:
+          - run-start-hook: {perform: runStartHook}
+        checks:
+          start-hook:
+            expect: A configured job-started hook runs synchronously before the user steps.
+            basis: documented
+          start-hook-nonzero:
+            when: The start hook exits unsuccessfully.
+            expect: Fail setup before normal job steps run.
+            basis: documented
+        actions:
+          runStartHook:
+            kind: command
+            allow: [runner]
+            inputs: {path: Id}
+            result: ExitCode
+            errors: {nonzero: start-hook-nonzero}
+
+      write-event:
+        as: runner
+        story: Make the event payload available to an action.
+        steps:
+          - write-event: {perform: writeEvent}
+        checks:
+          write-event:
+            expect: The runner serializes the event to a workspace temporary file and exposes the event path to
+              the action.
+            basis: documented
+        actions:
+          writeEvent:
+            kind: command
+            allow: [runner]
+            inputs: {payload: Text}
+            result: Id
+
+      resolve-environment:
+        as: runner
+        story: Resolve an environment variable at job and step scope.
+        steps:
+          - step-environment: {perform: stepEnvironment}
+        checks:
+          resolve-environment:
+            expect: A step override shadows the job value for that step. A later step receives its own environment
+              context.
+            basis: documented
+        actions:
+          stepEnvironment:
+            kind: query
+            allow: [runner]
+            inputs: {job: Mapping, step: Mapping}
+            result: Mapping
+
+  container-jobs:
+    goal: Prepare the job and its service containers and release their shared resources.
+    flows:
+      database-backed-build:
+        as: runner
+        story: Prepare an isolated network, check the database and run the test job.
+        steps:
+          - network: {use: connect-containers}
+          - gate: {use: check-service}
+          - integration: {when: The service is usable., use: run-build}
+          - cleanup: {use: stop-containers}
+
+      connect-containers:
+        as: runner
+        story: Make job and service containers reachable by their job-local names.
+        steps:
+          - start-containers: {perform: startContainers}
+        checks:
+          connect-containers:
+            expect: The Docker provider creates a job-specific network, connects the containers to it and arranges
+              later cleanup.
+            basis: documented
+        actions:
+          startContainers:
+            kind: command
+            allow: [runner]
+            inputs: {job: Id, services: 'Id[]'}
+            result: ServiceContainer[]
+            service: containers
+
+      check-service:
+        as: runner
+        story: Wait for a dependency to be usable before running job steps.
+        steps:
+          - wait-for-service: {perform: waitForService}
+        checks:
+          service-healthy:
+            when: The configured health check reports healthy.
+            expect: Proceed with job setup.
+            basis: documented
+          no-healthcheck:
+            when: The service does not define a health check.
+            expect: Accept the service without waiting for a health transition.
+            basis: documented
+          check-service-unhealthy:
+            when: The health check reports an unhealthy dependency.
+            expect: Fail preparation and report the affected service.
+            basis: documented
+        actions:
+          waitForService:
+            kind: command
+            allow: [runner]
+            inputs: {service: ServiceContainer}
+            result: ServiceHealth
+            errors: {unhealthy: check-service-unhealthy}
+            changes:
+              - entity: ServiceContainer
+                field: health
+                from: starting
+                to: healthy
+                when: The configured check passes.
+              - entity: ServiceContainer
+                field: health
+                from: starting
+                to: unhealthy
+                when: The configured check fails.
+            service: containers
+
+      stop-containers:
+        as: runner
+        story: Free the job network after the services shut down.
+        steps:
+          - stop-containers: {perform: stopContainers}
+        checks:
+          stop-containers:
+            expect: The Docker provider stops the job’s containers before removing the shared network.
+            basis: documented
+        actions:
+          stopContainers:
+            kind: command
+            allow: [runner]
+            inputs: {services: 'ServiceContainer[]'}
+            result: Flag
+            service: containers
+
+      container-hooks:
+        as: runner
+        story: Allow a configured container provider to prepare the job.
+        steps:
+          - prepare-provider: {perform: prepareProvider}
+        checks:
+          container-hooks:
+            expect: When hooks are enabled the provider handles job preparation. The response supplies information
+              needed for subsequent execution.
+            basis: documented
+        actions:
+          prepareProvider:
+            kind: command
+            allow: [runner]
+            inputs: {job: Id, containers: 'Id[]'}
+            result: Mapping
+
+  execute-scripts:
+    goal: Choose a shell, resolve a working directory and report process outcomes.
+    flows:
+      run-test-script:
+        as: runner
+        story: Resolve a shell step and handle a failing process.
+        steps:
+          - cwd: {use: working-directory}
+          - shell: {use: select-shell}
+          - format: {use: script-arguments}
+          - env: {use: resolve-environment}
+          - execute: {use: execute-process}
+
+      working-directory:
+        as: runner
+        story: Run a build in a subdirectory of the workspace.
+        steps:
+          - set:
+              as: author
+              intent: Specify a job default and select an alternate directory for the build.
+          - working-directory: {perform: workingDirectory}
+        checks:
+          working-directory:
+            expect: An explicit step working-directory overrides the job default. A relative directory resolves
+              against the workspace.
+            basis: documented
+        actions:
+          workingDirectory:
+            kind: query
+            allow: [runner]
+            inputs: {workspace: Workspace, job: Text, step: Text}
+            result: Id
+
+      select-shell:
+        as: runner
+        story: Choose a host shell for a step without an explicit shell.
+        steps:
+          - default-shell: {perform: defaultShell}
+        checks:
+          select-shell:
+            expect: Windows prefers pwsh and falls back to powershell. On a non-Windows host the runner looks
+              for bash and then sh.
+            basis: documented
+        actions:
+          defaultShell:
+            kind: query
+            allow: [runner]
+            inputs: {windows: Flag, available: 'Id[]'}
+            result: Id
+
+      script-arguments:
+        as: runner
+        story: Use the correct script extension and failure policy.
+        steps:
+          - script-invocation: {perform: scriptInvocation}
+        checks:
+          script-arguments:
+            expect: Explicit bash uses a .sh file and enables -e and pipefail. sh uses -e. PowerShell uses a .ps1
+              file.
+            basis: documented
+        actions:
+          scriptInvocation:
+            kind: query
+            allow: [runner]
+            inputs: {shell: Shell}
+            result: Script
+
+      custom-shell:
+        as: runner
+        story: Check that the command template can accept a generated script path.
+        steps:
+          - choose:
+              as: author
+              intent: Supply a script interpreter and argument template.
+          - validate-shell: {perform: validateShell}
+        checks:
+          custom-shell:
+            expect: The custom argument format must accept the generated file at {0}.
+            basis: documented
+          custom-shell-missing-slot:
+            when: A nonstandard shell template omits {0}.
+            expect: Reject the invalid shell option before executing the script.
+            basis: documented
+        actions:
+          validateShell:
+            kind: query
+            allow: [runner]
+            inputs: {template: Text}
+            result: Flag
+            errors: {missing_slot: custom-shell-missing-slot}
+
+      execute-process:
+        as: runner
+        story: Record a nonzero result before a tolerance policy is applied.
+        steps:
+          - run-process: {perform: runProcess}
+          - policy: {when: The process returned a nonzero exit code., use: record-failure}
+        checks:
+          execute-process:
+            expect: The handler observes the process exit code and reports a nonzero exit as a step failure before
+              continue-on-error is evaluated.
+            basis: documented
+        actions:
+          runProcess:
+            kind: command
+            allow: [runner]
+            inputs: {script: Script, location: Id, environment: Mapping}
+            result: ExitCode
+            changes:
+              - entity: Task
+                field: state
+                from: running
+                to: failure
+                when: The process exits unsuccessfully before the tolerance policy is applied.
+              - entity: Task
+                field: state
+                from: running
+                to: success
+                when: Execution completes normally with exit code zero.
+
+      condition-error:
+        as: runner
+        story: Handle an exception while evaluating the condition itself.
+        steps:
+          - define:
+              as: author
+              intent: Give the step an expression that fails during evaluation.
+          - check-condition: {perform: checkCondition}
+        checks:
+          condition-error:
+            expect: A condition that evaluates to false skips the step. A condition evaluation error is a failure.
+            basis: documented
+        actions:
+          checkCondition:
+            kind: command
+            allow: [runner]
+            inputs: {expression: Text}
+            result: TaskState
+            changes:
+              - entity: Task
+                field: state
+                from: pending
+                to: skipped
+                when: The evaluated condition is false.
+              - entity: Task
+                field: state
+                from: pending
+                to: failure
+                when: Condition evaluation itself fails.
+
+      finish-after-error:
+        as: runner
+        story: Schedule diagnostics after an earlier failure.
+        steps:
+          - eligible-after-failure: {perform: eligibleAfterFailure}
+        checks:
+          finish-after-error:
+            expect: After failure, failure() and always() permit their matching follow-up steps. An implicit success
+              check prevents ordinary steps from running.
+            basis: documented
+        actions:
+          eligibleAfterFailure:
+            kind: query
+            allow: [runner]
+            inputs: {condition: Condition, status: Status}
+            result: Flag
+    uses: [run-build, record-failure]
+
+  control-execution:
+    goal: Distinguish job cancellation, step timeouts and concurrently running work.
+    flows:
+      cancel-build:
+        as: runner
+        story: Propagate a cancellation and give eligible cleanup steps a chance to finish.
+        steps:
+          - deliver: {as: listener, use: cancel-assignment}
+          - evaluate: {use: reevaluate-cancellation}
+          - interrupt: {when: The current step is no longer eligible., use: interrupt-step}
+          - cleanup: {when: The cleanup condition still holds., use: run-post}
+
+      cancel-assignment:
+        as: listener
+        story: Forward a service cancellation to the assigned worker.
+        steps:
+          - send-cancellation: {perform: sendCancellation}
+        checks:
+          cancel-assignment:
+            expect: The worker dispatches the cancellation to the active job.
+            basis: documented
+        actions:
+          sendCancellation:
+            kind: command
+            allow: [listener]
+            inputs: {job: Id}
+            result: Assignment
+            changes:
+              - entity: Assignment
+                field: phase
+                from: running
+                to: cancelling
+
+      reevaluate-cancellation:
+        as: runner
+        story: Decide whether the currently running step should continue.
+        steps:
+          - still-eligible: {perform: stillEligible}
+        checks:
+          reevaluate-cancellation:
+            expect: On job cancellation the runner reevaluates the condition. A still-true condition can continue.
+              Runner shutdown forces the condition false.
+            basis: documented
+        actions:
+          stillEligible:
+            kind: query
+            allow: [runner]
+            inputs: {expression: Text, shutdown: Flag}
+            result: Flag
+
+      interrupt-step:
+        as: runner
+        story: Record the interruption of an active step by job cancellation.
+        steps:
+          - cancel-step: {perform: cancelStep}
+        checks:
+          interrupt-step:
+            expect: A cancellation exception while the job cancellation token is signaled records a cancelled
+              step.
+            basis: documented
+        actions:
+          cancelStep:
+            kind: command
+            allow: [runner]
+            inputs: {step: Id}
+            result: StepResult
+            changes:
+              - entity: Task
+                field: state
+                from: running
+                to: cancelled
+                when: The job cancelled the step.
+
+      time-out-step:
+        as: runner
+        story: Enforce a positive step time limit.
+        steps:
+          - start:
+              as: author
+              intent: Set a positive timeout shorter than the work requires.
+          - limit-step: {perform: limitStep}
+          - next: {use: finish-after-error}
+        checks:
+          time-out-step:
+            expect: When the step token expires and the job is still active, the runner reports timeout as failure.
+            basis: documented
+        actions:
+          limitStep:
+            kind: command
+            allow: [runner]
+            inputs: {step: Id, timeout: Minutes}
+            result: StepResult
+            changes:
+              - entity: Task
+                field: state
+                from: running
+                to: failure
+                when: Only the step timed out.
+
+      coordinate-tasks:
+        as: runner
+        story: Run a background task alongside foreground work and account for its result.
+        when: The job message includes background step controls understood by this runner revision.
+        steps:
+          - start: {use: start-background}
+          - foreground: {use: run-test-script}
+          - join: {when: The result is required., use: wait-background}
+          - cancel: {when: The helper is no longer needed., use: cancel-background}
+          - finish: {use: join-remaining}
+
+      start-background:
+        as: runner
+        story: Start a long task without blocking subsequent foreground work.
+        steps:
+          - start-background: {perform: startBackground}
+        checks:
+          start-background:
+            expect: The next foreground step can run before the background task finishes.
+            basis: documented
+        actions:
+          startBackground:
+            kind: command
+            allow: [runner]
+            inputs: {id: Id}
+            result: Task
+            changes:
+              - entity: Task
+                field: state
+                from: pending
+                to: running
+
+      wait-background:
+        as: runner
+        story: Use the completion of a particular background step as a barrier.
+        steps:
+          - wait-for-background: {perform: waitForBackground}
+        checks:
+          wait-background:
+            expect: A wait blocks while its target is running. The target’s failure propagates at the wait.
+            basis: documented
+        actions:
+          waitForBackground:
+            kind: command
+            allow: [runner]
+            inputs: {id: Id}
+            result: TaskState
+
+      cancel-background:
+        as: runner
+        story: Stop a helper task without losing an earlier failure.
+        steps:
+          - cancel-background: {perform: cancelBackground}
+        checks:
+          cancel-background:
+            expect: An explicitly cancelled background step does not itself fail the job. Targeting an already
+              failed task for cancellation preserves the failure.
+            basis: documented
+        actions:
+          cancelBackground:
+            kind: command
+            allow: [runner]
+            inputs: {id: Id}
+            result: TaskState
+
+      join-remaining:
+        as: runner
+        story: Settle concurrent work before continuing past a wait-all step.
+        steps:
+          - join-background: {perform: joinBackground}
+        checks:
+          join-remaining:
+            expect: The all-target wait completes only after all targeted background steps finish.
+            basis: documented
+        actions:
+          joinBackground:
+            kind: command
+            allow: [runner]
+            inputs: {ids: 'Id[]'}
+            result: TaskState[]
+
+      interrupt-during-cleanup:
+        as: runner
+        story: Distinguish a user cancellation from a host shutdown.
+        steps:
+          - notify: {as: service, intent: Send a cancellation for the running job.}
+          - deliver: {as: listener, use: cancel-assignment}
+          - continue: {use: reevaluate-cancellation}
+          - stop:
+              when: The condition is false or the listener is shutting down.
+              use: interrupt-step
+          - report: {use: finish-job}
+
+  invoke-actions:
+    goal: Resolve an action’s inputs, execute nested steps with their own context and arrange post steps.
+    flows:
+      composite-invocation:
+        as: runner
+        story: Run a reusable action with nested steps and return a declared output.
+        steps:
+          - resolve: {use: resolve-action}
+          - inputs: {use: merge-inputs}
+          - scope: {use: scope-composite}
+          - steps: {use: evaluate-step}
+          - output: {use: return-composite}
+          - post: {use: select-composite-cleanup}
+
+      resolve-action:
+        as: runner
+        story: Prepare an action dependency before execution.
+        steps:
+          - prepare-action: {perform: prepareAction}
+        checks:
+          resolve-action:
+            expect: A container image action can be prepared by pulling its image. Preparation errors precede
+              invocation.
+            basis: documented
+        actions:
+          prepareAction:
+            kind: command
+            allow: [runner]
+            inputs: {reference: Id}
+            result: ResolvedAction
+
+      merge-inputs:
+        as: runner
+        story: Resolve supplied arguments against the action manifest.
+        steps:
+          - action-inputs: {perform: actionInputs}
+        checks:
+          merge-inputs:
+            expect: Explicit input values override defaults. Unspecified defaults fill gaps. An unexpected input
+              produces a warning.
+            basis: documented
+        actions:
+          actionInputs:
+            kind: query
+            allow: [runner]
+            inputs: {defaults: Mapping, supplied: Mapping}
+            result: Mapping
+
+      scope-composite:
+        as: runner
+        story: Keep internal step IDs local to one composite invocation.
+        steps:
+          - enter-composite: {perform: enterComposite}
+          - env: {use: merge-nested-environment}
+        checks:
+          scope-composite:
+            expect: Embedded steps receive their invocation’s inputs and sibling step context. Distinct invocations
+              can reuse internal IDs.
+            basis: documented
+        actions:
+          enterComposite:
+            kind: command
+            allow: [runner]
+            inputs: {invocation: Id, inputs: Mapping}
+            result: Mapping
+
+      return-composite:
+        as: runner
+        story: Expose a selected result from an embedded step.
+        steps:
+          - export-composite: {perform: exportComposite}
+        checks:
+          return-composite:
+            expect: The runner evaluates declared composite output expressions in the child context and sets the
+              named outputs on the parent action.
+            basis: documented
+        actions:
+          exportComposite:
+            kind: command
+            allow: [runner]
+            inputs: {invocation: Id, nested: Mapping}
+            result: Output[]
+
+      select-composite-cleanup:
+        as: runner
+        story: Skip nested post handlers for actions that never ran.
+        steps:
+          - composite-posts: {perform: compositePosts}
+        checks:
+          select-composite-cleanup:
+            expect: Only embedded steps that registered post work are eligible, retaining their registered conditions.
+            basis: documented
+        actions:
+          compositePosts:
+            kind: query
+            allow: [runner]
+            inputs: {invoked: 'Id[]', handlers: 'Id[]'}
+            result: Id[]
+
+      register-cleanup:
+        as: runner
+        story: Run cleanup in reverse registration order.
+        steps:
+          - first: Register A before B.
+          - push-cleanup: {perform: pushCleanup}
+          - last: {use: run-post}
+        checks:
+          register-cleanup:
+            expect: The root context keeps a stack of post steps. If A and then B register, B is considered before
+              A.
+            basis: documented
+        actions:
+          pushCleanup:
+            kind: command
+            allow: [runner]
+            inputs: {invocation: Id, condition: Text}
+            result: Id[]
+
+      merge-nested-environment:
+        as: runner
+        story: Invoke the same composite twice after updating an environment variable.
+        steps:
+          - write: {as: step, use: share-build-summary}
+          - nested-environment: {perform: nestedEnvironment}
+          - second:
+              perform: nestedEnvironment
+              intent: Repeat for the next invocation without an outer override.
+        checks:
+          merge-nested-environment:
+            expect: Start with current global values, apply only explicit composite overrides, then apply embedded-step
+              variables. An old inherited value must not overwrite a newly imported global value.
+            basis: documented
+        actions:
+          nestedEnvironment:
+            kind: query
+            allow: [runner]
+            inputs: {globalValues: Mapping, outer: Mapping, local: Mapping}
+            result: Mapping
+
+      tolerate-nested-failure:
+        as: runner
+        story: Allow a failing embedded action to continue inside a composite.
+        steps:
+          - configure:
+              as: author
+              intent: Enable continue-on-error on the inner action only.
+          - fail: Execute the failing embedded step.
+          - finish-embedded: {perform: finishEmbedded}
+          - observe: {as: step, use: inspect-result}
+        checks:
+          tolerate-nested-failure:
+            expect: The embedded handler applies continue-on-error before completing the step. A tolerated failure
+              has a failed outcome and a successful conclusion.
+            basis: documented
+        actions:
+          finishEmbedded:
+            kind: command
+            allow: [runner]
+            inputs: {step: Id, tolerate: Flag}
+            result: StepResult
+    uses: [run-action, save-state, run-post]
+
+  step-file-contracts:
+    goal: Exchange structured values through files with one writer step and a defined read boundary.
+    flows:
+      publish-build-data:
+        as: runner
+        story: Publish a multiline result and report it without leaking state between invocations.
+        steps:
+          - initialize: {use: rotate-files}
+          - env: {as: step, use: share-build-summary}
+          - paths: {as: step, use: add-tool-directory}
+          - state: {as: action, use: save-state}
+          - outputs: {as: step, use: publish-output}
+          - parse: {use: parse-file}
+          - read: {as: step, use: read-output}
+          - summary: {use: attach-summary}
+
+      rotate-files:
+        as: runner
+        story: Give each step a fresh path for its commands.
+        steps:
+          - initialize-files: {perform: initializeFiles}
+          - process: {when: The step emitted commands., use: parse-file}
+        checks:
+          rotate-files:
+            expect: The runner replaces previous command files, exposes fresh paths in the step context and translates
+              paths for a container step.
+            basis: documented
+        actions:
+          initializeFiles:
+            kind: command
+            allow: [runner]
+            inputs: {step: Id}
+            result: CommandFile[]
+
+      parse-file:
+        as: runner
+        story: Import multiple assignments without splitting a value containing an equals sign.
+        steps:
+          - write:
+              as: step
+              intent: Append a line containing a=b as the value, a blank line and a multiline record.
+          - parse-assignments: {perform: parseAssignments}
+        checks:
+          first-separator:
+            expect: Split NAME=a=b at the first equals sign and retain the value a=b. Skip empty lines and allow
+              empty values.
+            basis: documented
+          delimiter-line:
+            expect: A multiline record ends at the matching delimiter line. Interior line breaks are retained.
+            basis: documented
+          parse-file-unterminated:
+            when: The delimiter never occurs on a line of its own.
+            expect: Reject the record and report the missing delimiter.
+            basis: documented
+          parse-file-malformed-line:
+            when: A nonempty line matches neither assignment syntax.
+            expect: Report an invalid record.
+            basis: documented
+        actions:
+          parseAssignments:
+            kind: query
+            allow: [runner]
+            inputs: {contents: Text}
+            result: Mapping
+            errors: {unterminated: parse-file-unterminated, malformed_line: parse-file-malformed-line}
+
+      filter-environment:
+        as: runner
+        story: Report a prohibited runtime setting without installing it.
+        steps:
+          - filter-environment: {perform: filterEnvironment}
+        checks:
+          filter-environment:
+            expect: The environment file processor blocks NODE_OPTIONS and records an error for that entry. This
+              applies to simple and multiline forms.
+            basis: documented
+        actions:
+          filterEnvironment:
+            kind: command
+            allow: [runner]
+            inputs: {entries: Mapping}
+            result: Mapping
+
+      attach-summary:
+        as: runner
+        story: Make nonempty Markdown visible in the job result.
+        steps:
+          - write:
+              as: step
+              intent: Write a Markdown summary to the current step’s file.
+          - attach-summary: {perform: attachSummary}
+        checks:
+          attach-summary:
+            expect: The runner masks recognized secrets before attaching a valid summary. Empty files have no
+              attachment.
+            basis: documented
+          attach-summary-oversize:
+            when: The file exceeds 1,048,576 bytes.
+            expect: Record the size error and skip the attachment.
+            basis: documented
+        actions:
+          attachSummary:
+            kind: command
+            allow: [runner]
+            inputs: {step: Id, markdown: Text}
+            result: Summary
+            errors: {oversize: attach-summary-oversize}
+            changes:
+              - entity: Summary
+                field: attached
+                from: false
+                to: true
+                when: A scrubbed, nonempty summary within the size limit is attached.
+
+      handle-legacy-writes:
+        as: runner
+        story: Diagnose an older action that emits deprecated environment and path commands.
+        steps:
+          - process-legacy: {perform: processLegacy}
+        checks:
+          handle-legacy-writes:
+            expect: Current file commands are handled after the step. Legacy set-env and add-path commands are
+              rejected in the default configuration.
+            basis: documented
+        actions:
+          processLegacy:
+            kind: command
+            allow: [runner]
+            inputs: {name: Id, value: Text}
+            result: Flag
+
+      compatibility-output:
+        as: runner
+        story: Read results from an action emitting the older set-output and save-state commands.
+        steps:
+          - legacy-result: {perform: legacyResult}
+        checks:
+          compatibility-output:
+            expect: set-output associates a named result with the step. save-state stores invocation-local data
+              for its post handler.
+            basis: documented
+        actions:
+          legacyResult:
+            kind: command
+            allow: [runner]
+            inputs: {name: Id, value: Text}
+            result: Output
+    uses: [share-build-summary, add-tool-directory, publish-output, save-state]
+
+  interpret-logs:
+    goal: Preserve log meaning while handling commands, annotations and problem matchers.
+    flows:
+      annotate-build:
+        as: step
+        story: Interpret diagnostics only while the relevant problem matcher is active.
+        steps:
+          - group: {use: open-log-group}
+          - match: {use: add-matcher}
+          - issue: {use: report-issue}
+          - remove: {use: remove-matcher}
+          - close: {use: close-log-group}
+
+      mask-value:
+        as: step
+        story: Prevent a registered value from appearing in later log output.
+        steps:
+          - register-mask: {perform: registerMask}
+          - check: Write a diagnostic containing one registered line and verify the masked log text.
+        checks:
+          mask-value:
+            expect: Multiline input registers the full value and individual nonempty lines for subsequent masking.
+            basis: documented
+        actions:
+          registerMask:
+            kind: command
+            allow: [step]
+            inputs: {value: Text}
+            result: Flag
+
+      suspend-commands:
+        as: step
+        story: Treat a block of command-like output as ordinary text.
+        steps:
+          - stop-commands: {perform: stopCommands}
+          - resume: Send the matching resume marker.
+          - after: {use: show-debug}
+        checks:
+          suspend-commands:
+            expect: A valid stop token suspends parsing until the matching resume command. The token stays masked
+              for the run.
+            basis: documented
+          suspend-commands-invalid-token:
+            when: The stop token is invalid under normal validation.
+            expect: Reject the invalid control command.
+            basis: documented
+        actions:
+          stopCommands:
+            kind: command
+            allow: [step]
+            inputs: {token: Id, lines: 'Text[]'}
+            result: Text[]
+            errors: {invalid_token: suspend-commands-invalid-token}
+
+      open-log-group:
+        as: step
+        story: Start a labelled section for related output.
+        steps:
+          - begin-group: {perform: beginGroup}
+        checks:
+          open-log-group:
+            expect: The group command writes a marker carrying the title.
+            basis: documented
+        actions:
+          beginGroup:
+            kind: command
+            allow: [step]
+            inputs: {title: Text}
+            result: Flag
+
+      close-log-group:
+        as: step
+        story: Return subsequent log lines to the outer section.
+        steps:
+          - end-group: {perform: endGroup}
+        checks:
+          close-log-group:
+            expect: endgroup writes the closing marker for a grouped section.
+            basis: documented
+        actions:
+          endGroup:
+            kind: command
+            allow: [step]
+            result: Flag
+
+      show-debug:
+        as: step
+        story: Emit a diagnostic line from a step.
+        steps:
+          - debug-line: {perform: debugLine}
+        checks:
+          show-debug:
+            expect: The debug command routes text through the runner debug stream.
+            basis: documented
+        actions:
+          debugLine:
+            kind: command
+            allow: [step]
+            inputs: {message: Text}
+            result: Flag
+
+      toggle-echo:
+        as: step
+        story: Select whether to echo processed commands.
+        steps:
+          - set-echo: {perform: setEcho}
+        checks:
+          toggle-echo:
+            expect: The echo extension recognizes on and off. An invalid value reports an error.
+            basis: documented
+        actions:
+          setEcho:
+            kind: command
+            allow: [step]
+            inputs: {enabled: Flag}
+            result: Flag
+
+      report-issue:
+        as: step
+        story: Turn a diagnostic into a notice, warning or error with a source location.
+        steps:
+          - annotate-source: Supply a multi-line range with a start and end column.
+          - annotate: {perform: annotate}
+        checks:
+          report-issue:
+            expect: A multiline source range cannot retain column metadata. An end column before the start column
+              is discarded.
+            basis: documented
+        actions:
+          annotate:
+            kind: command
+            allow: [step]
+            inputs: {issue: Annotation, endLine: Count, endColumn: Count}
+            result: Annotation
+
+      add-matcher:
+        as: step
+        story: Recognize compiler diagnostics in later output.
+        steps:
+          - add-matcher: {perform: addMatcher}
+        checks:
+          add-matcher:
+            expect: The runner loads matchers from the referenced file and translates container paths for the
+              host.
+            basis: documented
+        actions:
+          addMatcher:
+            kind: command
+            allow: [step]
+            inputs: {file: Id}
+            result: Match[]
+
+      remove-matcher:
+        as: step
+        story: Stop a matcher from interpreting later steps.
+        steps:
+          - remove-matcher: {perform: removeMatcher}
+        checks:
+          remove-matcher:
+            expect: Removing by owner unregisters the matching configuration. A path and owner cannot both be
+              supplied.
+            basis: documented
+        actions:
+          removeMatcher:
+            kind: command
+            allow: [step]
+            inputs: {owner: Id}
+            result: Flag
+
+  finish-and-report:
+    goal: Publish permitted outputs, settle job cleanup and deliver the final result to the service.
+    flows:
+      settle-job:
+        as: runner
+        story: Complete the job after resolving step outcomes and pending cleanup.
+        steps:
+          - post: {when: Registered steps remain., use: run-post}
+          - hook:
+              when: The administrator configured a completion hook.
+              use: complete-hook
+          - outputs: {use: evaluate-outputs}
+          - subjects: {when: Artifact subjects were enabled., use: list-subjects}
+          - finish: {use: finish-job}
+
+      complete-hook:
+        as: runner
+        story: Run a machine-level hook registered for job completion.
+        steps:
+          - set:
+              as: administrator
+              intent: Set the job-completed hook path before starting the listener.
+          - run-end-hook: {perform: runEndHook}
+        checks:
+          complete-hook:
+            expect: The configured completion hook is registered as post-job work.
+            basis: documented
+        actions:
+          runEndHook:
+            kind: command
+            allow: [runner]
+            inputs: {path: Id}
+            result: ExitCode
+
+      evaluate-outputs:
+        as: runner
+        story: Choose which evaluated job outputs can be sent to the service.
+        steps:
+          - declare:
+              as: author
+              intent: Map a completed step output to the job output name.
+          - resolve-job-outputs: {perform: resolveJobOutputs}
+        checks:
+          omit-empty:
+            expect: Skip empty output values. Retain ordinary nonempty values.
+            basis: documented
+          omit-masked:
+            when: Masking changes the evaluated output.
+            expect: Warn and omit the entire output from the job result.
+            basis: documented
+          evaluate-outputs-expression:
+            when: Evaluation of the job outputs raises an exception.
+            expect: Mark finalization failed and report the evaluation error.
+            basis: documented
+        actions:
+          resolveJobOutputs:
+            kind: command
+            allow: [runner]
+            inputs: {outputs: Mapping}
+            result: Mapping
+            errors: {expression: evaluate-outputs-expression}
+
+      collect-subjects:
+        as: runner
+        story: Record artifact identities supplied by enabled file commands.
+        steps:
+          - collect-subjects: {perform: collectSubjects}
+        checks:
+          collect-subjects:
+            expect: When enabled, process nonblank noncomment lines and normalize an OCI digest to lowercase.
+              With the feature disabled the handler is a no-op.
+            basis: documented
+        actions:
+          collectSubjects:
+            kind: command
+            allow: [runner]
+            inputs: {enabled: Flag, records: Text}
+            result: Artifact[]
+
+      list-subjects:
+        as: runner
+        story: Expose the aggregate artifact list to a subsequent consumer.
+        steps:
+          - collect: {use: collect-subjects}
+          - list-subjects: {perform: listSubjects}
+        checks:
+          list-subjects:
+            expect: With publishing enabled the versioned JSON sorts subjects by name. An empty aggregate produces
+              an empty subjects list.
+            basis: documented
+        actions:
+          listSubjects:
+            kind: query
+            allow: [runner]
+            inputs: {subjects: 'Artifact[]'}
+            result: Text
+
+      finish-job:
+        as: runner
+        story: Send the final status and approved outputs to the run service.
+        steps:
+          - report-job: {perform: reportJob}
+          - receive:
+              as: service
+              when: Completion was accepted.
+              intent: Record the final result supplied by the worker.
+        checks:
+          finish-job:
+            expect: The completion call carries the job result, filtered outputs and step results. Retriable delivery
+              failures have a bounded retry loop.
+            basis: documented
+        actions:
+          reportJob:
+            kind: command
+            allow: [runner]
+            inputs: {job: Id, result: Status, outputs: Mapping}
+            result: Report
+            changes:
+              - entity: Assignment
+                field: phase
+                from:
+                  - running
+                  - cancelling
+                to: completed
+                when: Completion is acknowledged even if the reported result was failure or cancellation.
+            service: jobService
+    uses: [run-post, stop-containers]
+
+includes:
+  model: {file: model.yaml}

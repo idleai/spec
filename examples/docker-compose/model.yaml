@@ -1,0 +1,687 @@
+types:
+  Name: {type: string, minLength: 1}
+  Valid: {type: boolean}
+  Flag: {type: boolean}
+  ExitCode: {type: integer, minimum: 0}
+  Health: {enum: [starting, healthy, unhealthy]}
+  Dependency:
+    type: object
+    required: [service, state]
+    properties:
+      service: {$ref: '#/$defs/Name'}
+      state: {enum: [waiting, satisfied, failed, skipped]}
+  Container:
+    type: object
+    required: [id, service, state]
+    properties:
+      id: {$ref: '#/$defs/Name'}
+      service: {$ref: '#/$defs/Name'}
+      state: {enum: [created, running, restarting, paused, removing, exited, dead]}
+      exitCode: {$ref: '#/$defs/ExitCode'}
+  Text:
+    type: string
+  Replicas:
+    type: integer
+    minimum: 0
+  Index:
+    type: integer
+    minimum: 1
+  Seconds:
+    type: integer
+    minimum: 0
+  Port:
+    type: integer
+    minimum: 1
+    maximum: 65535
+  Version:
+    type: string
+    minLength: 1
+  ProjectStatus:
+    enum:
+      - created
+      - started
+      - stopped
+      - removed
+  WatchMode:
+    enum:
+      - sync
+      - rebuild
+      - restart
+      - sync+exec
+      - sync+restart
+  OutputKind:
+    enum:
+      - table
+      - json
+  Project:
+    type: object
+    required: [name, status]
+    properties:
+      name: {$ref: '#/$defs/Name'}
+      status: {$ref: '#/$defs/ProjectStatus'}
+  Image:
+    type: object
+    required: [reference, id]
+    properties:
+      reference: {$ref: '#/$defs/Name'}
+      id: {$ref: '#/$defs/Name'}
+  Binding:
+    type: object
+    required: [address, port]
+    properties:
+      address: {$ref: '#/$defs/Text'}
+      port: {$ref: '#/$defs/Port'}
+  ServiceLog:
+    type: object
+    required: [service, message]
+    properties:
+      service: {$ref: '#/$defs/Name'}
+      message: {$ref: '#/$defs/Text'}
+  Event:
+    type: object
+    required: [service, action, container]
+    properties:
+      service: {$ref: '#/$defs/Name'}
+      action: {$ref: '#/$defs/Name'}
+      container: {$ref: '#/$defs/Name'}
+  WatchChange:
+    type: object
+    required: [service, path, mode]
+    properties:
+      service: {$ref: '#/$defs/Name'}
+      path: {$ref: '#/$defs/Name'}
+      mode: {$ref: '#/$defs/WatchMode'}
+  Usage:
+    type: object
+    required: [project, cpu, memory]
+    properties:
+      project: {$ref: '#/$defs/Name'}
+      cpu: {$ref: '#/$defs/Text'}
+      memory: {$ref: '#/$defs/Text'}
+  Plan:
+    type: object
+    required: [selected, operations]
+    properties:
+      selected: {type: array, items: {$ref: '#/$defs/Name'}}
+      operations: {type: array, items: {$ref: '#/$defs/Text'}}
+  CommandResult:
+    type: object
+    required: [status, stdout, stderr]
+    properties:
+      status: {$ref: '#/$defs/ExitCode'}
+      stdout: {$ref: '#/$defs/Text'}
+      stderr: {$ref: '#/$defs/Text'}
+  Archive:
+    type: object
+    required: [path, bytes]
+    properties:
+      path: {$ref: '#/$defs/Name'}
+      bytes: {$ref: '#/$defs/Replicas'}
+  Mount:
+    type: object
+    required: [name, external, attached, present]
+    properties:
+      name: {$ref: '#/$defs/Name'}
+      external: {$ref: '#/$defs/Flag'}
+      attached: {$ref: '#/$defs/Flag'}
+      present: {$ref: '#/$defs/Flag'}
+  WatchedService:
+    type: object
+    required: [service, pending]
+    properties:
+      service: {$ref: '#/$defs/Name'}
+      pending: {$ref: '#/$defs/Flag'}
+
+storage:
+  resources: [Dependency, Container, Project, Mount, WatchedService]
+  keys:
+    Dependency:
+      - service
+    Container:
+      - id
+    Project: [name]
+    Mount: [name]
+    WatchedService: [service]
+services:
+  engine: Create and manage containers and report their current state and health to Compose.
+
+  registry: Resolve and store image references and published applications.
+
+sources:
+  config:
+    title: Validate the Compose configuration
+    kind: product-doc
+    url: https://docs.docker.com/reference/cli/docker/compose/config/
+    supports: [quiet]
+  profiles:
+    title: Select a service by name
+    kind: product-doc
+    url: https://docs.docker.com/compose/how-tos/profiles/
+    supports: [explicit-target]
+  startup:
+    title: Control startup order
+    kind: product-doc
+    url: https://docs.docker.com/compose/how-tos/startup-order/
+    supports: [wait, ready, migration]
+  health:
+    title: Health checks for each replica
+    kind: code
+    url: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/dependency_wait.go#L298-L335
+    supports: [wait, ready, stop]
+  required:
+    title: Required and optional dependencies
+    kind: code
+    url: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/dependency_wait.go#L217-L272
+    supports: [stop, optional, migration]
+  health-test:
+    title: TestIsServiceHealthyStatuses
+    kind: test
+    url: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/dependency_wait_test.go#L845-L868
+    supports: [wait, ready, stop]
+  ps:
+    title: List containers
+    kind: product-doc
+    url: https://docs.docker.com/reference/cli/docker/compose/ps/
+    supports: [stopped-visible]
+  restart:
+    title: Restart existing containers
+    kind: product-doc
+    url: https://docs.docker.com/reference/cli/docker/compose/restart/
+    supports: [old-config]
+  up:
+    title: Recreate services after configuration changes
+    kind: product-doc
+    url: https://docs.docker.com/reference/cli/docker/compose/up/
+    supports: [new-config]
+  stop:
+    title: Stop a service
+    kind: product-doc
+    url: https://docs.docker.com/reference/cli/docker/compose/stop/
+    supports: [retained]
+  down:
+    title: Remove project resources
+    kind: product-doc
+    url: https://docs.docker.com/reference/cli/docker/compose/down/
+    supports: [volume-lifetime]
+  activeprofileviatargetedservice:
+    title: ActiveProfileViaTargetedService
+    kind: test
+    url: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/internal/e2e/profiles_test.go#L76
+    supports: [explicit-target]
+  downvolumeskeepsvolumesnotowned:
+    title: DownVolumesKeepsVolumesNotOwned
+    kind: test
+    url: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/internal/e2e/volumes_test.go#L223
+    supports: [volume-lifetime]
+  version:
+    title: version
+    kind: product-doc
+    url: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/docs/reference/docker_compose_version.yaml
+    supports: [identify-client]
+  config-ref:
+    title: config
+    kind: product-doc
+    url: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/docs/reference/docker_compose_config.yaml
+    supports:
+      - merge-files
+      - defer-variables
+      - lock-images
+      - quiet
+      - list-active
+  envpriority:
+    title: EnvPriority
+    kind: test
+    url: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/internal/e2e/compose_environment_test.go#L44
+    supports: [choose-environment]
+  compose-md:
+    title: compose.md
+    kind: product-doc
+    url: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/docs/reference/compose.md
+    supports: [preview-update]
+  up-option-validation:
+    title: Up option validation
+    kind: code
+    url: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/cmd/compose/up.go#L180-L213
+    supports:
+      - reject-conflicting-options
+      - reject-conflicting-options-attached-wait
+      - reject-conflicting-options-conflicting-recreate
+  validateflagswait:
+    title: ValidateFlagsWait
+    kind: test
+    url: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/cmd/compose/up_test.go#L240
+    supports:
+      - reject-conflicting-options
+      - reject-conflicting-options-attached-wait
+      - reject-conflicting-options-conflicting-recreate
+  build:
+    title: build
+    kind: product-doc
+    url: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/docs/reference/docker_compose_build.yaml
+    supports: [build-target, inspect-build-plan]
+  builddependson:
+    title: BuildDependsOn
+    kind: test
+    url: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/internal/e2e/build_test.go#L534
+    supports: [build-target]
+  pull:
+    title: pull
+    kind: product-doc
+    url: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/docs/reference/docker_compose_pull.yaml
+    supports: [fetch-images]
+  push:
+    title: push
+    kind: product-doc
+    url: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/docs/reference/docker_compose_push.yaml
+    supports: [push-images]
+  publish:
+    title: publish
+    kind: product-doc
+    url: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/docs/reference/docker_compose_publish.yaml
+    supports: [publish-project]
+  images:
+    title: images
+    kind: product-doc
+    url: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/docs/reference/docker_compose_images.yaml
+    supports: [list-images]
+  commit:
+    title: commit
+    kind: product-doc
+    url: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/docs/reference/docker_compose_commit.yaml
+    supports: [commit-changes]
+  create:
+    title: create
+    kind: product-doc
+    url: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/docs/reference/docker_compose_create.yaml
+    supports: [create-services]
+  start:
+    title: start
+    kind: product-doc
+    url: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/docs/reference/docker_compose_start.yaml
+    supports: [start-created]
+  up-ref:
+    title: up
+    kind: product-doc
+    url: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/docs/reference/docker_compose_up.yaml
+    supports:
+      - wait-for-startup
+      - wait-for-startup-timeout
+      - return-test-status
+      - old-config
+      - new-config
+  upwaittimeoutondependency:
+    title: UpWaitTimeoutOnDependency
+    kind: test
+    url: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/internal/e2e/compose_up_test.go#L99
+    supports: [wait-for-startup, wait-for-startup-timeout]
+  scaleupanddownpreservecontainernumber:
+    title: ScaleUpAndDownPreserveContainerNumber
+    kind: test
+    url: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/internal/e2e/scale_test.go#L66
+    supports: [resize-service]
+  scale:
+    title: scale
+    kind: product-doc
+    url: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/docs/reference/docker_compose_scale.yaml
+    supports: [resize-service]
+  scalewithdepscases:
+    title: ScaleWithDepsCases
+    kind: test
+    url: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/internal/e2e/scale_test.go#L51
+    supports: [preserve-dependency-count]
+  scale-argument-parser:
+    title: Scale argument parser
+    kind: code
+    url: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/cmd/compose/scale.go#L107-L125
+    supports: [validate-scale, validate-scale-invalid-scale]
+  scaledownnorecreate:
+    title: ScaleDownNoRecreate
+    kind: test
+    url: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/internal/e2e/scale_test.go#L92
+    supports: [reuse-existing-containers]
+  restartrestartsadependentafteritsdependency:
+    title: RestartRestartsADependentAfterItsDependency
+    kind: test
+    url: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/internal/e2e/restart_test.go#L148
+    supports: [restart-order, limit-restart]
+  restartnodepsrestartsonlytheservice:
+    title: RestartNoDepsRestartsOnlyTheService
+    kind: test
+    url: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/internal/e2e/restart_test.go#L117
+    supports: [restart-order, limit-restart]
+  run:
+    title: run
+    kind: product-doc
+    url: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/docs/reference/docker_compose_run.yaml
+    supports: [task-dependencies, task-alone, task-ports]
+  composerunports:
+    title: ComposeRunPorts
+    kind: test
+    url: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/internal/e2e/compose_run_test.go#L62
+    supports: [task-dependencies, task-alone, task-ports]
+  composerundeps:
+    title: ComposeRunDeps
+    kind: test
+    url: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/internal/e2e/compose_run_test.go#L77
+    supports: [task-dependencies, task-alone, task-ports]
+  upexitcodefrom:
+    title: UpExitCodeFrom
+    kind: test
+    url: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/internal/e2e/compose_up_test.go#L110
+    supports: [return-test-status]
+  exec:
+    title: exec
+    kind: product-doc
+    url: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/docs/reference/docker_compose_exec.yaml
+    supports: [exec-in-replica]
+  attach:
+    title: attach
+    kind: product-doc
+    url: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/docs/reference/docker_compose_attach.yaml
+    supports: [attach-console]
+  cp:
+    title: cp
+    kind: product-doc
+    url: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/docs/reference/docker_compose_cp.yaml
+    supports: [collect-files]
+  export:
+    title: export
+    kind: product-doc
+    url: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/docs/reference/docker_compose_export.yaml
+    supports: [archive-filesystem]
+  ls:
+    title: ls
+    kind: product-doc
+    url: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/docs/reference/docker_compose_ls.yaml
+    supports: [locate-project]
+  port:
+    title: port
+    kind: product-doc
+    url: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/docs/reference/docker_compose_port.yaml
+    supports: [resolve-port]
+  portignoresexposedbutunpublishedports:
+    title: PortIgnoresExposedButUnpublishedPorts
+    kind: test
+    url: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/internal/e2e/port_test.go#L29
+    supports: [resolve-port]
+  events:
+    title: events
+    kind: product-doc
+    url: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/docs/reference/docker_compose_events.yaml
+    supports: [read-events]
+  logs:
+    title: logs
+    kind: product-doc
+    url: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/docs/reference/docker_compose_logs.yaml
+    supports: [read-logs]
+  stats:
+    title: stats
+    kind: product-doc
+    url: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/docs/reference/docker_compose_stats.yaml
+    supports: [sample-resource-use]
+  top:
+    title: top
+    kind: product-doc
+    url: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/docs/reference/docker_compose_top.yaml
+    supports: [inspect-processes]
+  volumes:
+    title: volumes
+    kind: product-doc
+    url: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/docs/reference/docker_compose_volumes.yaml
+    supports: [inventory-volumes]
+  watch:
+    title: watch
+    kind: product-doc
+    url: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/docs/reference/docker_compose_watch.yaml
+    supports: [start-watch]
+  initialsync-excludesdockerfileandcomposefiles:
+    title: InitialSync_ExcludesDockerfileAndComposeFiles
+    kind: test
+    url: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/internal/devwatch/watch_test.go#L407
+    supports: [initial-sync]
+  watchrules-ignoregitdirectoryatanydepth:
+    title: WatchRules_IgnoreGitDirectoryAtAnyDepth
+    kind: test
+    url: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/internal/devwatch/watch_test.go#L265
+    supports: [filter-edit]
+  watchsyncintosymlinkeddirectory:
+    title: WatchSyncIntoSymlinkedDirectory
+    kind: test
+    url: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/internal/e2e/watch_test.go#L460
+    supports: [sync-path]
+  watchrebuildignoresdependencies:
+    title: WatchRebuildIgnoresDependencies
+    kind: test
+    url: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/internal/e2e/watch_test.go#L390
+    supports: [rebuild-target]
+  rebuildscheduler-requestsduringbuildarecoalescedintopending:
+    title: RebuildScheduler_RequestsDuringBuildAreCoalescedIntoPending
+    kind: test
+    url: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/internal/devwatch/rebuild_scheduler_test.go#L138
+    supports: [queue-rebuild]
+  rebuildscheduler-trailingrebuildconsolidatespendingservices:
+    title: RebuildScheduler_TrailingRebuildConsolidatesPendingServices
+    kind: test
+    url: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/internal/devwatch/rebuild_scheduler_test.go#L171
+    supports: [queue-rebuild]
+  pause:
+    title: pause
+    kind: product-doc
+    url: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/docs/reference/docker_compose_pause.yaml
+    supports: [freeze-worker]
+  unpause:
+    title: unpause
+    kind: product-doc
+    url: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/docs/reference/docker_compose_unpause.yaml
+    supports: [thaw-worker]
+  kill:
+    title: kill
+    kind: product-doc
+    url: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/docs/reference/docker_compose_kill.yaml
+    supports: [signal-worker]
+  rm:
+    title: rm
+    kind: product-doc
+    url: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/docs/reference/docker_compose_rm.yaml
+    supports: [remove-stopped]
+  wait:
+    title: wait
+    kind: product-doc
+    url: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/docs/reference/docker_compose_wait.yaml
+    supports: [await-job, close-sandbox]
+  waitonfaster:
+    title: WaitOnFaster
+    kind: test
+    url: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/internal/e2e/wait_test.go#L29
+    supports: [await-job]
+  waitanddrop:
+    title: WaitAndDrop
+    kind: test
+    url: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/internal/e2e/wait_test.go#L85
+    supports: [close-sandbox]
+  down-ref:
+    title: down
+    kind: product-doc
+    url: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/docs/reference/docker_compose_down.yaml
+    supports: [dependent-first, remove-orphans]
+  downstopsadependentbeforeitsdependencies:
+    title: DownStopsADependentBeforeItsDependencies
+    kind: test
+    url: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/internal/e2e/down_test.go#L182
+    supports: [dependent-first, remove-orphans]
+  downremoveorphans:
+    title: DownRemoveOrphans
+    kind: test
+    url: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/internal/e2e/down_test.go#L111
+    supports: [dependent-first, remove-orphans]
+  downvolumesofselectedservices:
+    title: DownVolumesOfSelectedServices
+    kind: test
+    url: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/internal/e2e/volumes_test.go#L251
+    supports: [clean-selected-volumes]
+  downkeepswhatisstillinuse:
+    title: DownKeepsWhatIsStillInUse
+    kind: test
+    url: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/internal/e2e/down_test.go#L132
+    supports: [retain-busy-resources]
+  bridge:
+    title: bridge
+    kind: product-doc
+    url: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/docs/reference/docker_compose_bridge.yaml
+    supports: [list-transformations]
+  bridge-transformations:
+    title: bridge transformations
+    kind: product-doc
+    url: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/docs/reference/docker_compose_bridge_transformations.yaml
+    supports: [list-transformations]
+  bridge-transformations-list:
+    title: bridge transformations list
+    kind: product-doc
+    url: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/docs/reference/docker_compose_bridge_transformations_list.yaml
+    supports: [list-transformations]
+  convertandtransformlist:
+    title: ConvertAndTransformList
+    kind: test
+    url: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/internal/e2e/bridge_test.go#L32
+    supports: [list-transformations]
+  bridge-transformations-create:
+    title: bridge transformations create
+    kind: product-doc
+    url: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/docs/reference/docker_compose_bridge_transformations_create.yaml
+    supports: [copy-transformation]
+  bridge-convert:
+    title: bridge convert
+    kind: product-doc
+    url: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/docs/reference/docker_compose_bridge_convert.yaml
+    supports: [convert-manifests, convert-manifests-declined]
+  bridgeconvertoutputnotemptyconfirmed:
+    title: BridgeConvertOutputNotEmptyConfirmed
+    kind: test
+    url: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/internal/e2e/bridge_convert_output_test.go#L56
+    supports: [convert-manifests, convert-manifests-declined]
+  bridgeconvertoutputnotemptydeclined:
+    title: BridgeConvertOutputNotEmptyDeclined
+    kind: test
+    url: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/internal/e2e/bridge_convert_output_test.go#L45
+    supports: [convert-manifests, convert-manifests-declined]
+  ps-ref:
+    title: ps
+    kind: product-doc
+    url: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/docs/reference/docker_compose_ps.yaml
+    supports: [stopped-visible]
+  restart-ref:
+    title: restart
+    kind: product-doc
+    url: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/docs/reference/docker_compose_restart.yaml
+    supports: [old-config, new-config]
+  stop-ref:
+    title: stop
+    kind: product-doc
+    url: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/docs/reference/docker_compose_stop.yaml
+    supports: [retained]
+  recreation-planning-for-changed-services:
+    title: Recreation planning for changed services
+    kind: code
+    url: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/reconcile.go#L1148
+    supports: [new-config]
+  restart-planning-for-existing-containers:
+    title: Restart planning for existing containers
+    kind: code
+    url: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/restart.go#L38
+    supports: [old-config]
+  unsetenv:
+    title: UnsetEnv
+    kind: test
+    url: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/internal/e2e/compose_environment_test.go#L115
+    supports: [pass-unset-variable]
+  ignoring-implicit-service-dependencies:
+    title: Ignoring implicit service dependencies
+    kind: code
+    url: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/cmd/compose/up.go#L67-L75
+    supports: [limit-up-targets]
+  upnodeps:
+    title: UpNoDeps
+    kind: test
+    url: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/internal/e2e/start_stop_test.go#L73
+    supports: [limit-up-targets]
+  monitorseeseventsemittedbeforesubscription:
+    title: MonitorSeesEventsEmittedBeforeSubscription
+    kind: test
+    url: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/monitor_test.go#L679
+    supports: [capture-fast-exit]
+  dispatch-for-names-only-output:
+    title: Dispatch for names-only output
+    kind: code
+    url: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/cmd/compose/config.go#L130-L135
+    supports: [list-active]
+  list-the-active-service-names:
+    title: List the active service names
+    kind: code
+    url: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/cmd/compose/config.go#L561-L585
+    supports: [list-active]
+  rendering-without-interpolation:
+    title: Rendering without interpolation
+    kind: code
+    url: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/cmd/compose/config.go#L305-L315
+    supports: [defer-variables]
+  localcomposeconfig:
+    title: LocalComposeConfig
+    kind: test
+    url: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/internal/e2e/config_test.go#L29
+    supports: [defer-variables]
+  target-selection-during-configuration-rendering:
+    title: Target selection during configuration rendering
+    kind: code
+    url: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/cmd/compose/config.go#L220-L234
+    supports: [merge-files]
+  replay-events-since-the-snapshot:
+    title: Replay events since the snapshot
+    kind: code
+    url: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/internal/logstream/monitor.go#L226
+    supports: [capture-fast-exit]
+
+notes:
+  issue: https://github.com/docker/compose/issues/11474
+  question: If the database may recover later, should Compose keep waiting once Docker reports it as unhealthy?
+  scope: Dependency state describes the startup decision for one dependent service.
+  history:
+    - flow: wait-for-database
+      url: https://github.com/docker/compose/issues/11474
+      question: When does an unhealthy dependency end the wait?
+      discussion: https://github.com/docker/compose/issues/11474#issuecomment-3372346286
+      finding: An unhealthy result is already a failing health decision. Configure the health check to allow
+        the expected startup time.
+    - flow: rebuild-target
+      url: https://github.com/docker/compose/issues/10863
+      question: Which dependencies rebuild after an edit?
+      discussion: https://github.com/docker/compose/issues/10863#issuecomment-2037502722
+      finding: Older releases were reported to rebuild too much. The pinned scenario verifies that unchanged
+        dependencies remain alone.
+    - flow: limit-up-targets
+      url: https://github.com/docker/compose/issues/10759
+      question: What differs between selecting one service and explicitly requesting several dependencies?
+      discussion: https://github.com/docker/compose/issues/10759#issuecomment-2417282722
+      finding: Explicit selection and dependency management are separate. The pinned scenario exercises the
+        single-target case.
+    - flow: clean-selected-volumes
+      url: https://github.com/docker/compose/issues/13465
+      question: Is a leftover named volume owned, shared or outside the current model?
+      discussion: https://github.com/docker/compose/issues/13465#issuecomment-3758531517
+      finding: Volume deletion depends on explicit selection. The tests also distinguish unowned volumes from
+        volumes still in use.
+    - flow: return-test-status
+      url: https://github.com/docker/compose/issues/9778
+      question: Does early termination of another container affect the selected exit code?
+      discussion: https://github.com/docker/compose/issues/9778#issuecomment-1460040260
+      finding: The selected service supplies the exit code. The separate monitor test exercises an exit during
+        startup.
+    - flow: pass-unset-variable
+      url: https://github.com/docker/compose/issues/11740
+      question: How does an unset variable differ from an explicitly empty override?
+      discussion: https://github.com/docker/compose/issues/11740#issuecomment-2246281752
+      finding: An omitted passthrough value removes the image default in the pinned scenario.
+  boundary: The model describes CLI outcomes. Engine internals, third-party transformation behavior, experimental
+    alpha commands and exhaustive option combinations are outside this pass.
+  projection: Project status summarizes a selected stack. Command results represent observed CLI and Engine
+    state, not necessarily literal stdout.
+  revision: 7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5

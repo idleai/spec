@@ -1,0 +1,931 @@
+types:
+  Id: {type: string, minLength: 1}
+  Text: {type: string}
+  Flag: {type: boolean}
+  Condition: {enum: ['success()', 'failure()', 'always()']}
+  Status: {enum: [success, failure, cancelled, skipped]}
+  StepResult:
+    type: object
+    required: [id, outcome, conclusion]
+    properties:
+      id: {$ref: '#/$defs/Id'}
+      outcome: {$ref: '#/$defs/Status'}
+      conclusion: {$ref: '#/$defs/Status'}
+  Environment:
+    type: object
+    required: [BUILD_SUMMARY]
+    additionalProperties: {type: string}
+  Output:
+    type: object
+    required: [step, name, value]
+    properties:
+      step: {$ref: '#/$defs/Id'}
+      name: {$ref: '#/$defs/Id'}
+      value: {$ref: '#/$defs/Text'}
+  ActionState:
+    type: object
+    required: [invocation, workdir]
+    properties:
+      invocation: {$ref: '#/$defs/Id'}
+      workdir: {$ref: '#/$defs/Text'}
+  Count:
+    type: integer
+    minimum: 0
+  Minutes:
+    type: integer
+    minimum: 1
+  ExitCode:
+    type: integer
+  Labels:
+    type: array
+    items:
+      $ref: '#/$defs/Id'
+    uniqueItems: true
+  Mode:
+    enum:
+      - persistent
+      - ephemeral
+  Clean:
+    enum:
+      - all
+      - resources
+      - outputs
+  RunnerState:
+    enum:
+      - unconfigured
+      - configured
+      - listening
+      - busy
+      - stopped
+  JobState:
+    enum:
+      - assigned
+      - running
+      - cancelling
+      - completed
+      - failed
+  TaskState:
+    enum:
+      - pending
+      - running
+      - success
+      - failure
+      - cancelled
+      - skipped
+  ServiceHealth:
+    enum:
+      - starting
+      - healthy
+      - unhealthy
+      - unchecked
+  Shell:
+    enum:
+      - bash
+      - sh
+      - pwsh
+      - powershell
+      - cmd
+      - python
+  Level:
+    enum:
+      - debug
+      - notice
+      - warning
+      - error
+  Mapping:
+    type: object
+    additionalProperties:
+      type: string
+  Installation:
+    type: object
+    required: [id, mode, labels, state]
+    properties:
+      id: {$ref: '#/$defs/Id'}
+      mode: {$ref: '#/$defs/Mode'}
+      labels: {$ref: '#/$defs/Labels'}
+      state: {$ref: '#/$defs/RunnerState'}
+  Assignment:
+    type: object
+    required: [id, runner, phase]
+    properties:
+      id: {$ref: '#/$defs/Id'}
+      runner: {$ref: '#/$defs/Id'}
+      phase: {$ref: '#/$defs/JobState'}
+  Workspace:
+    type: object
+    required: [root, repository, workingDirectory]
+    properties:
+      root: {$ref: '#/$defs/Id'}
+      repository: {$ref: '#/$defs/Id'}
+      workingDirectory: {$ref: '#/$defs/Id'}
+  CommandFile:
+    type: object
+    required: [step, name, path]
+    properties:
+      step: {$ref: '#/$defs/Id'}
+      name: {$ref: '#/$defs/Id'}
+      path: {$ref: '#/$defs/Id'}
+  ServiceContainer:
+    type: object
+    required: [name, network, ports, health]
+    properties:
+      name: {$ref: '#/$defs/Id'}
+      network: {$ref: '#/$defs/Id'}
+      ports: {$ref: '#/$defs/Mapping'}
+      health: {$ref: '#/$defs/ServiceHealth'}
+  Script:
+    type: object
+    required: [interpreter, arguments, extension]
+    properties:
+      interpreter: {$ref: '#/$defs/Id'}
+      arguments: {$ref: '#/$defs/Text'}
+      extension: {$ref: '#/$defs/Text'}
+  Annotation:
+    type: object
+    required: [message, level]
+    properties:
+      message: {$ref: '#/$defs/Text'}
+      level: {$ref: '#/$defs/Level'}
+      file: {$ref: '#/$defs/Text'}
+      line: {$ref: '#/$defs/Count'}
+  Match:
+    type: object
+    required: [owner, pattern]
+    properties:
+      owner: {$ref: '#/$defs/Id'}
+      pattern: {$ref: '#/$defs/Text'}
+  Task:
+    type: object
+    required: [id, state]
+    properties:
+      id: {$ref: '#/$defs/Id'}
+      state: {$ref: '#/$defs/TaskState'}
+  Artifact:
+    type: object
+    required: [name, digest, kind]
+    properties:
+      name: {$ref: '#/$defs/Id'}
+      digest: {$ref: '#/$defs/Id'}
+      kind: {$ref: '#/$defs/Id'}
+  Summary:
+    type: object
+    required: [step, bytes, attached]
+    properties:
+      step: {$ref: '#/$defs/Id'}
+      bytes: {$ref: '#/$defs/Count'}
+      attached: {$ref: '#/$defs/Flag'}
+  ResolvedAction:
+    type: object
+    required: [repository, revision, path]
+    properties:
+      repository: {$ref: '#/$defs/Id'}
+      revision: {$ref: '#/$defs/Id'}
+      path: {$ref: '#/$defs/Text'}
+  Report:
+    type: object
+    required: [job, status, outputs]
+    properties:
+      job: {$ref: '#/$defs/Id'}
+      status: {$ref: '#/$defs/Status'}
+      outputs: {$ref: '#/$defs/Mapping'}
+
+storage:
+  resources: [StepResult, Output, ActionState, Installation, Assignment, ServiceContainer, Task, Summary]
+  partition: One job execution
+  keys:
+    StepResult:
+      - id
+    Output:
+      - step
+      - name
+    ActionState:
+      - invocation
+    Installation: [id]
+    Assignment: [id]
+    ServiceContainer: [name]
+    Task: [id]
+    Summary: [step]
+  relationships:
+    - {child: Assignment, field: runner, parent: Installation, key: id}
+    - {child: Output, field: step, parent: StepResult, key: id}
+
+services:
+  jobService: Deliver assignments, accept renewals and receive job completion reports.
+
+  containers: Provide a job network and manage the job and service containers.
+
+sources:
+  conditions:
+    title: Status check functions
+    kind: product-doc
+    url: https://docs.github.com/en/actions/reference/workflows-and-actions/expressions#status-check-functions
+    supports: [default-success]
+  contexts:
+    title: Step outputs, outcomes and conclusions
+    kind: product-doc
+    url: https://docs.github.com/en/actions/reference/workflows-and-actions/contexts#steps-context
+    supports: [tolerated, blocking, identified-output]
+  commands:
+    title: Workflow commands and environment files
+    kind: product-doc
+    url: https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-commands
+    supports: [visibility, next-path, identified-output, isolated]
+  post:
+    title: Post script conditions
+    kind: product-doc
+    url: https://docs.github.com/en/actions/reference/workflows-and-actions/metadata-syntax#runspost-if
+    supports: [post-condition]
+  continue:
+    title: Record the original failure before continuing
+    kind: code
+    url: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Runner.Worker/ExecutionContext.cs#L1424-L1452
+    supports: [tolerated, blocking]
+  steps-test:
+    title: Continue on error and run steps conditionally
+    kind: test
+    url: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Test/L0/Worker/StepsRunnerL0.cs#L111-L183
+    supports: [default-success, tolerated]
+  handoff:
+    title: Process files after the step handler
+    kind: code
+    url: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Runner.Worker/ActionRunner.cs#L272-L285
+    supports: [visibility, next-path]
+  parse:
+    title: Read a multiline file entry
+    kind: code
+    url: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Runner.Worker/FileCommandManager.cs#L407-L441
+    supports: [malformed]
+  delimiter-test:
+    title: Detect a missing delimiter
+    kind: test
+    url: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Test/L0/Worker/SetEnvFileCommandL0.cs#L349-L365
+    supports: [malformed]
+  state:
+    title: Save action state and record step outputs
+    kind: code
+    url: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Runner.Worker/FileCommandManager.cs#L298-L346
+    supports: [isolated, identified-output]
+  0274-step-outcome-and-conclusion:
+    title: 0274 step outcome and conclusion
+    kind: product-doc
+    url: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/docs/adrs/0274-step-outcome-and-conclusion.md
+    supports: [tolerated, blocking]
+  stepcontextoutcome:
+    title: StepContextOutcome
+    kind: test
+    url: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Test/L0/Worker/StepsRunnerL0.cs#L527
+    supports: [tolerated, blocking]
+  stepcontextconclusion:
+    title: StepContextConclusion
+    kind: test
+    url: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Test/L0/Worker/StepsRunnerL0.cs#L563
+    supports: [tolerated, blocking, tolerate-nested-failure]
+  runsafterfailurebasedoncondition:
+    title: RunsAfterFailureBasedOnCondition
+    kind: test
+    url: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Test/L0/Worker/StepsRunnerL0.cs#L146
+    supports: [default-success, finish-after-error]
+  heredoc-preservesnewline:
+    title: Heredoc_PreservesNewline
+    kind: test
+    url: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Test/L0/Worker/SetEnvFileCommandL0.cs#L394
+    supports: [visibility, malformed]
+  writing-a-step-output:
+    title: Writing a step output
+    kind: code
+    url: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Runner.Worker/FileCommandManager.cs#L328
+    supports: [identified-output]
+  saving-action-state:
+    title: Saving action state
+    kind: code
+    url: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Runner.Worker/FileCommandManager.cs#L295
+    supports: [isolated]
+  listener-warmup:
+    title: Listener warmup
+    kind: code
+    url: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Runner.Listener/Runner.cs#L192-L240
+    supports: [prepare-binaries]
+  configuredefaultlabelsdisabledwithcustomlabels:
+    title: ConfigureDefaultLabelsDisabledWithCustomLabels
+    kind: test
+    url: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Test/L0/Listener/Configuration/ConfigurationManagerL0.cs#L253
+    supports: [select-labels, select-labels-missing-labels]
+  configureerrordefaultlabelsdisabledwithnocustomlabels:
+    title: ConfigureErrorDefaultLabelsDisabledWithNoCustomLabels
+    kind: test
+    url: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Test/L0/Listener/Configuration/ConfigurationManagerL0.cs#L212
+    supports: [select-labels, select-labels-missing-labels]
+  0397-runner-registration-labels:
+    title: 0397 runner registration labels
+    kind: product-doc
+    url: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/docs/adrs/0397-runner-registration-labels.md
+    supports: [select-labels, select-labels-missing-labels]
+  configureerroronmissingrunnergroup:
+    title: ConfigureErrorOnMissingRunnerGroup
+    kind: test
+    url: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Test/L0/Listener/Configuration/ConfigurationManagerL0.cs#L313
+    supports: [configure-runner, configure-runner-missing-group]
+  saving-runner-configuration:
+    title: Saving runner configuration
+    kind: code
+    url: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Runner.Listener/Configuration/ConfigurationManager.cs#L472
+    supports: [configure-runner, configure-runner-missing-group]
+  configurerunnerservicecreatesservice:
+    title: ConfigureRunnerServiceCreatesService
+    kind: test
+    url: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Test/L0/Listener/Configuration/ConfigurationManagerL0.cs#L388
+    supports: [install-service, install-service-unconfigured]
+  configurerunnerservicefailsonunconfiguredrunners:
+    title: ConfigureRunnerServiceFailsOnUnconfiguredRunners
+    kind: test
+    url: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Test/L0/Listener/Configuration/ConfigurationManagerL0.cs#L357
+    supports: [install-service, install-service-unconfigured]
+  testremovelocalrunnerconfig:
+    title: TestRemoveLocalRunnerConfig
+    kind: test
+    url: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Test/L0/Listener/RunnerL0.cs#L637
+    supports: [remove-local-settings]
+  createssession:
+    title: CreatesSession
+    kind: test
+    url: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Test/L0/Listener/MessageListenerL0.cs#L54
+    supports: [open-session]
+  getnextmessage:
+    title: GetNextMessage
+    kind: test
+    url: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Test/L0/Listener/MessageListenerL0.cs#L145
+    supports: [open-session]
+  getnextmessagewithbrokermigration:
+    title: GetNextMessageWithBrokerMigration
+    kind: test
+    url: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Test/L0/Listener/MessageListenerL0.cs#L226
+    supports: [migrate-listener]
+  testrunonceonlytakeonejobmessage:
+    title: TestRunOnceOnlyTakeOneJobMessage
+    kind: test
+    url: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Test/L0/Listener/RunnerL0.cs#L446
+    supports: [accept-single]
+  wait-for-the-single-job:
+    title: Wait for the single job
+    kind: code
+    url: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Runner.Listener/Runner.cs#L580-L621
+    supports: [accept-single]
+  job-reference-acknowledgement:
+    title: Job reference acknowledgement
+    kind: code
+    url: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Runner.Listener/Runner.cs#L706-L731
+    supports: [vanished-ephemeral, vanished-persistent]
+  testephemeralrunnerjobrequestmessagefromrunserviceexitsonacknowledgejobnotfound:
+    title: TestEphemeralRunnerJobRequestMessageFromRunServiceExitsOnAcknowledgeJobNotFound
+    kind: test
+    url: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Test/L0/Listener/RunnerL0.cs#L969
+    supports: [vanished-ephemeral, vanished-persistent]
+  testrunnerjobrequestmessagefromrunservicecontinuesonacknowledgejobnotfoundforpersistentrunner:
+    title: TestRunnerJobRequestMessageFromRunServiceContinuesOnAcknowledgeJobNotFoundForPersistentRunner
+    kind: test
+    url: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Test/L0/Listener/RunnerL0.cs#L1064
+    supports: [vanished-ephemeral, vanished-persistent]
+  dispatchesjobrequest:
+    title: DispatchesJobRequest
+    kind: test
+    url: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Test/L0/Listener/JobDispatcherL0.cs#L55
+    supports: [dispatch-worker]
+  dispatchrunnewjob:
+    title: DispatchRunNewJob
+    kind: test
+    url: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Test/L0/Worker/WorkerL0.cs#L84
+    supports: [dispatch-worker]
+  dispatcherrenewjobrequestrecoverfromexceptions:
+    title: DispatcherRenewJobRequestRecoverFromExceptions
+    kind: test
+    url: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Test/L0/Listener/JobDispatcherL0.cs#L515
+    supports: [renew-request]
+  dispatcherrenewjobrequeststoponjobnotfoundexceptions:
+    title: DispatcherRenewJobRequestStopOnJobNotFoundExceptions
+    kind: test
+    url: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Test/L0/Listener/JobDispatcherL0.cs#L163
+    supports: [renew-request]
+  dispatcherrenewjobrequeststoponjobtokenexpiredexceptions:
+    title: DispatcherRenewJobRequestStopOnJobTokenExpiredExceptions
+    kind: test
+    url: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Test/L0/Listener/JobDispatcherL0.cs#L291
+    supports: [renew-request]
+  listener-session-cleanup:
+    title: Listener session cleanup
+    kind: code
+    url: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Runner.Listener/Runner.cs#L874-L899
+    supports: [close-session]
+  deletesession:
+    title: DeleteSession
+    kind: test
+    url: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Test/L0/Listener/MessageListenerL0.cs#L98
+    supports: [close-session]
+  conditions-for-removing-local-runner-configuration:
+    title: Conditions for removing local runner configuration
+    kind: code
+    url: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Runner.Listener/Runner.cs#L890-L902
+    supports: [clear-ephemeral]
+  testrunasynccleanuplocalconfigwhengetnextmessagereturnsnotfound:
+    title: TestRunAsyncCleanupLocalConfigWhenGetNextMessageReturnsNotFound
+    kind: test
+    url: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Test/L0/Listener/RunnerL0.cs#L183
+    supports: [clear-ephemeral]
+  testselfupdateasync-noupdateonoldversion:
+    title: TestSelfUpdateAsync_NoUpdateOnOldVersion
+    kind: test
+    url: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Test/L0/Listener/SelfUpdaterL0.cs#L140
+    supports: [assess-update]
+  testselfupdateasync-downloadretry:
+    title: TestSelfUpdateAsync_DownloadRetry
+    kind: test
+    url: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Test/L0/Listener/SelfUpdaterL0.cs#L191
+    supports: [stage-update]
+  testselfupdateasync-validatehash:
+    title: TestSelfUpdateAsync_ValidateHash
+    kind: test
+    url: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Test/L0/Listener/SelfUpdaterL0.cs#L244
+    supports: [stage-update]
+  recreatespipelinesdirectorywhencleanisall:
+    title: RecreatesPipelinesDirectoryWhenCleanIsAll
+    kind: test
+    url: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Test/L0/Worker/PipelineDirectoryManagerL0.cs#L95
+    supports: [all-files, only-resources, only-outputs]
+  deletesresourcedirectorywhencleanisresources:
+    title: DeletesResourceDirectoryWhenCleanIsResources
+    kind: test
+    url: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Test/L0/Worker/PipelineDirectoryManagerL0.cs#L44
+    supports: [all-files, only-resources, only-outputs]
+  deletesnonresourcedirectorywhencleanisoutputs:
+    title: DeletesNonResourceDirectoryWhenCleanIsOutputs
+    kind: test
+    url: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Test/L0/Worker/PipelineDirectoryManagerL0.cs#L70
+    supports: [all-files, only-resources, only-outputs]
+  updatesrepositorydirectoryworkspacerepo:
+    title: UpdatesRepositoryDirectoryWorkspaceRepo
+    kind: test
+    url: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Test/L0/Worker/PipelineDirectoryManagerL0.cs#L142
+    supports: [record-repository, record-repository-invalid-path]
+  updatesrepositorydirectorynoneworkspacerepo:
+    title: UpdatesRepositoryDirectoryNoneWorkspaceRepo
+    kind: test
+    url: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Test/L0/Worker/PipelineDirectoryManagerL0.cs#L163
+    supports: [record-repository, record-repository-invalid-path]
+  updatesrepositorydirectorythrowoninvalidpath:
+    title: UpdatesRepositoryDirectoryThrowOnInvalidPath
+    kind: test
+    url: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Test/L0/Worker/PipelineDirectoryManagerL0.cs#L184
+    supports: [record-repository, record-repository-invalid-path]
+  internal-repository-path-command:
+    title: Internal repository path command
+    kind: code
+    url: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Runner.Worker/ActionCommandManager.cs#L204
+    supports: [record-repository, record-repository-invalid-path]
+  1751-runner-job-hooks:
+    title: 1751 runner job hooks
+    kind: product-doc
+    url: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/docs/adrs/1751-runner-job-hooks.md
+    supports: [start-hook, start-hook-nonzero, complete-hook]
+  pre-job-hook-registration:
+    title: Pre-job hook registration
+    kind: code
+    url: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Runner.Worker/JobExtension.cs#L300-L315
+    supports: [start-hook, start-hook-nonzero]
+  writeeventpayload:
+    title: WriteEventPayload
+    kind: test
+    url: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Test/L0/Worker/ActionRunnerL0.cs#L82
+    supports: [write-event]
+  stepenvoverridejobenvcontext:
+    title: StepEnvOverrideJobEnvContext
+    kind: test
+    url: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Test/L0/Worker/StepsRunnerL0.cs#L419
+    supports: [resolve-environment]
+  populateenvcontextforeachstep:
+    title: PopulateEnvContextForEachStep
+    kind: test
+    url: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Test/L0/Worker/StepsRunnerL0.cs#L452
+    supports: [resolve-environment]
+  0278-env-context:
+    title: 0278 env context
+    kind: product-doc
+    url: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/docs/adrs/0278-env-context.md
+    supports: [resolve-environment]
+  startup-and-network-ownership:
+    title: Startup and network ownership
+    kind: code
+    url: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Runner.Worker/ContainerOperationProvider.cs#L46-L109
+    supports: [connect-containers]
+  runservicecontainershealthcheck-healthyservicecontainer-assertsucceededtask:
+    title: RunServiceContainersHealthcheck_healthyServiceContainer_AssertSucceededTask
+    kind: test
+    url: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Test/L0/Worker/ContainerOperationProviderL0.cs#L71
+    supports: [service-healthy, no-healthcheck, check-service-unhealthy]
+  runservicecontainershealthcheck-healthyservicecontainerwithouthealthcheck-assertsucceededtask:
+    title: RunServiceContainersHealthcheck_healthyServiceContainerWithoutHealthcheck_AssertSucceededTask
+    kind: test
+    url: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Test/L0/Worker/ContainerOperationProviderL0.cs#L88
+    supports: [service-healthy, no-healthcheck, check-service-unhealthy]
+  runservicecontainershealthcheck-unhealthyservicecontainer-assertexceptionthrown:
+    title: RunServiceContainersHealthcheck_UnhealthyServiceContainer_AssertExceptionThrown
+    kind: test
+    url: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Test/L0/Worker/ContainerOperationProviderL0.cs#L57
+    supports: [service-healthy, no-healthcheck, check-service-unhealthy]
+  container-teardown-sequence:
+    title: Container teardown sequence
+    kind: code
+    url: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Runner.Worker/ContainerOperationProvider.cs#L144-L176
+    supports: [stop-containers]
+  1891-container-hooks:
+    title: 1891 container hooks
+    kind: product-doc
+    url: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/docs/adrs/1891-container-hooks.md
+    supports: [container-hooks]
+  container-hook-preparation:
+    title: Container hook preparation
+    kind: code
+    url: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Runner.Worker/ContainerOperationProvider.cs#L69
+    supports: [container-hooks]
+  script-working-directory:
+    title: Script working directory
+    kind: code
+    url: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Runner.Worker/Handlers/ScriptHandler.cs#L145-L184
+    supports: [working-directory]
+  host-shell-fallback:
+    title: Host shell fallback
+    kind: code
+    url: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Runner.Worker/Handlers/ScriptHandler.cs#L80-L104
+    supports: [select-shell]
+  0277-run-action-shell-options:
+    title: 0277 run action shell options
+    kind: product-doc
+    url: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/docs/adrs/0277-run-action-shell-options.md
+    supports: [select-shell]
+  interpreter-arguments-and-extensions:
+    title: Interpreter arguments and extensions
+    kind: code
+    url: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Runner.Worker/Handlers/ScriptHandlerHelpers.cs#L12-L35
+    supports: [script-arguments]
+  custom-shell-validation:
+    title: Custom shell validation
+    kind: code
+    url: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Runner.Worker/Handlers/ScriptHandler.cs#L217-L247
+    supports: [custom-shell, custom-shell-missing-slot]
+  exit-code-handling:
+    title: Exit code handling
+    kind: code
+    url: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Runner.Worker/Handlers/ScriptHandler.cs#L339-L359
+    supports: [execute-process]
+  treatsconditionerrorasfailure:
+    title: TreatsConditionErrorAsFailure
+    kind: test
+    url: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Test/L0/Worker/StepsRunnerL0.cs#L391
+    supports: [condition-error]
+  skipsafterfailureonlybaseoncondition:
+    title: SkipsAfterFailureOnlyBaseOnCondition
+    kind: test
+    url: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Test/L0/Worker/StepsRunnerL0.cs#L317
+    supports: [condition-error]
+  runsalwayssteps:
+    title: RunsAlwaysSteps
+    kind: test
+    url: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Test/L0/Worker/StepsRunnerL0.cs#L185
+    supports: [finish-after-error]
+  dispatchcancellation:
+    title: DispatchCancellation
+    kind: test
+    url: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Test/L0/Worker/WorkerL0.cs#L137
+    supports: [cancel-assignment]
+  condition-re-evaluation-during-cancellation:
+    title: Condition re-evaluation during cancellation
+    kind: code
+    url: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Runner.Worker/StepsRunner.cs#L142-L188
+    supports: [reevaluate-cancellation]
+  cancellation-token-distinction:
+    title: Cancellation token distinction
+    kind: code
+    url: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Runner.Worker/StepsRunner.cs#L319-L342
+    supports: [interrupt-step]
+  step-timeout-and-job-cancellation:
+    title: Step timeout and job cancellation
+    kind: code
+    url: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Runner.Worker/StepsRunner.cs#L296-L337
+    supports: [time-out-step]
+  backgroundsteprunsconcurrentlywithforeground:
+    title: BackgroundStepRunsConcurrentlyWithForeground
+    kind: test
+    url: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Test/L0/Worker/BackgroundStepsL0.cs#L113
+    supports: [start-background]
+  waitstepblocksuntilbackgroundcompletes:
+    title: WaitStepBlocksUntilBackgroundCompletes
+    kind: test
+    url: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Test/L0/Worker/BackgroundStepsL0.cs#L166
+    supports: [wait-background]
+  backgroundstepfailurepropagatesatwait:
+    title: BackgroundStepFailurePropagatesAtWait
+    kind: test
+    url: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Test/L0/Worker/BackgroundStepsL0.cs#L207
+    supports: [wait-background]
+  canceledbackgroundstepdoesnotaffectjobresult:
+    title: CanceledBackgroundStepDoesNotAffectJobResult
+    kind: test
+    url: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Test/L0/Worker/BackgroundStepsL0.cs#L378
+    supports: [cancel-background]
+  failedbackgroundsteptargetedbycancelstillaffectsjobresult:
+    title: FailedBackgroundStepTargetedByCancelStillAffectsJobResult
+    kind: test
+    url: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Test/L0/Worker/BackgroundStepsL0.cs#L423
+    supports: [cancel-background]
+  waitallwaitsforallbackgroundsteps:
+    title: WaitAllWaitsForAllBackgroundSteps
+    kind: test
+    url: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Test/L0/Worker/BackgroundStepsL0.cs#L289
+    supports: [join-remaining]
+  prepareactions-pullimagefromdockerhub:
+    title: PrepareActions_PullImageFromDockerHub
+    kind: test
+    url: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Test/L0/Worker/ActionManagerL0.cs#L277
+    supports: [resolve-action]
+  prepareactions-downloadactionfromdotcom-zipfileerror:
+    title: PrepareActions_DownloadActionFromDotCom_ZipFileError
+    kind: test
+    url: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Test/L0/Worker/ActionManagerL0.cs#L109
+    supports: [resolve-action]
+  mergedefaultinputs:
+    title: MergeDefaultInputs
+    kind: test
+    url: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Test/L0/Worker/ActionRunnerL0.cs#L36
+    supports: [merge-inputs]
+  warninvalidinputs:
+    title: WarnInvalidInputs
+    kind: test
+    url: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Test/L0/Worker/ActionRunnerL0.cs#L410
+    supports: [merge-inputs]
+  composite-child-contexts:
+    title: Composite child contexts
+    kind: code
+    url: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Runner.Worker/Handlers/CompositeActionHandler.cs#L96-L164
+    supports: [scope-composite]
+  1144-composite-actions:
+    title: 1144 composite actions
+    kind: product-doc
+    url: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/docs/adrs/1144-composite-actions.md
+    supports: [scope-composite, return-composite]
+  mapping-composite-outputs:
+    title: Mapping composite outputs
+    kind: code
+    url: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Runner.Worker/Handlers/CompositeActionHandler.cs#L223
+    supports: [return-composite]
+  filtering-embedded-post-handlers:
+    title: Filtering embedded post handlers
+    kind: code
+    url: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Runner.Worker/Handlers/CompositeActionHandler.cs#L46-L65
+    supports: [select-composite-cleanup]
+  post-step-stack:
+    title: Post-step stack
+    kind: code
+    url: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Runner.Worker/ExecutionContext.cs#L335-L371
+    supports: [register-cleanup]
+  popping-post-steps:
+    title: Popping post steps
+    kind: code
+    url: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Runner.Worker/StepsRunner.cs#L71
+    supports: [register-cleanup]
+  creating-new-command-files:
+    title: Creating new command files
+    kind: code
+    url: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Runner.Worker/FileCommandManager.cs#L42-L74
+    supports: [rotate-files]
+  environment-file-record-grammar:
+    title: Environment file record grammar
+    kind: code
+    url: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Runner.Worker/FileCommandManager.cs#L383-L440
+    supports:
+      - first-separator
+      - delimiter-line
+      - parse-file-unterminated
+      - parse-file-malformed-line
+  simple-specialcharacters:
+    title: Simple_SpecialCharacters
+    kind: test
+    url: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Test/L0/Worker/SetOutputFileCommandL0.cs#L166
+    supports:
+      - first-separator
+      - delimiter-line
+      - parse-file-unterminated
+      - parse-file-malformed-line
+  heredoc-preservesnewline-ref:
+    title: Heredoc_PreservesNewline
+    kind: test
+    url: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Test/L0/Worker/SaveStateFileCommandL0.cs#L354
+    supports:
+      - first-separator
+      - delimiter-line
+      - parse-file-unterminated
+      - parse-file-malformed-line
+  blocklistitemsfiltered:
+    title: BlockListItemsFiltered
+    kind: test
+    url: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Test/L0/Worker/SetEnvFileCommandL0.cs#L190
+    supports: [filter-environment]
+  blocklistitemsfiltered-heredoc:
+    title: BlockListItemsFiltered_Heredoc
+    kind: test
+    url: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Test/L0/Worker/SetEnvFileCommandL0.cs#L209
+    supports: [filter-environment]
+  emptyfile:
+    title: EmptyFile
+    kind: test
+    url: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Test/L0/Worker/CreateStepSummaryCommandL0.cs#L80
+    supports: [attach-summary, attach-summary-oversize]
+  scrubsecrets:
+    title: ScrubSecrets
+    kind: test
+    url: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Test/L0/Worker/CreateStepSummaryCommandL0.cs#L140
+    supports: [attach-summary, attach-summary-oversize]
+  summary-file-size-and-scrubbing:
+    title: Summary file size and scrubbing
+    kind: code
+    url: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Runner.Worker/FileCommandManager.cs#L221-L275
+    supports: [attach-summary, attach-summary-oversize]
+  legacy-environment-command-policy:
+    title: Legacy environment command policy
+    kind: code
+    url: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Runner.Worker/ActionCommandManager.cs#L234-L265
+    supports: [handle-legacy-writes]
+  legacy-path-command-policy:
+    title: Legacy path command policy
+    kind: code
+    url: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Runner.Worker/ActionCommandManager.cs#L453-L487
+    supports: [handle-legacy-writes]
+  legacy-output-and-state-handlers:
+    title: Legacy output and state handlers
+    kind: code
+    url: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Runner.Worker/ActionCommandManager.cs#L308-L419
+    supports: [compatibility-output]
+  addmaskwithmultilinevalue:
+    title: AddMaskWithMultilineValue
+    kind: test
+    url: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Test/L0/Worker/ActionCommandManagerL0.cs#L424
+    supports: [mask-value]
+  registering-masks:
+    title: Registering masks
+    kind: code
+    url: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Runner.Worker/ActionCommandManager.cs#L420-L452
+    supports: [mask-value]
+  stopprocesscommandacceptsvalidtoken:
+    title: StopProcessCommandAcceptsValidToken
+    kind: test
+    url: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Test/L0/Worker/ActionCommandManagerL0.cs#L160
+    supports: [suspend-commands, suspend-commands-invalid-token]
+  stopprocesscommandmasksvalidtokenforentirerun:
+    title: StopProcessCommandMasksValidTokenForEntireRun
+    kind: test
+    url: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Test/L0/Worker/ActionCommandManagerL0.cs#L176
+    supports: [suspend-commands, suspend-commands-invalid-token]
+  log-grouping-markers:
+    title: Log grouping markers
+    kind: code
+    url: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Runner.Worker/ActionCommandManager.cs#L785-L808
+    supports: [open-log-group, close-log-group]
+  debug-stream-routing:
+    title: Debug stream routing
+    kind: code
+    url: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Runner.Worker/ActionCommandManager.cs#L610-L622
+    supports: [show-debug]
+  echoprocesscommand:
+    title: EchoProcessCommand
+    kind: test
+    url: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Test/L0/Worker/ActionCommandManagerL0.cs#L195
+    supports: [toggle-echo]
+  echoprocesscommandinvalid:
+    title: EchoProcessCommandInvalid
+    kind: test
+    url: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Test/L0/Worker/ActionCommandManagerL0.cs#L356
+    supports: [toggle-echo]
+  issue-levels-and-location-normalization:
+    title: Issue levels and location normalization
+    kind: code
+    url: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Runner.Worker/ActionCommandManager.cs#L623-L773
+    supports: [report-issue]
+  issuecommandinvalidcolumns:
+    title: IssueCommandInvalidColumns
+    kind: test
+    url: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Test/L0/Worker/ActionCommandManagerL0.cs#L278
+    supports: [report-issue]
+  addmatchertranslatesfilepath:
+    title: AddMatcherTranslatesFilePath
+    kind: test
+    url: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Test/L0/Worker/ActionCommandManagerL0.cs#L383
+    supports: [add-matcher]
+  0276-problem-matchers:
+    title: 0276 problem matchers
+    kind: product-doc
+    url: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/docs/adrs/0276-problem-matchers.md
+    supports: [add-matcher, remove-matcher]
+  removing-registered-matchers:
+    title: Removing registered matchers
+    kind: code
+    url: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Runner.Worker/ActionCommandManager.cs#L542-L608
+    supports: [remove-matcher]
+  completion-hook-registration:
+    title: Completion hook registration
+    kind: code
+    url: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Runner.Worker/JobExtension.cs#L573-L589
+    supports: [complete-hook]
+  filtering-evaluated-outputs:
+    title: Filtering evaluated outputs
+    kind: code
+    url: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Runner.Worker/JobExtension.cs#L802-L836
+    supports: [omit-empty, omit-masked, evaluate-outputs-expression]
+  featureflagoff-noop:
+    title: FeatureFlagOff_NoOp
+    kind: test
+    url: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Test/L0/Worker/CreateArtifactsFileCommandL0.cs#L34
+    supports: [collect-subjects]
+  blankandcommentlines-skipped:
+    title: BlankAndCommentLines_Skipped
+    kind: test
+    url: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Test/L0/Worker/CreateArtifactsFileCommandL0.cs#L102
+    supports: [collect-subjects]
+  ocisubject-digestlowercased:
+    title: OciSubject_DigestLowercased
+    kind: test
+    url: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Test/L0/Worker/CreateArtifactsFileCommandL0.cs#L169
+    supports: [collect-subjects]
+  multiplesubjects-sortedbyname:
+    title: MultipleSubjects_SortedByName
+    kind: test
+    url: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Test/L0/Worker/ArtifactsListFileCommandL0.cs#L83
+    supports: [list-subjects]
+  emptyaggregate-writesversionedjsonwithemptysubjects:
+    title: EmptyAggregate_WritesVersionedJsonWithEmptySubjects
+    kind: test
+    url: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Test/L0/Worker/ArtifactsListFileCommandL0.cs#L27
+    supports: [list-subjects]
+  run-service-completion-and-retries:
+    title: Run service completion and retries
+    kind: code
+    url: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Runner.Worker/JobRunner.cs#L290-L364
+    supports: [finish-job]
+  default-action-cleanup-condition:
+    title: Default action cleanup condition
+    kind: code
+    url: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Runner.Worker/ActionManifestManager.cs#L460
+    supports: [post-condition]
+  action-cleanup-registration:
+    title: Action cleanup registration
+    kind: code
+    url: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Runner.Worker/ActionRunner.cs#L133
+    supports: [post-condition]
+  embedded-environment-precedence:
+    title: Embedded environment precedence
+    kind: code
+    url: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Runner.Worker/Handlers/CompositeActionHandler.cs#L251-L303
+    supports: [merge-nested-environment]
+  embedded-step-result-evaluation:
+    title: Embedded step result evaluation
+    kind: code
+    url: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Runner.Worker/Handlers/CompositeActionHandler.cs#L507-L533
+    supports: [tolerate-nested-failure]
+
+notes:
+  issue: https://github.com/actions/runner/issues/1596
+  question: How should the runner report a multiline environment entry with a missing closing delimiter?
+  history:
+    - flow: parse-file
+      url: https://github.com/actions/runner/issues/1596
+      question: Which malformed line or missing delimiter caused the file import to fail?
+      discussion: https://github.com/actions/runner/issues/1596#issuecomment-1039949550
+      finding: A malformed assignment and an unmatched multiline delimiter are distinct parser failures.
+    - flow: accept-single
+      url: https://github.com/actions/runner/issues/510
+      question: Can a single-use runner receive a second assignment?
+      discussion: https://github.com/actions/runner/issues/510#issuecomment-1240757116
+      finding: One assignment limits the number of jobs. The listener does not select the identity of the
+        scheduled workflow.
+    - flow: clear-ephemeral
+      url: https://github.com/actions/runner/issues/1364
+      question: What happens to local configuration when an ephemeral assignment disappears?
+      discussion: https://github.com/actions/runner/issues/1364#issuecomment-1208546235
+      finding: Local cleanup after a completed or vanished assignment is separate from service-side removal
+        of stale registrations.
+    - flow: tolerate-nested-failure
+      url: https://github.com/actions/runner/issues/1457
+      question: How does a tolerated nested failure differ from the composite action result?
+      discussion: https://github.com/actions/runner/issues/1457#issuecomment-1060677475
+      finding: The pinned embedded handler applies the tolerance policy before completing a failed step.
+    - flow: reevaluate-cancellation
+      url: https://github.com/actions/runner/issues/1846
+      question: Which steps keep running after a job cancellation request?
+      discussion: https://github.com/actions/runner/issues/1846#issuecomment-3043912351
+      finding: Job cancellation reevaluates conditions. A true condition can continue, while listener shutdown
+        is a separate signal.
+    - flow: merge-nested-environment
+      url: https://github.com/actions/runner/issues/789
+      question: Which environment values and step identifiers are visible after a nested step?
+      discussion: https://github.com/actions/runner/issues/789#issuecomment-1165451935
+      finding: A later embedded step starts from current globals before merging explicit overrides.
+  scope: These are listener and worker contracts at the pinned revision. They assume a compatible job message,
+    including opt-in features where indicated. Hosted workflow scheduling, service-side registration policy,
+    external action internals and artifact storage are separate.
+  revision: 55f52e57985ab40b2bce0e5747564787525abaae

@@ -67,6 +67,10 @@ Set `basis` to `observed` for something you saw, `proposed` for a design choice 
 
 ## Package files
 
+For a non-visual product, omit `platforms`. In [pandas](examples/pandas/main.yaml), returning a new table is a query and editing the owning frame is a command. In [Redis](examples/redis/main.yaml), reading a new entry through a consumer group is a command because it changes pending delivery state.
+
+Use `use` to compose flows and `perform` to call actions. An action signature describes its inputs and result. Steps can explain where an argument comes from in `intent`. The compiler does not pass a previous result to the next step or check that the two types agree. See the [worked comparisons](examples/ANALYSIS.md#what-the-compiler-catches).
+
 Register optional parts at the top level of `main.yaml`. Use a relative `file` inside the package or an inline `document`. The supported view formats are `html`, `swiftui` and `json`.
 
 ```yaml
