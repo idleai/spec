@@ -905,7 +905,7 @@ fn workspace_seeds_resolve_modules_preserve_review_and_replay_for_another_profil
     let report: Value =
         serde_json::from_slice(&fs::read(out.join("report.json")).unwrap()).unwrap();
     assert_eq!(report["publication"], "synthesis-v2");
-    assert_eq!(report["strategy"], "decisions-v1");
+    assert_eq!(report["strategy"], "decisions-v2");
     let product = Spec::load(&out.join("main.yaml")).unwrap();
     assert_eq!(product.state()["contracts"]["shared"]["note"], "Human only");
     assert_eq!(product.state()["contracts"]["shared"]["lock"], true);

@@ -113,7 +113,7 @@ pub(super) struct Part {
     size: usize,
 }
 
-pub(super) fn index(files: &Files, inventory: &Inventory) -> Vec<Part> {
+pub(super) fn index(files: &Files, inventory: &Inventory, named_c: bool) -> Vec<Part> {
     static CALL: LazyLock<Regex> =
         LazyLock::new(|| Regex::new(r"\b([a-zA-Z_]\w{3,})\s*\(").unwrap());
     let mut parts = Vec::new();
@@ -158,6 +158,13 @@ pub(super) fn index(files: &Files, inventory: &Inventory) -> Vec<Part> {
             if size < 25 {
                 continue;
             }
+            // C places the identifier inside a declarator. The old hint was
+            // often just "function definition", so caller edges never matched.
+            let symbol = if named_c && (path.ends_with(".c") || path.ends_with(".h")) {
+                &u.name
+            } else {
+                &u.symbol
+            };
             parts.push(Part {
                 section: Excerpt {
                     path: path.clone(),
@@ -166,9 +173,9 @@ pub(super) fn index(files: &Files, inventory: &Inventory) -> Vec<Part> {
                     hi: u.last,
                     name: u.name.clone(),
                 },
-                symbol: u.symbol.clone(),
+                symbol: symbol.clone(),
                 calls,
-                keywords: terms(&format!("{path} {}", u.symbol)),
+                keywords: terms(&format!("{path} {symbol}")),
                 size,
             });
         }
@@ -497,12 +504,37 @@ mod tests {
     use crate::source::{File, sections};
 
     #[test]
+    fn c_anchors_reach_callers_and_keep_the_legacy_index_for_replay() {
+        let files = Files::from([(
+            "counter.c".to_owned(),
+            File::new(
+                "int adjustBalance(int old, int delta) {
+    int next = old + delta;
+    return next;
+}
+int addBalance(int old) {
+    int next = adjustBalance(old, 1);
+    return next;
+}
+"
+                .into(),
+            ),
+        )]);
+        let inventory = sections(&files).unwrap();
+        let revised = index(&files, &inventory, true);
+        let old = index(&files, &inventory, false);
+        assert_eq!(revised[0].symbol, "adjustBalance");
+        assert!(revised[1].calls.contains(&revised[0].symbol));
+        assert!(!old[1].calls.contains(&old[0].symbol));
+    }
+
+    #[test]
     fn shared_promises_follow_the_action_and_only_expose_public_checks() {
         let files: Files = (0..12).map(|n| (
             format!("option{n}.go"),
             File::new(format!("package flags\nfunc Accept{n}(duration int) bool {{\n    nonnegative := duration >= 0\n    return nonnegative\n}}\n")),
         )).collect();
-        let parts = index(&files, &sections(&files).unwrap());
+        let parts = index(&files, &sections(&files).unwrap(), true);
         let doc = json!({
             "model":{"sources":{"options":{"kind":"code","url":"repo/option7.go#L3","supports":["timeout"]}}},
             "contracts":{
@@ -559,7 +591,7 @@ mod tests {
                 File::new("package a\nfunc Download() bool {\n    downloaded := true\n    return downloaded\n}\n".into()),
             ),
         ]);
-        let parts = index(&files, &sections(&files).unwrap());
+        let parts = index(&files, &sections(&files).unwrap(), true);
         assert_eq!(parts.len(), 4);
         let mut topic = Topic {
             flow: "build".into(),

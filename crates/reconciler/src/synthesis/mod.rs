@@ -179,13 +179,19 @@ pub struct Pass<'a> {
     pub target: u8,
     pub rounds: u8,
     pub focus: &'a [String],
-    pub decisions: bool,
+    pub strategy: Option<&'a str>,
 }
 
 impl Pass<'_> {
     pub fn run(&self, doc: Value, settings: Settings<'_>) -> Result<(Outcome, Stats, Responses)> {
-        let parts = context::index(self.files, self.inventory);
-        let mut topics = context::plan(&doc, &parts, self.base, self.focus, self.decisions)?;
+        let decisions = self.strategy.is_some();
+        let named_c = match self.strategy {
+            Some("decisions-v2") => true,
+            Some("decisions-v1") | None => false,
+            Some(other) => anyhow::bail!("Unknown synthesis strategy {other}"),
+        };
+        let parts = context::index(self.files, self.inventory, named_c);
+        let mut topics = context::plan(&doc, &parts, self.base, self.focus, decisions)?;
         let mut session = Session {
             pool: rayon::ThreadPoolBuilder::new()
                 .num_threads(settings.jobs)
@@ -193,7 +199,7 @@ impl Pass<'_> {
             stats: Stats::default(),
             requests: json!({}),
             used: Responses::new(),
-            decisions: self.decisions,
+            decisions,
             settings,
         };
         let answers = session.ask(&topics, self.files, None)?;
@@ -228,8 +234,8 @@ impl Pass<'_> {
             "request budget exceeded"
         );
         let mut output = self.publish(doc, &topics, &drafts, reviews, &mut session.stats)?;
-        if self.decisions {
-            output.report["strategy"] = json!("decisions-v1");
+        if let Some(strategy) = self.strategy {
+            output.report["strategy"] = json!(strategy);
         }
         output.report["focus"] = json!(self.focus);
         output.report["topics"] = session.requests;

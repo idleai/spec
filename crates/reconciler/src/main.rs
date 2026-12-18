@@ -318,9 +318,10 @@ fn reconcile(args: &Args, p: Profile, workspace: Option<&Workspace>) -> Result<V
             target,
             rounds,
             focus: &focus,
-            decisions: saved
-                .as_ref()
-                .is_none_or(|r| r["strategy"] == "decisions-v1"),
+            strategy: match &saved {
+                Some(r) => r["strategy"].as_str(),
+                None => Some("decisions-v2"),
+            },
         }
         .run(doc, settings)?
     } else {
