@@ -210,6 +210,36 @@ fn promises(owner: &Value) -> Value {
     map
 }
 
+// Keep inherited promises scoped to the actions that actually use them.
+// A diamond can introduce the same check more than once. A locked
+// declaration is opaque, including its parents when reached through that path.
+fn shared_checks<'a>(doc: &'a Value, flow: &'a Value) -> BTreeMap<&'a str, Vec<&'a str>> {
+    let mut checks = BTreeMap::<_, Vec<_>>::new();
+    for (action_id, action) in flow["actions"].obj() {
+        if action["lock"] == true {
+            continue;
+        }
+        let mut pending = vec![action];
+        let mut seen = BTreeSet::new();
+        while let Some(item) = pending.pop() {
+            for id in item.get("extends").into_iter().chain(item["with"].items()) {
+                let contract = &doc["contracts"][id.text()];
+                if contract["lock"] == true || !seen.insert(id.text()) {
+                    continue;
+                }
+                pending.push(contract);
+                if !contract["checks"].obj().is_empty() {
+                    checks
+                        .entry(id.text())
+                        .or_default()
+                        .push(action_id.as_str());
+                }
+            }
+        }
+    }
+    checks
+}
+
 fn locate(goal: &Goal, parts: &[Part]) -> Vec<Excerpt> {
     let mut direct = Terms::new();
     let mut calls = Terms::new();
@@ -339,7 +369,13 @@ pub(super) fn challenge(topic: &mut Topic, rules: &[super::Rule], parts: &[Part]
     topic.excerpts.extend(extra);
 }
 
-pub fn plan(doc: &Value, parts: &[Part], base: &str, focus: &[String]) -> Result<Vec<Topic>> {
+pub fn plan(
+    doc: &Value,
+    parts: &[Part],
+    base: &str,
+    focus: &[String],
+    decisions: bool,
+) -> Result<Vec<Topic>> {
     let mut goals = vec![];
     let mut catalog = json!({});
     for (fid, feature) in doc["features"].obj() {
@@ -366,9 +402,27 @@ pub fn plan(doc: &Value, parts: &[Part], base: &str, focus: &[String]) -> Result
                 )),
                 ..Default::default()
             };
+            let shared = if decisions {
+                shared_checks(doc, flow)
+            } else {
+                BTreeMap::new()
+            };
+            let inherited = shared.keys().map(|key| &doc["contracts"][*key]);
+            let mut ids = BTreeSet::new();
+            for (check, node) in inherited.flat_map(|c| c["checks"].obj()) {
+                ids.insert(check.as_str());
+                for link in node["links"].items() {
+                    goal.link(base, link["code"].text());
+                }
+            }
             for node in std::iter::once(flow)
                 .chain(flow["checks"].obj().values())
-                .chain(flow["actions"].obj().values())
+                .chain(
+                    flow["actions"]
+                        .obj()
+                        .values()
+                        .filter(|a| !decisions || a["lock"] != true),
+                )
             {
                 for l in node["links"].items() {
                     goal.link(base, l["code"].text());
@@ -379,13 +433,17 @@ pub fn plan(doc: &Value, parts: &[Part], base: &str, focus: &[String]) -> Result
                     && src["supports"]
                         .items()
                         .iter()
-                        .any(|c| flow["checks"].has(c.text()))
+                        .any(|c| flow["checks"].has(c.text()) || ids.contains(c.text()))
                 {
                     goal.link(base, src["url"].text());
                 }
             }
             siblings[id] =
                 json!({"story":flow["story"],"when":flow["when"].text(),"checks":promises(flow)});
+            for (contract, actions) in shared {
+                siblings[id]["contracts"][contract] =
+                    json!({"actions":actions, "checks":promises(&doc["contracts"][contract])});
+            }
             goals.push(goal);
         }
         if !siblings.obj().is_empty() {
@@ -437,6 +495,42 @@ pub fn plan(doc: &Value, parts: &[Part], base: &str, focus: &[String]) -> Result
 mod tests {
     use super::*;
     use crate::source::{File, sections};
+
+    #[test]
+    fn shared_promises_follow_the_action_and_only_expose_public_checks() {
+        let files: Files = (0..12).map(|n| (
+            format!("option{n}.go"),
+            File::new(format!("package flags\nfunc Accept{n}(duration int) bool {{\n    nonnegative := duration >= 0\n    return nonnegative\n}}\n")),
+        )).collect();
+        let parts = index(&files, &sections(&files).unwrap());
+        let doc = json!({
+            "model":{"sources":{"options":{"kind":"code","url":"repo/option7.go#L3","supports":["timeout"]}}},
+            "contracts":{
+                "options":{"note":"human only","checks":{"timeout":{"when":"A time is supplied.","expect":"Reject negative values."}}},
+                "common":{"with":["options"]},
+                "frozen":{"lock":true,"checks":{"unrelated":"Locked promise."}}
+            },
+            "features":{"commands":{"flows":{"validate":{
+                "story":"Review options.",
+                "actions":{"start":{"extends":"common","with":["options","frozen"]},
+                           "private":{"lock":true,"with":["options"]}}
+            }}}}
+        });
+        assert_eq!(parts.len(), 12);
+        assert_eq!(
+            shared_checks(&doc, &doc["features"]["commands"]["flows"]["validate"]).len(),
+            1
+        );
+        let topics = plan(&doc, &parts, "repo/", &[], true).unwrap();
+        assert_eq!(topics.len(), 1);
+        let topic = &topics[0];
+        assert_eq!(topic.excerpts[0].path, "option7.go");
+        assert_eq!(topic.catalog.matches("Reject negative values.").count(), 1);
+        assert!(topic.catalog.contains("start"));
+        for hidden in ["human only", "Locked promise.", "private"] {
+            assert!(!topic.catalog.contains(hidden));
+        }
+    }
 
     #[test]
     fn challenge_finds_callers_outside_the_draft_without_renumbering_support() {

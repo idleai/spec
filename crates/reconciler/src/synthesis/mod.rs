@@ -185,7 +185,7 @@ pub struct Pass<'a> {
 impl Pass<'_> {
     pub fn run(&self, doc: Value, settings: Settings<'_>) -> Result<(Outcome, Stats, Responses)> {
         let parts = context::index(self.files, self.inventory);
-        let mut topics = context::plan(&doc, &parts, self.base, self.focus)?;
+        let mut topics = context::plan(&doc, &parts, self.base, self.focus, self.decisions)?;
         let mut session = Session {
             pool: rayon::ThreadPoolBuilder::new()
                 .num_threads(settings.jobs)

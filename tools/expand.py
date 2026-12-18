@@ -7,6 +7,7 @@ import hashlib
 import io
 import json
 import re
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -35,8 +36,10 @@ def revision(path, *args):
 
 
 class Product:
-    def __init__(self, slug):
+    def __init__(self, slug, contracts=False):
         self.slug = slug
+        self.contracts = contracts
+        self.generated = {}
         self.root = ROOT / "data" / "checkouts" / slug
         folder = ROOT / "examples" / slug
         self.spec, self.model = (read(folder / f"{name}.yaml") for name in ("main", "model"))
@@ -59,6 +62,8 @@ class Product:
         self.groups = collections.Counter()
         self.cache = {}
         self.checks = set(self.spec["product"].get("checks", {}))
+        for contract in self.spec.get("contracts", {}).values():
+            self.checks.update(contract.get("checks", {}))
         for feature in self.spec["features"].values():
             for scope in [feature, *feature.get("flows", {}).values()]:
                 self.checks.update(scope.get("checks", {}))
@@ -78,11 +83,7 @@ class Product:
 
     def add(self, group, name, story, inputs, result, kind, metadata, *, unauthorized=False):
         key = "api." + identifier(name)
-        feature = self.spec["features"].setdefault(
-            "interface." + identifier(group),
-            {"goal": f"Use the {group} interfaces in {self.spec['product']['name']}.", "flows": {}},
-        )
-        if name in self.index or key in feature["flows"]:
+        if name in self.index:
             raise ValueError(f"Duplicate {name}")
         self.groups[group] += 1
         self.index[name] = {"flow": key, "section": group, **metadata}
@@ -91,6 +92,21 @@ class Product:
         self.coverage.append(
             [name, group, ",".join(inputs) or "-", " ".join(self.links.get(name, [])) or "-"]
         )
+        if self.contracts and self.slug == "docker-compose":
+            # Compose already declares each command. Reuse the reviewed action
+            # (and its checks) instead of generating a second signature.
+            action = "cli." + name.removeprefix("docker ").replace(" ", ".")
+            command = self.spec["features"]["command-line"]["flows"]["choose-command"]
+            if set(action_inputs(self.spec, command["actions"][action])) != set(inputs):
+                raise ValueError(f"Command inputs changed for {action}")
+            self.index[name].update(flow="choose-command", action=action)
+            return
+        feature = self.spec["features"].setdefault(
+            "interface." + identifier(group),
+            {"goal": f"Use the {group} interfaces in {self.spec['product']['name']}.", "flows": {}},
+        )
+        if key in feature["flows"]:
+            raise ValueError(f"Duplicate {key}")
         call = {"perform": key}
         flow = {"as": "caller", "story": story.strip() or name}
         action = {"kind": kind, "result": result}
@@ -99,6 +115,7 @@ class Product:
             action["inputs"] = dict(inputs)
             call["inputs"] = {arg: {"input": arg} for arg in inputs}
         flow.update(returns="invoke", steps=[{"invoke": call}], actions={key: action})
+        self.generated[key] = action
         if unauthorized:
             check = "unauthorized." + identifier(group)
             feature["checks"] = {check: "The operation declares HTTP 401 for an unauthorized request."}
@@ -115,6 +132,25 @@ class Product:
             if inputs:
                 flow["steps"][-1]["denied"]["inputs"] = {arg: {"input": arg} for arg in inputs}
         feature["flows"][key] = flow
+
+    def share_signatures(self):
+        if __package__:
+            from .reuse.factor import factor
+        else:
+            from reuse.factor import factor
+
+        actions = self.generated
+        if not actions:
+            return
+        edits = factor(self.slug, actions, inherit=True, use_parts=True)
+        if edits["contracts"]:
+            contracts = self.spec.setdefault("contracts", {})
+            if contracts.keys() & edits["contracts"].keys():
+                raise ValueError("Generated contract shadows an existing declaration")
+            contracts.update(edits["contracts"])
+        for name, signature in edits["actions"].items():
+            actions[name].clear()
+            actions[name].update(signature)
 
     def save(self, refresh):
         if self.links.keys() - self.index.keys():
@@ -156,6 +192,25 @@ def parameter_schema(name):
     return ref(name)
 
 
+def action_inputs(spec, action):
+    """Read inherited parameters, including nested and diamond contracts."""
+    fields = {}
+    seen = set()
+
+    def collect(item):
+        parents = ([item["extends"]] if "extends" in item else []) + item.get("with", [])
+        for parent in parents:
+            if parent not in seen:
+                seen.add(parent)
+                collect(spec["contracts"][parent])
+        for key, ty in item.get("inputs", {}).items():
+            if fields.setdefault(key, ty) != ty:
+                raise ValueError(f"Conflicting types for {key}")
+
+    collect(action)
+    return fields
+
+
 def complete_inputs(product):
     """Stress the optional grammar by exposing each remaining argument to a caller.
 
@@ -189,13 +244,13 @@ def complete_inputs(product):
                 continue
             if "use" in call:
                 visit(call["use"])
-                callee = flows[call["use"]]
+                parameters = flows[call["use"]].get("inputs", {})
             elif "perform" in call:
-                callee = actions[call["perform"]]
+                parameters = action_inputs(product.spec, actions[call["perform"]])
             else:
                 continue
             missing = {}
-            for arg, typename in callee.get("inputs", {}).items():
+            for arg, typename in parameters.items():
                 if arg in call.get("inputs", {}):
                     continue
                 missing[arg] = parameter_schema(typename)
@@ -574,6 +629,8 @@ PROJECTS = {
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--out", type=Path, default=BUILD, help="Output directory for expanded products")
+    parser.add_argument("--contracts", action="store_true", help="Share matching interface signatures")
     parser.add_argument("--refresh", action="store_true", help="Rewrite the tracked argument indexes")
     parser.add_argument(
         "--pandas-python",
@@ -582,8 +639,16 @@ if __name__ == "__main__":
     )
     parser.add_argument("products", nargs="*", metavar="PROJECT")
     args = parser.parse_args()
-    for slug in args.products or PROJECTS:
-        product = Product(slug)
+    BUILD = args.out
+    if BUILD.resolve().is_relative_to((ROOT / "examples").resolve()):
+        parser.error("Keep expanded products separate from reviewed examples")
+    products = args.products or list(PROJECTS)
+    for slug in products:
+        product = Product(slug, args.contracts)
         complete_inputs(product)
         PROJECTS[slug](product, args)
+        if args.contracts:
+            product.share_signatures()
         product.save(args.refresh)
+    if args.contracts and set(products) == set(PROJECTS):
+        shutil.copyfile(ROOT / "examples/open-source.yaml", BUILD / "workspace.yaml")

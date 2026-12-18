@@ -190,6 +190,18 @@ target/debug/spec check build/expanded
 
 For a single study, append its directory name, for example `redis`. Each generated package contains its complete human-authored feature set and an additional feature per interface group. The generator writes only to `build/` by default. Use `--refresh` to regenerate tracked inventory rows after a deliberate source update. Review the check links individually. Repeated generation in this environment produced byte-identical YAML and indexes across all five products.
 
+### Reuse shared contracts in the expanded packages
+
+To generate a single workspace for the five products with shared action signatures, use the same checkouts and Python environment.
+
+```sh
+python tools/expand.py --contracts --pandas-python "$PANDAS_PYTHON" --out build/full
+target/debug/spec check build/full/workspace.yaml
+python -m unittest tools.test_expansion
+```
+
+The generator follows inherited inputs when binding calls. It only factors fields with identical types and values, and expands every changed signature to compare it with the original. Compose already declares its CLI actions. Its inventory points to those actions and the `choose-command` flow. The other profiles generate typed interface flows. Interface signatures and behavioral checks have separate counts.
+
 For the literal comparison, install the Python Redis client in the environment running the script. Use the pinned Go toolchains and set `REDIS_SERVER` and `COMPOSE_CLI` to local binaries built at the recorded commits. The harness starts a temporary server, runs the pandas cases and Compose CLI, and executes three Go overlays.
 
 ```sh
