@@ -8,6 +8,32 @@ product:
     compose: Coordinates the project's containers through Docker Engine.
     developer: Edits the project, tests changes locally and packages a release.
 
+contracts:
+  cliQuery: {kind: query, result: ExitCode}
+  cliCommand: {kind: command, result: ExitCode}
+  invocation:
+    inputs: {dry-run: Flag, argv: 'Text[]'}
+  display:
+    inputs: {format: Text, quiet: Flag}
+  container:
+    inputs: {index: Integer}
+  projectFlags:
+    checks:
+      limit-env:
+        when: COMPOSE_PARALLEL_LIMIT is not an integer and --parallel was omitted.
+        expect: Reject the command with an integer diagnostic. An explicit --parallel takes precedence.
+        basis: observed
+        links:
+          - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/cmd/compose/compose.go#L655-L661
+          - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/cmd/compose/compose.go#L836-L849
+      ansi-conflict:
+        when: Both --no-ansi and --ansi always are set.
+        expect: Reject the conflicting options before executing the command.
+        basis: observed
+        links:
+          - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/cmd/compose/compose.go#L637-L641
+          - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/cmd/compose/compose.go#L766-L773
+
 features:
   configure-project:
     goal: Check the project and choose which services to run.
@@ -83,6 +109,42 @@ features:
           - inspect:
               use: inspect-services
               inputs: {includeStopped: {input: includeStopped}}
+        checks:
+          shared-requirement:
+            when: Web treats database health as optional. A worker starting with web requires the same
+              health check.
+            expect: Both services must wait for a healthy database. Requiring a different condition leaves
+              the health check optional for web.
+            basis: observed
+            links:
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/reconcile.go#L1493-L1503
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/reconcile.go#L1508-L1510
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/executor_ops.go#L249-L260
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/dependency_wait.go#L217-L228
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/dependency_wait.go#L234-L240
+          no-local-replicas:
+            when: A dependency is disabled, scaled to zero or managed by a provider.
+            expect: Skip the container readiness check. If Compose must deploy the provider, its consumers
+              still wait for deployment.
+            basis: observed
+            links:
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/dependency_wait.go#L280-L285
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/dependency_wait.go#L288-L293
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/reconcile.go#L1475-L1483
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/reconcile.go#L1548-L1551
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/reconcile.go#L1561-L1563
+          required-services-first:
+            when: Web requires a healthy database and a migration that exits successfully.
+            expect: Start web only after both conditions hold.
+            basis: observed
+            links:
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/reconcile.go#L788-L790
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/reconcile.go#L818-L825
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/reconcile.go#L1289-L1295
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/reconcile.go#L1465-L1485
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/reconcile.go#L1621-L1624
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/reconcile.go#L1661-L1662
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/dependency_wait.go#L159-L165
 
       wait-for-database:
         as: compose
@@ -151,8 +213,14 @@ features:
               expect: {result: 0}
         checks:
           migration:
-            expect: Exit code zero satisfies the dependency. A nonzero exit blocks web and reports the code.
-            basis: documented
+            expect: Wait for every migration replica to exit successfully. One nonzero exit blocks web and
+              reports the code, even if the other replicas succeeded.
+            basis: observed
+            links:
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/dependency_wait.go#L247-L257
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/dependency_wait.go#L268-L272
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/dependency_wait.go#L367-L378
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/dependency_wait.go#L381-L384
         actions:
           checkExit:
             kind: query
@@ -164,7 +232,7 @@ features:
       skip-optional-service:
         as: compose
         story: Continue startup when an optional metrics service is unhealthy.
-        when: The service_healthy dependency has required set to false.
+        when: Every service waiting for this health check sets required to false.
         inputs: {metrics: Name, service: Name}
         steps:
           - inspect:
@@ -179,6 +247,8 @@ features:
           optional:
             expect: Warn about the failed optional service and continue past this dependency.
             basis: documented
+            links:
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/dependency_wait.go#L217-L228
         actions:
           skipDependency:
             kind: command
@@ -239,6 +309,13 @@ features:
           stopped-visible:
             expect: The default list shows running containers. The second list also includes stopped ones.
             basis: documented
+          stopped-status:
+            when: The operator runs ps --status exited without --all.
+            expect: Include exited containers in the search and show only matches.
+            basis: observed
+            links:
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/cmd/compose/ps.go#L116-L132
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/cmd/compose/ps.go#L170-L178
         actions:
           listContainers:
             kind: query
@@ -298,6 +375,17 @@ features:
           retained:
             expect: Stop leaves the container available for a subsequent start.
             basis: documented
+          immediate-shutdown:
+            when: The operator supplies --timeout 0 to stop or restart.
+            expect: Request a zero-second shutdown grace period. Omitting the option leaves the timeout
+              unspecified.
+            basis: observed
+            links:
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/cmd/compose/stop.go#L41-L43
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/cmd/compose/stop.go#L60-L64
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/cmd/compose/restart.go#L41-L44
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/cmd/compose/restart.go#L73-L77
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/cmd/compose/backend.go#L39-L45
         actions:
           stopService:
             kind: command
@@ -350,6 +438,12 @@ features:
           identify-client:
             expect: With version --short the output is the version alone.
             basis: documented
+          short-version:
+            when: Both --short and --format json are set.
+            expect: Print only the version number, without a leading v or a JSON wrapper.
+            basis: observed
+            links:
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/cmd/compose/version.go#L59-L66
         actions:
           clientVersion:
             kind: query
@@ -404,6 +498,8 @@ features:
             expect: The CLI warns that service filtering is ignored. The full model includes all four services
               and retains variable expressions.
             basis: documented
+            links:
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/cmd/compose/config.go#L305-L310
           list-active:
             when: The caller requests only service names with --services.
             expect: The names are db and web. The names-only path loads the active project without applying the
@@ -659,6 +755,47 @@ features:
           build-target:
             expect: With --with-dependencies the build includes the selected service and its buildable dependencies.
             basis: documented
+          build-context-chain:
+            when: A service uses another service as a build context through additional_contexts.
+            expect: Include that service and follow its own service references, even for disabled
+              profiles. This works without --with-dependencies.
+            basis: observed
+            links:
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/internal/build/build.go#L84-L95
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/internal/build/build.go#L171-L182
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/internal/build/build.go#L187-L190
+          buildx-unavailable:
+            when: BuildKit is enabled but the buildx plugin is missing.
+            expect: Warn that BuildKit features are unavailable and fall back to the classic builder.
+            basis: observed
+            links:
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/internal/build/bake.go#L75-L82
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/internal/build/build.go#L122-L129
+          classic-build-limits:
+            when: A classic build requests multiple platforms, privileged mode, additional contexts, SSH keys
+              or secrets.
+            expect: Reject the build and tell the developer how to enable BuildKit with buildx.
+            basis: observed
+            links:
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/internal/build/classic.go#L233-L249
+          classic-stdin:
+            when: A classic build reads its build context from standard input.
+            expect: Reject the build because the classic builder requires another context source.
+            basis: observed
+            links:
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/internal/build/classic.go#L258-L263
+          preview-build:
+            when: The developer requests a dry run of a Bake build.
+            expect: Preview the build without running buildx.
+            basis: observed
+            links:
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/internal/build/bake.go#L193-L196
+          default-build-ssh:
+            when: The developer explicitly passes an empty value for --ssh.
+            expect: Use the default SSH connection.
+            basis: observed
+            links:
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/cmd/compose/build.go#L121-L124
         actions:
           buildServices:
             kind: command
@@ -677,9 +814,40 @@ features:
               inputs: {services: {input: services}}
               expect: {check: inspect-build-plan}
         checks:
+          local-build-image:
+            when: A buildable service already has a local image and uses the default pull policy.
+            expect: Startup can reuse the image. An explicit build still selects the service, and build
+              --print with Bake still includes it in the plan.
+            basis: observed
+            links:
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/build.go#L43-L49
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/build.go#L82-L87
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/internal/build/build.go#L102-L113
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/internal/build/bake.go#L165-L174
           inspect-build-plan:
-            expect: build --print returns the equivalent Bake definition.
-            basis: documented
+            when: The developer runs docker compose build --print with Bake.
+            expect: Print the Bake definition as JSON without building images. The default group contains the
+              selected buildable targets.
+            basis: observed
+            links:
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/internal/build/bake.go#L165-L174
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/internal/build/bake.go#L327-L334
+          bake-permissions:
+            when: A build requests privileged access or host networking.
+            expect: Include security.insecure for privileged access and network.host for host networking.
+              Preserve explicit permissions without adding duplicates.
+            basis: observed
+            links:
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/internal/build/bake.go#L265-L266
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/internal/build/bake.go#L317
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/internal/build/bake.go#L358-L366
+          literal-build-argument:
+            when: A resolved build argument contains a literal dollar sign followed by an opening brace.
+            expect: Escape the dollar sign in the Bake definition so the argument is not expanded a second
+              time.
+            basis: observed
+            links:
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/internal/build/bake.go#L260-L263
         actions:
           printBake:
             kind: query
@@ -710,6 +878,8 @@ features:
             expect: Pull retrieves the selected images without starting containers. With --include-deps it includes
               dependency images.
             basis: documented
+            links:
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/cmd/compose/pull.go#L80-L88
         actions:
           pullImages:
             kind: command
@@ -734,6 +904,12 @@ features:
             expect: With --ignore-missing an eligible image can be pushed despite another selected service having
               no image to push.
             basis: documented
+          push-selected-images:
+            when: The developer names specific services and omits --include-deps.
+            expect: Push only the selected services. Leave dependencies out.
+            basis: observed
+            links:
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/cmd/compose/push.go#L71-L76
         actions:
           pushImages:
             kind: command
@@ -757,6 +933,12 @@ features:
           publish-project:
             expect: Publishing with --app includes the referenced images in the application.
             basis: documented
+          local-includes:
+            when: The project includes other local Compose files.
+            expect: Reject publication and explain that local includes are unsupported.
+            basis: observed
+            links:
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/cmd/compose/publish.go#L90-L93
         actions:
           publishProject:
             kind: command
@@ -780,6 +962,12 @@ features:
             expect: The result lists images used by containers for the selected services, including their image
               IDs.
             basis: documented
+          unique-image-ids:
+            when: Several containers share an image and the developer runs images --quiet.
+            expect: Print the image ID once.
+            basis: observed
+            links:
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/cmd/compose/images.go#L79-L93
         actions:
           listImages:
             kind: query
@@ -808,6 +996,8 @@ features:
           commit-changes:
             expect: The selected container supplies the changes for the new image at the requested reference.
             basis: documented
+            links:
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/cmd/compose/commit.go#L90-L96
         actions:
           commitContainer:
             kind: command
@@ -818,6 +1008,93 @@ features:
   reconcile-replicas:
     goal: Create, start and scale the selected services while keeping unrelated replicas intact.
     flows:
+      run-startup-hooks:
+        as: operator
+        story: Run setup tasks before a service starts and diagnose failures.
+        when: The service declares pre_start hooks.
+        checks:
+          hook-order:
+            when: The service starts with no replica already running.
+            expect: Run the hooks once in declaration order before the first replica starts.
+            basis: observed
+            links:
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/reconcile.go#L1681-L1692
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/reconcile.go#L1701-L1705
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/pre_start.go#L124-L134
+          missing-hook-runner:
+            when: A previous start used the hook container and no fresh one is ready.
+            expect: Block startup. Identify the service and hook and suggest docker compose up for that
+              service.
+            basis: observed
+            links:
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/pre_start.go#L124-L131
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/pre_start.go#L153-L160
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/pre_start.go#L165-L172
+          duplicate-hook-runners:
+            when: Two fresh containers are available for the same hook.
+            expect: Warn the operator with both container IDs and run the hook only once.
+            basis: observed
+            links:
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/pre_start.go#L173-L181
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/pre_start.go#L124-L134
+          scale-with-running-replica:
+            when: An existing replica stays running while the service scales up.
+            expect: Start the additional replicas without repeating the setup hooks.
+            basis: observed
+            links:
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/reconcile.go#L1426-L1443
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/reconcile.go#L1681-L1686
+          unsupported-per-replica:
+            when: Any hook requests per_replica, even the last one.
+            expect: Reject the entire sequence before running the first hook. Identify the unsupported entry.
+            basis: observed
+            links:
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/pre_start.go#L106-L113
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/pre_start.go#L115-L119
+          hook-cannot-start:
+            when: Docker cannot start a hook container.
+            expect: Identify the failing hook and its image if known. Try to remove the unused container and
+              warn if cleanup fails.
+            basis: observed
+            links:
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/pre_start.go#L203-L208
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/pre_start.go#L219
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/pre_start.go#L272-L276
+          failed-setup:
+            when: A hook exits with a nonzero status.
+            expect: Skip the remaining hooks and block startup. Keep the container for inspection. Report
+              its ID, exit code and any final log output.
+            basis: observed
+            links:
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/pre_start.go#L132-L134
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/pre_start.go#L447-L449
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/pre_start.go#L258-L265
+          interrupted-setup:
+            when: The operator interrupts a running hook.
+            expect: Try to remove the hook container and its anonymous volumes. Treat the interruption as
+              a cancellation.
+            basis: observed
+            links:
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/pre_start.go#L245-L254
+          successful-setup:
+            when: A hook succeeds but Docker cannot remove its container.
+            expect: Warn the operator and continue startup.
+            basis: observed
+            links:
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/pre_start.go#L140-L144
+          cleanup-after-failure:
+            when: A failed pre_start hook left a container behind.
+            expect: If a replica stays running, up leaves the container for inspection. Otherwise up tries
+              to remove it and its anonymous volumes, even at zero scale. Taking the service down also
+              attempts cleanup.
+            basis: observed
+            links:
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/reconcile.go#L1094-L1097
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/reconcile.go#L1100-L1110
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/reconcile.go#L1114-L1119
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/down.go#L589-L601
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/down.go#L611-L618
+
       prepare-then-serve:
         as: operator
         story: Prepare a release in a stopped state, start it and confirm the running replicas.
@@ -860,6 +1137,34 @@ features:
           create-services:
             expect: Create leaves new service containers present but stopped.
             basis: documented
+          missing-external-volume:
+            when: The project declares an external volume that Docker cannot find.
+            expect: Fail and name the missing volume. Leave provisioning to the operator.
+            basis: observed
+            links:
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/create.go#L158-L161
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/create.go#L288-L299
+          invalid-dns-address:
+            when: A service lists a DNS server that is not an IP address.
+            expect: Reject container creation and identify the invalid DNS address.
+            basis: observed
+            links:
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/create.go#L453-L460
+          service-aliases:
+            when: A service declares extra names on a network with aliases enabled.
+            expect: Make the container reachable by its configured aliases on that network as well as its
+              container name.
+            basis: observed
+            links:
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/executor_ops.go#L124-L130
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/create.go#L531-L541
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/create.go#L582
+          conflicting-build-options:
+            when: The operator passes both --build and --no-build to create.
+            expect: Reject the command before creating containers.
+            basis: observed
+            links:
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/cmd/compose/create.go#L64-L69
         actions:
           createServices:
             kind: command
@@ -914,7 +1219,7 @@ features:
 
       wait-for-startup:
         as: operator
-        story: Bound the time a deployment pipeline spends waiting for a stack.
+        story: Confirm that the stack is ready before the deployment pipeline continues.
         inputs: {timeout: Seconds}
         returns: up-and-wait
         steps:
@@ -927,12 +1232,55 @@ features:
               expect: {check: wait-for-startup}
         checks:
           wait-for-startup:
-            expect: Healthy dependencies permit the dependent service to start.
-            basis: documented
+            when: A migration must complete successfully before web can start.
+            expect: Accept the migration once it exits successfully. Other services must pass their health
+              checks or be running if no health check is defined.
+            basis: observed
+            links:
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/up.go#L203-L210
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/start.go#L155-L164
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/dependency_wait.go#L159-L165
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/dependency_wait.go#L306-L330
           wait-for-startup-timeout:
-            when: A required dependency stays unready beyond the timeout.
-            expect: The command fails instead of reporting a successful deployment.
-            basis: documented
+            when: A required service is still unready when the final --wait-timeout expires.
+            expect: Fail the command and include the configured timeout in the application health error.
+            basis: observed
+            links:
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/up.go#L210-L214
+          readiness-window:
+            when: With a 30-second wait timeout, Docker takes eight seconds to list the new containers.
+            expect: Allow the full 30 seconds for the final readiness check.
+            basis: observed
+            links:
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/up.go#L180-L182
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/up.go#L196-L201
+          readiness-cancelled:
+            when: The pipeline cancels the wait or reaches its own deadline first.
+            expect: End the wait without reporting an application health timeout.
+            basis: observed
+            links:
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/up.go#L210-L215
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/up.go#L460-L470
+          health-check-required:
+            when: A database replica is running without a health check.
+            expect: It passes the ordinary project readiness check. If web requires service_healthy, the
+              missing health check blocks web.
+            basis: observed
+            links:
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/start.go#L155-L164
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/dependency_wait.go#L197-L199
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/dependency_wait.go#L217-L220
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/dependency_wait.go#L312-L323
+          optional-service-readiness:
+            when: Web starts despite a failed optional metrics dependency. The metrics service is still
+              enabled and unhealthy.
+            expect: Fail the final up --wait check. Making metrics optional for web does not exclude it from
+              project readiness.
+            basis: observed
+            links:
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/up.go#L203-L210
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/dependency_wait.go#L275-L294
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/dependency_wait.go#L198-L210
         actions:
           upAndWait:
             kind: command
@@ -943,7 +1291,7 @@ features:
 
       resize-service:
         as: operator
-        story: Scale a two-replica service down to one, then back to two.
+        story: Change the replica count and identify which containers survive.
         inputs: {service: Name, count: Replicas, noDeps: Flag, largerCount: Replicas}
         returns: grow
         steps:
@@ -966,8 +1314,40 @@ features:
               use: inspect-services
         checks:
           resize-service:
-            expect: The remaining replica keeps number one and the next scale-up reuses number two.
+            when: A two-replica service scales down to one and then back to two with no configuration change.
+            expect: Stop and remove the surplus replica. Keep replica one running and create only the missing
+              replica, numbered two.
             basis: documented
+            links:
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/reconcile.go#L977-L999
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/reconcile.go#L1050-L1065
+          shrink-replicas:
+            when: A service scales down.
+            expect: Remove replicas that need recreation first, then the highest numbers within each
+              group. If only replica 1 is outdated, it goes before replica 3.
+            basis: observed
+            links:
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/reconcile.go#L2302-L2309
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/reconcile.go#L2312-L2317
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/reconcile.go#L978-L979
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/reconcile.go#L991-L1000
+          grow-replicas:
+            when: A service scales up with gaps in its replica numbers.
+            expect: Number new replicas after the highest existing number. Scaling replicas 1 and 3 to a
+              total of four creates 4 and 5.
+            basis: observed
+            links:
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/service_containers.go#L170-L175
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/service_containers.go#L182-L186
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/reconcile.go#L1050-L1057
+          provider-scale:
+            when: The project requests several replicas of a provider-backed service.
+            expect: Pass the requested scale to the provider once. The provider decides how to scale the
+              resource.
+            basis: observed
+            links:
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/reconcile.go#L876-L888
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/reconcile.go#L923-L930
         actions:
           scaleService:
             kind: command
@@ -975,7 +1355,7 @@ features:
             inputs: {service: Name, count: Replicas, noDeps: Flag}
             result: Container[]
             service: engine
-            checks: [resize-service, preserve-dependency-count]
+            checks: [resize-service, preserve-dependency-count, shrink-replicas, grow-replicas]
             changes:
               - entity: ServiceScale
                 field: replicas
@@ -1003,6 +1383,8 @@ features:
             expect: Scaling the API with --no-deps keeps the two database replicas. A plain scale also reconciles
               the database to its declared count.
             basis: documented
+            links:
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/cmd/compose/scale.go#L89-L96
 
       validate-scale:
         as: operator
@@ -1091,8 +1473,8 @@ features:
 
       wait-for-startup-on-timeout:
         as: operator
-        story: The command fails instead of reporting a successful deployment.
-        when: A required dependency stays unready beyond the timeout.
+        story: Identify a deployment that failed its final readiness check.
+        when: A required service remains unready past the configured wait timeout.
         inputs: {timeout: Seconds}
         steps:
           - attempt:
@@ -1145,6 +1527,97 @@ features:
               use: remove-stack
               inputs: {volumes: {input: removeVolumes}}
 
+      register-scheduled-job:
+        as: operator
+        story: Bring up a project with a scheduled job that needs its own image.
+        checks:
+          prepare-job-image:
+            when: The engine supports jobs and a scheduled job has its own build context.
+            expect: Make the job image available before registering the schedule. A failed build prevents
+              registration.
+            basis: observed
+            links:
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/jobs.go#L443-L455
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/jobs.go#L475-L480
+          reuse-job-schedule:
+            when: The same scheduled job is already registered.
+            expect: Show the job as running without registering a duplicate.
+            basis: observed
+            links:
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/jobs.go#L475-L488
+
+      run-named-job:
+        as: developer
+        story: Run a declared job from a script and decide whether to continue.
+        inputs: {job: Name}
+        returns: run
+        steps:
+          - run:
+              perform: runJob
+              intent: Run docker compose run with the job name.
+              inputs: {job: {input: job}}
+        checks:
+          job-fallback:
+            when: The engine lacks usable jobs support.
+            expect: Warn the developer and run the job as a one-off service.
+            basis: observed
+            links:
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/cmd/compose/run.go#L467-L482
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/jobs.go#L510-L518
+          job-detach:
+            when: The engine supports jobs and the developer requests --detach.
+            expect: Reject the option and explain that a job runs to completion.
+            basis: observed
+            links:
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/jobs.go#L521-L523
+          job-registration:
+            when: The engine supports jobs and the developer runs a declared job.
+            expect: A scheduled job must already be registered by up or create and stays registered. For
+              an unscheduled job, Compose creates a temporary registration and asks Docker to remove it
+              afterward. Cleanup can fail.
+            basis: observed
+            links:
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/jobs.go#L796-L807
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/jobs.go#L810-L820
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/jobs.go#L598-L604
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/jobs.go#L611-L617
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/jobs.go#L660-L670
+          job-outcome:
+            when: The job completes on an engine with jobs support.
+            expect: Return zero on success. For a failed job, preserve its exit code or return 1 if none is
+              available.
+            basis: observed
+            links:
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/jobs.go#L709-L717
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/cmd/compose/run.go#L471-L479
+          job-interrupted:
+            when: The engine reports a job timeout or cancellation.
+            expect: Return 124 for a timeout and 130 for cancellation. Name the affected job.
+            basis: observed
+            links:
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/jobs.go#L718-L721
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/cmd/compose/run.go#L471-L479
+          job-output-unavailable:
+            when: Docker starts a job but cannot identify a container to stream logs from.
+            expect: Warn that output is unavailable. The script can still wait for the job result.
+            basis: observed
+            links:
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/jobs.go#L690-L704
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/jobs.go#L619-L639
+          missing-job-result:
+            when: The engine finishes waiting for a job but supplies no result.
+            expect: Fail with status 1 and identify the job.
+            basis: observed
+            links:
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/jobs.go#L635-L647
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/cmd/compose/run.go#L471-L478
+        actions:
+          runJob:
+            kind: command
+            allow: [developer]
+            inputs: {job: Name}
+            result: ExitCode
+
       run-task:
         as: developer
         story: Apply a one-off migration without starting a sibling service.
@@ -1173,6 +1646,12 @@ features:
             expect: The one-off container does not publish service ports by default. --service-ports opts back
               in.
             basis: documented
+          piped-input:
+            when: A script pipes input to run without setting any terminal or interactive flags.
+            expect: Run the command without allocating a pseudo-terminal.
+            basis: observed
+            links:
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/cmd/compose/run.go#L197-L209
         actions:
           runTask:
             kind: command
@@ -1202,6 +1681,16 @@ features:
             when: The selected test service exits with status 42.
             expect: up --exit-code-from returns 42 to its caller.
             basis: documented
+            links:
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/up.go#L430-L438
+          stop-after-test:
+            when: The developer selects --exit-code-from without --abort-on-container-failure.
+            expect: Stop the other containers when any container exits. Use the selected service for the
+              final exit status.
+            basis: observed
+            links:
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/cmd/compose/up.go#L185-L187
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/up.go#L430-L438
         actions:
           runTestStack:
             kind: command
@@ -1230,6 +1719,8 @@ features:
           exec-in-replica:
             expect: exec --index 2 -T runs in the second existing container without allocating a terminal.
             basis: documented
+            links:
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/cmd/compose/exec.go#L118-L124
         actions:
           execInService:
             kind: command
@@ -1258,6 +1749,8 @@ features:
           attach-console:
             expect: attach --no-stdin connects to output without forwarding local input to the selected replica.
             basis: documented
+            links:
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/cmd/compose/attach.go#L75-L81
         actions:
           attachConsole:
             kind: command
@@ -1284,14 +1777,66 @@ features:
               expect: {check: collect-files}
         checks:
           collect-files:
-            expect: The copy selects the requested container index. --all includes containers created by run.
+            when: The developer chooses a replica with --index.
+            expect: Copy only from that replica. Without an index, --all also makes one-off containers
+              eligible.
             basis: documented
+            links:
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/internal/containerops/cp.go#L110-L125
+          copy-direction:
+            when: Both paths name services or both paths are local.
+            expect: Reject the copy. Exactly one end must name a service.
+            basis: observed
+            links:
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/internal/containerops/cp.go#L54-L73
+          copy-from-replicas:
+            when: Several containers match the source service and no index is supplied.
+            expect: Copy from the first matching container only.
+            basis: observed
+            links:
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/internal/containerops/cp.go#L125-L141
+          copy-link-target:
+            when: The source in the container is a symbolic link and --follow-link is set.
+            expect: Copy the target of the link. Resolve a relative link from the directory that contains it.
+            basis: observed
+            links:
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/internal/containerops/cp.go#L272-L297
+          copy-to-output:
+            when: The destination is a single dash.
+            expect: Stream the archive to standard output.
+            basis: observed
+            links:
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/internal/containerops/cp.go#L295-L306
         actions:
           copyFiles:
             kind: command
             allow: [developer]
             inputs: {service: Name, index: Index, source: Name, destination: Name}
             result: ExitCode
+
+      supply-files:
+        as: developer
+        story: Copy fixtures from the host into a running service.
+        checks:
+          copy-into-replicas:
+            when: Several replicas match and the developer omits --index.
+            expect: Copy the files to every matching container.
+            basis: observed
+            links:
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/internal/containerops/cp.go#L75-L96
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/internal/containerops/cp.go#L120-L141
+          copy-from-input:
+            when: The source is a single dash and the developer pipes an archive into compose cp.
+            expect: Require an existing destination directory in the container.
+            basis: observed
+            links:
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/internal/containerops/cp.go#L194-L208
+          copy-special-file:
+            when: The destination resolves to an existing device or another special file.
+            expect: Reject the destination. Only a directory or regular file is acceptable.
+            basis: observed
+            links:
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/internal/containerops/cp.go#L165-L186
 
       archive-filesystem:
         as: developer
@@ -1310,9 +1855,19 @@ features:
                 path: {input: path}
               expect: {check: archive-filesystem}
         checks:
+          export-stdout:
+            when: The developer omits --output when exporting a filesystem.
+            expect: Stream the tar archive to a pipe or redirected file. At an interactive terminal,
+              require an output path.
+            basis: observed
+            links:
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/internal/containerops/export.go#L45-L49
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/internal/containerops/export.go#L71-L75
           archive-filesystem:
             expect: export --output writes a tar archive from the requested service replica to the target path.
             basis: documented
+            links:
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/cmd/compose/export.go#L69-L73
         actions:
           exportArchive:
             kind: command
@@ -1424,6 +1979,8 @@ features:
             expect: An exposed but unpublished port preceding the published port is skipped. The result is the
               public binding for the requested port.
             basis: documented
+            links:
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/cmd/compose/port.go#L78-L91
         actions:
           resolvePort:
             kind: query
@@ -1446,6 +2003,8 @@ features:
             expect: events --json prints a separate JSON object for each matching container event in the requested
               interval.
             basis: documented
+            links:
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/cmd/compose/events.go#L79-L87
         actions:
           streamEvents:
             kind: query
@@ -1471,6 +2030,12 @@ features:
             expect: --index limits output to the selected replica and --tail bounds the number of recent lines
               retrieved.
             basis: documented
+          ambiguous-log-index:
+            when: The operator specifies a positive --index with no service or several services.
+            expect: Reject the request and ask for exactly one service.
+            basis: observed
+            links:
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/cmd/compose/logs.go#L56-L59
         actions:
           tailLogs:
             kind: query
@@ -1493,6 +2058,9 @@ features:
             expect: With --no-stream, --all-projects and --aggregate, the table or JSON reports one summed usage
               row per project.
             basis: documented
+            links:
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/cmd/compose/stats.go#L44-L49
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/cmd/compose/stats.go#L63-L64
         actions:
           sampleStats:
             kind: query
@@ -1514,6 +2082,12 @@ features:
           inspect-processes:
             expect: top limits the running process listing to the requested services.
             basis: documented
+          process-order:
+            when: The process listing spans several containers.
+            expect: List the containers in ascending order by name.
+            basis: observed
+            links:
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/cmd/compose/top.go#L73-L77
         actions:
           listProcesses:
             kind: query
@@ -1535,6 +2109,8 @@ features:
           inventory-volumes:
             expect: volumes --quiet prints volume names without the other display columns.
             basis: documented
+            links:
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/cmd/compose/volumes.go#L79-L85
         actions:
           listVolumes:
             kind: query
@@ -1592,6 +2168,15 @@ features:
           start-watch:
             expect: --no-up starts the watch session without first building and starting services.
             basis: documented
+            links:
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/cmd/compose/watch.go#L105-L116
+          watch-start-failure:
+            when: The file watcher fails to start during docker compose up --watch.
+            expect: Report the watcher error and abort before starting the services.
+            basis: observed
+            links:
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/up.go#L326-L333
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/up.go#L408-L410
         actions:
           watchServices:
             kind: command
@@ -1772,6 +2357,8 @@ features:
           freeze-worker:
             expect: The selected service containers become paused.
             basis: documented
+            links:
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/cmd/compose/pause.go#L52-L58
         actions:
           pauseService:
             kind: command
@@ -1830,6 +2417,12 @@ features:
           signal-worker:
             expect: kill delivers the specified signal, defaulting to SIGKILL when none is supplied.
             basis: documented
+          no-signal-target:
+            when: No containers match the kill request.
+            expect: Print “No container to kill” and exit successfully.
+            basis: observed
+            links:
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/cmd/compose/kill.go#L73-L77
         actions:
           signalService:
             kind: command
@@ -1897,6 +2490,8 @@ features:
           close-sandbox:
             expect: wait --down-project drops the project when the first container stops.
             basis: documented
+            links:
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/cmd/compose/wait.go#L77-L82
         actions:
           waitAndDrop:
             kind: command
@@ -1912,7 +2507,7 @@ features:
 
       teardown-in-order:
         as: operator
-        story: Preserve the database until the API has stopped.
+        story: Choose which services to stop or remove without disrupting their dependencies.
         inputs: {project: Name, removeOrphans: Flag}
         returns: stop-project
         steps:
@@ -1920,13 +2515,37 @@ features:
               perform: stopProject
               inputs: {project: {input: project}, removeOrphans: {input: removeOrphans}}
         checks:
+          teardown-scope:
+            when: The operator names one or more services.
+            expect: The stop command targets only the named services. The down command also removes their
+              direct and indirect dependents. Neither command selects upstream dependencies.
+            basis: observed
+            links:
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/reconcile.go#L1799-L1801
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/reconcile.go#L1808-L1816
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/reconcile.go#L1849-L1852
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/internal/depgraph/depgraph.go#L269-L279
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/internal/depgraph/depgraph.go#L283-L289
           dependent-first:
-            expect: When the API depends on the database, down stops the API first.
-            basis: documented
+            when: The API depends on the database and both services are targeted.
+            expect: With stop, wait for all API replicas to stop before stopping the database. With down,
+              wait until all API replicas have been removed.
+            basis: observed
+            links:
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/reconcile.go#L1846-L1851
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/reconcile.go#L1862-L1872
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/reconcile.go#L1873-L1883
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/reconcile.go#L1898-L1903
           remove-orphans:
             when: An earlier service is missing from the new model.
             expect: down --remove-orphans removes its leftover containers.
             basis: documented
+          invalid-image-removal:
+            when: An operator passes an unsupported value to down --rmi.
+            expect: Reject the option and list the two supported values, local and all.
+            basis: observed
+            links:
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/cmd/compose/down.go#L51-L55
         actions:
           stopProject:
             kind: command
@@ -2048,6 +2667,19 @@ features:
           list-transformations:
             expect: Bridge lists available transformations and supports quiet output.
             basis: documented
+          list-with-dry-run:
+            when: The developer requests --dry-run when listing bridge transformations.
+            expect: Reject the unsupported option.
+            basis: observed
+            links:
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/cmd/compose/bridge.go#L69-L73
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/cmd/compose/bridge.go#L128-L136
+          untagged-transformation:
+            when: Quiet output is requested for a transformation that has no repository tag.
+            expect: Show the image ID.
+            basis: observed
+            links:
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/cmd/compose/bridge.go#L149-L158
         actions:
           listTransformations:
             kind: query
@@ -2069,6 +2701,12 @@ features:
           copy-transformation:
             expect: --from selects the transformation to copy. The Kubernetes transformation is the default.
             basis: documented
+          transformation-path:
+            when: The developer supplies zero or several paths to bridge transformations create.
+            expect: Require exactly one output path.
+            basis: observed
+            links:
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/cmd/compose/bridge.go#L186-L190
         actions:
           copyTransformation:
             kind: command
@@ -2099,6 +2737,12 @@ features:
             when: The destination contains files and replacement is declined.
             expect: Return exit code 1 and leave the existing files unchanged.
             basis: documented
+          approve-overwrite:
+            when: The developer passes --yes to bridge convert.
+            expect: Allow the conversion to overwrite the output without prompting.
+            basis: observed
+            links:
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/cmd/compose/bridge.go#L83-L90
         actions:
           bridgeConvert:
             kind: command
@@ -2224,5 +2868,385 @@ features:
               inputs: {files: {input: files}}
               expect: {result: ['web:1', 'svcdata:1', 'job:1', 'jobdata:1']}
 
-includes:
-  model: {file: model.yaml}
+  command-line:
+    goal: Find the command, flags and exit status for a Compose task.
+    flows:
+      choose-command:
+        as: operator
+        story: Consult built-in help and correct a misspelled command.
+        checks:
+          command-help:
+            when: The operator runs docker compose without a subcommand.
+            expect: Show the available commands and options.
+            basis: observed
+            links:
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/cmd/compose/compose.go#L610-L613
+          unknown-command:
+            when: The operator types an unknown subcommand.
+            expect: Show help, name the unknown command and exit with status 1.
+            basis: observed
+            links:
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/cmd/compose/compose.go#L617-L621
+        actions:
+          # Each action links to the pinned CLI reference for defaults, aliases and usage.
+          cli.compose:
+            extends: cliQuery
+            with: [invocation]
+            inputs: {all-resources: Flag, ansi: Text, compatibility: Flag, env-file: 'Text[]',
+              file: 'Text[]', parallel: Integer, profile: 'Text[]', progress: Text,
+              project-directory: Text, project-name: Text}
+            checks: [command-help, unknown-command]
+            links:
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/docs/reference/docker_compose.yaml#L1-L449
+          cli.alpha:
+            extends: cliQuery
+            inputs: {dry-run: Flag}
+            checks: []
+            links:
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/docs/reference/docker_compose_alpha.yaml#L1-L29
+          cli.alpha.dry-run:
+            extends: cliCommand
+            inputs: {argv: 'Text[]'}
+            checks: []
+            links:
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/docs/reference/docker_compose_alpha_dry-run.yaml#L1-L14
+          cli.alpha.generate:
+            extends: cliCommand
+            with: [invocation]
+            inputs: {format: Text, name: Text, project-dir: Text}
+            checks: []
+            links:
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/docs/reference/docker_compose_alpha_generate.yaml#L1-L53
+          cli.alpha.scale:
+            extends: cliCommand
+            with: [invocation]
+            inputs: {no-deps: Flag}
+            checks: []
+            links:
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/docs/reference/docker_compose_alpha_scale.yaml#L1-L35
+          cli.alpha.viz:
+            extends: cliQuery
+            inputs: {dry-run: Flag, image: Flag, indentation-size: Integer, networks: Flag, ports: Flag,
+              spaces: Flag}
+            checks: []
+            links:
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/docs/reference/docker_compose_alpha_viz.yaml#L1-L77
+          cli.alpha.watch:
+            extends: cliCommand
+            with: [invocation]
+            inputs: {no-up: Flag, quiet: Flag}
+            checks: []
+            links:
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/docs/reference/docker_compose_alpha_watch.yaml#L1-L47
+          cli.attach:
+            extends: cliCommand
+            with: [invocation, container]
+            inputs: {detach-keys: Text, no-stdin: Flag, sig-proxy: Flag}
+            checks: [attach-console]
+            links:
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/docs/reference/docker_compose_attach.yaml#L1-L66
+          cli.bridge:
+            extends: cliQuery
+            inputs: {dry-run: Flag}
+            checks: [list-transformations]
+            links:
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/docs/reference/docker_compose_bridge.yaml#L1-L30
+          cli.bridge.convert:
+            extends: cliCommand
+            with: [invocation]
+            inputs: {output: Text, templates: Text, transformation: 'Text[]', 'yes': Flag}
+            checks: [convert-manifests, convert-manifests-declined, approve-overwrite]
+            links:
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/docs/reference/docker_compose_bridge_convert.yaml#L1-L71
+          cli.bridge.transformations:
+            extends: cliQuery
+            inputs: {dry-run: Flag}
+            checks: [list-transformations]
+            links:
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/docs/reference/docker_compose_bridge_transformations.yaml#L1-L30
+          cli.bridge.transformations.create:
+            extends: cliCommand
+            with: [invocation]
+            inputs: {from: Text}
+            checks: [copy-transformation, transformation-path]
+            links:
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/docs/reference/docker_compose_bridge_transformations_create.yaml#L1-L36
+          cli.bridge.transformations.list:
+            extends: cliQuery
+            with: [invocation, display]
+            checks: [list-transformations, list-with-dry-run, untagged-transformation]
+            links:
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/docs/reference/docker_compose_bridge_transformations_list.yaml#L1-L47
+          cli.build:
+            extends: cliCommand
+            with: [invocation, projectFlags]
+            inputs: {build-arg: 'Text[]', builder: Text, check: Flag, memory: Text, no-cache: Flag,
+              print: Flag, provenance: Text, pull: Flag, push: Flag, quiet: Flag, sbom: Text, ssh: Text,
+              with-dependencies: Flag}
+            checks: [build-target, inspect-build-plan, buildx-unavailable, classic-build-limits,
+              classic-stdin, preview-build, bake-permissions, literal-build-argument, default-build-ssh,
+              build-context-chain, local-build-image]
+            links:
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/docs/reference/docker_compose_build.yaml#L1-L214
+          cli.commit:
+            extends: cliCommand
+            with: [invocation, container]
+            inputs: {author: Text, change: 'Text[]', message: Text, pause: Flag}
+            checks: [commit-changes]
+            links:
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/docs/reference/docker_compose_commit.yaml#L1-L76
+          cli.config:
+            extends: cliCommand
+            with: [invocation, display, projectFlags]
+            inputs: {environment: Flag, hash: Text, images: Flag, lock-image-digests: Flag, models: Flag,
+              networks: Flag, no-consistency: Flag, no-env-resolution: Flag, no-interpolate: Flag,
+              no-normalize: Flag, no-path-resolution: Flag, output: Text, profiles: Flag,
+              resolve-image-digests: Flag, services: Flag, variables: Flag, volumes: Flag}
+            checks: [quiet, merge-files, defer-variables, lock-images, list-active, isolate-environment,
+              hash-resolution, scale-hash, deploy-shape, hash-order, profile-union, provider-images,
+              volume-images]
+            links:
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/docs/reference/docker_compose_config.yaml#L1-L218
+          cli.convert:
+            extends: cliCommand
+            with: [display]
+            inputs: {hash: Text, images: Flag, no-consistency: Flag, no-interpolate: Flag,
+              no-normalize: Flag, output: Text, profiles: Flag, resolve-image-digests: Flag,
+              services: Flag, volumes: Flag, argv: 'Text[]'}
+            checks: []
+            links:
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/docs/reference/docker_compose_convert.yaml#L1-L140
+          cli.cp:
+            extends: cliCommand
+            with: [invocation, container]
+            inputs: {all: Flag, archive: Flag, follow-link: Flag}
+            checks: [collect-files, copy-direction, copy-from-replicas, copy-link-target, copy-to-output,
+              copy-into-replicas, copy-from-input, copy-special-file]
+            links:
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/docs/reference/docker_compose_cp.yaml#L1-L69
+          cli.create:
+            extends: cliCommand
+            with: [invocation]
+            inputs: {build: Flag, force-recreate: Flag, no-build: Flag, no-recreate: Flag, pull: Text,
+              quiet-pull: Flag, remove-orphans: Flag, scale: 'Text[]', 'yes': Flag}
+            checks: [create-services, conflicting-build-options, missing-external-volume,
+              invalid-dns-address, service-aliases]
+            links:
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/docs/reference/docker_compose_create.yaml#L1-L119
+          cli.down:
+            extends: cliCommand
+            with: [invocation, projectFlags]
+            inputs: {remove-orphans: Flag, rmi: Text, timeout: Integer, volumes: Flag}
+            checks: [volume-lifetime, dependent-first, remove-orphans, invalid-image-removal,
+              cleanup-after-failure, teardown-scope]
+            links:
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/docs/reference/docker_compose_down.yaml#L1-L93
+          cli.events:
+            extends: cliQuery
+            with: [invocation]
+            inputs: {json: Flag, since: Text, until: Text}
+            checks: [read-events]
+            links:
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/docs/reference/docker_compose_events.yaml#L1-L72
+          cli.exec:
+            extends: cliCommand
+            with: [invocation, container]
+            inputs: {detach: Flag, env: 'Text[]', no-tty: Flag, privileged: Flag, user: Text,
+              workdir: Text}
+            checks: [exec-in-replica]
+            links:
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/docs/reference/docker_compose_exec.yaml#L1-L131
+          cli.export:
+            extends: cliCommand
+            with: [invocation, container]
+            inputs: {output: Text}
+            checks: [archive-filesystem, export-stdout]
+            links:
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/docs/reference/docker_compose_export.yaml#L1-L45
+          cli.images:
+            extends: cliQuery
+            with: [invocation, display, projectFlags]
+            checks: [list-images, unique-image-ids]
+            links:
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/docs/reference/docker_compose_images.yaml#L1-L46
+          cli.kill:
+            extends: cliCommand
+            with: [invocation]
+            inputs: {remove-orphans: Flag, signal: Text}
+            checks: [signal-worker, no-signal-target]
+            links:
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/docs/reference/docker_compose_kill.yaml#L1-L51
+          cli.logs:
+            extends: cliQuery
+            with: [invocation, container, projectFlags]
+            inputs: {follow: Flag, no-color: Flag, no-log-prefix: Flag, since: Text, tail: Text,
+              timestamps: Flag, until: Text}
+            checks: [read-logs, ambiguous-log-index]
+            links:
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/docs/reference/docker_compose_logs.yaml#L1-L114
+          cli.ls:
+            extends: cliQuery
+            with: [display, projectFlags]
+            inputs: {dry-run: Flag, all: Flag, filter: Text}
+            checks: [locate-project]
+            links:
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/docs/reference/docker_compose_ls.yaml#L1-L66
+          cli.pause:
+            extends: cliCommand
+            with: [invocation]
+            checks: [freeze-worker]
+            links:
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/docs/reference/docker_compose_pause.yaml#L1-L25
+          cli.port:
+            extends: cliQuery
+            with: [invocation, container]
+            inputs: {protocol: Text}
+            checks: [resolve-port]
+            links:
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/docs/reference/docker_compose_port.yaml#L1-L47
+          cli.ps:
+            extends: cliQuery
+            with: [invocation, display, projectFlags]
+            inputs: {all: Flag, filter: Text, no-trunc: Flag, orphans: Flag, services: Flag,
+              status: 'Text[]'}
+            checks: [stopped-visible, stopped-status]
+            links:
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/docs/reference/docker_compose_ps.yaml#L1-L213
+          cli.publish:
+            extends: cliCommand
+            with: [invocation]
+            inputs: {app: Flag, oci-version: Text, resolve-image-digests: Flag, with-env: Flag,
+              'yes': Flag}
+            checks: [publish-project, local-includes]
+            links:
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/docs/reference/docker_compose_publish.yaml#L1-L86
+          cli.pull:
+            extends: cliCommand
+            with: [invocation]
+            inputs: {ignore-buildable: Flag, ignore-pull-failures: Flag, include-deps: Flag, policy: Text,
+              quiet: Flag}
+            checks: [fetch-images]
+            links:
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/docs/reference/docker_compose_pull.yaml#L1-L139
+          cli.push:
+            extends: cliCommand
+            with: [invocation]
+            inputs: {ignore-missing: Flag, include-deps: Flag, quiet: Flag}
+            checks: [push-images, push-selected-images]
+            links:
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/docs/reference/docker_compose_push.yaml#L1-L85
+          cli.restart:
+            extends: cliCommand
+            with: [invocation]
+            inputs: {no-deps: Flag, timeout: Integer}
+            checks: [old-config, new-config, immediate-shutdown]
+            links:
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/docs/reference/docker_compose_restart.yaml#L1-L56
+          cli.rm:
+            extends: cliCommand
+            with: [invocation]
+            inputs: {force: Flag, stop: Flag, volumes: Flag}
+            checks: [remove-stopped]
+            links:
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/docs/reference/docker_compose_rm.yaml#L1-L84
+          cli.run:
+            extends: cliCommand
+            with: [invocation]
+            inputs: {build: Flag, cap-add: 'Text[]', cap-drop: 'Text[]', detach: Flag, entrypoint: Text,
+              env: 'Text[]', env-from-file: 'Text[]', interactive: Flag, label: 'Text[]', name: Text,
+              no-deps: Flag, no-recreate: Flag, no-tty: Flag, publish: 'Text[]', pull: Text, quiet: Flag,
+              quiet-build: Flag, quiet-pull: Flag, remove-orphans: Flag, rm: Flag, service-ports: Flag,
+              use-aliases: Flag, user: Text, volume: 'Text[]', workdir: Text}
+            checks: [task-dependencies, task-alone, task-ports, piped-input, job-fallback, job-detach,
+              job-outcome, job-interrupted, job-output-unavailable, missing-job-result, job-registration]
+            links:
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/docs/reference/docker_compose_run.yaml#L1-L347
+          cli.scale:
+            extends: cliCommand
+            with: [invocation]
+            inputs: {no-deps: Flag}
+            checks: [resize-service, preserve-dependency-count, provider-scale,
+              scale-with-running-replica, shrink-replicas, grow-replicas]
+            links:
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/docs/reference/docker_compose_scale.yaml#L1-L35
+          cli.start:
+            extends: cliCommand
+            with: [invocation]
+            inputs: {wait: Flag, wait-timeout: Integer}
+            checks: [start-created, required-services-first, hook-order, missing-hook-runner,
+              duplicate-hook-runners, failed-setup]
+            links:
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/docs/reference/docker_compose_start.yaml#L1-L46
+          cli.stats:
+            extends: cliQuery
+            with: [invocation]
+            inputs: {aggregate: Flag, all: Flag, all-projects: Flag, format: Text, no-stream: Flag,
+              no-trunc: Flag}
+            checks: [sample-resource-use]
+            links:
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/docs/reference/docker_compose_stats.yaml#L1-L93
+          cli.stop:
+            extends: cliCommand
+            with: [invocation]
+            inputs: {timeout: Integer}
+            checks: [retained, immediate-shutdown, teardown-scope, dependent-first]
+            links:
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/docs/reference/docker_compose_stop.yaml#L1-L37
+          cli.top:
+            extends: cliQuery
+            with: [invocation]
+            checks: [inspect-processes, process-order]
+            links:
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/docs/reference/docker_compose_top.yaml#L1-L31
+          cli.unpause:
+            extends: cliCommand
+            with: [invocation]
+            checks: [thaw-worker]
+            links:
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/docs/reference/docker_compose_unpause.yaml#L1-L24
+          cli.up:
+            extends: cliCommand
+            with: [invocation, projectFlags]
+            inputs: {abort-on-container-exit: Flag, abort-on-container-failure: Flag,
+              always-recreate-deps: Flag, attach: 'Text[]', attach-dependencies: Flag, build: Flag,
+              detach: Flag, exit-code-from: Text, force-recreate: Flag, menu: Flag, no-attach: 'Text[]',
+              no-build: Flag, no-color: Flag, no-deps: Flag, no-log-prefix: Flag, no-recreate: Flag,
+              no-start: Flag, pull: Text, quiet-build: Flag, quiet-pull: Flag, remove-orphans: Flag,
+              renew-anon-volumes: Flag, scale: 'Text[]', timeout: Integer, timestamps: Flag, wait: Flag,
+              wait-timeout: Integer, watch: Flag, 'yes': Flag}
+            checks: [old-config, new-config, wait-for-startup, wait-for-startup-timeout,
+              return-test-status, required-services-first, optional, optional-service-readiness,
+              readiness-window, readiness-cancelled, hook-order, missing-hook-runner,
+              duplicate-hook-runners, unsupported-per-replica, hook-cannot-start, failed-setup,
+              interrupted-setup, successful-setup, cleanup-after-failure, prepare-job-image,
+              reuse-job-schedule, watch-start-failure, stop-after-test, shared-requirement,
+              no-local-replicas, health-check-required, local-build-image, shrink-replicas, grow-replicas]
+            links:
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/docs/reference/docker_compose_up.yaml#L1-L365
+          cli.version:
+            extends: cliQuery
+            inputs: {dry-run: Flag, format: Text, short: Flag}
+            checks: [identify-client, short-version]
+            links:
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/docs/reference/docker_compose_version.yaml#L1-L45
+          cli.volumes:
+            extends: cliQuery
+            with: [invocation, display]
+            checks: [inventory-volumes]
+            links:
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/docs/reference/docker_compose_volumes.yaml#L1-L52
+          cli.wait:
+            extends: cliCommand
+            inputs: {dry-run: Flag, down-project: Flag}
+            checks: [await-job, close-sandbox]
+            links:
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/docs/reference/docker_compose_wait.yaml#L1-L35
+          cli.watch:
+            extends: cliCommand
+            with: [invocation]
+            inputs: {no-up: Flag, prune: Flag, quiet: Flag}
+            checks: [start-watch]
+            links:
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/docs/reference/docker_compose_watch.yaml#L1-L57
+
+model: {file: model.yaml}

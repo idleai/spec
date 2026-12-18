@@ -15,6 +15,16 @@
     "product": {
       "$ref": "#/$defs/product"
     },
+    "contracts": {
+      "type": "object",
+      "propertyNames": {
+        "$ref": "#/$defs/id"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/contract"
+      },
+      "minProperties": 1
+    },
     "features": {
       "type": "object",
       "propertyNames": {
@@ -34,8 +44,8 @@
         "$ref": "#/$defs/platform-part"
       }
     },
-    "includes": {
-      "$ref": "#/$defs/includes"
+    "model": {
+      "$ref": "#/$defs/model-source"
     }
   },
   "additionalProperties": false,
@@ -48,6 +58,19 @@
         "roles"
       ],
       "properties": {
+        "lock": {
+          "type": "boolean"
+        },
+        "note": {
+          "$ref": "#/$defs/plain-text"
+        },
+        "links": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/code-link"
+          },
+          "minItems": 1
+        },
         "name": {
           "$ref": "#/$defs/single-line"
         },
@@ -82,6 +105,19 @@
         "goal"
       ],
       "properties": {
+        "lock": {
+          "type": "boolean"
+        },
+        "note": {
+          "$ref": "#/$defs/plain-text"
+        },
+        "links": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/code-link"
+          },
+          "minItems": 1
+        },
         "goal": {
           "$ref": "#/$defs/plain-text"
         },
@@ -138,6 +174,19 @@
         "story"
       ],
       "properties": {
+        "lock": {
+          "type": "boolean"
+        },
+        "note": {
+          "$ref": "#/$defs/plain-text"
+        },
+        "links": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/code-link"
+          },
+          "minItems": 1
+        },
         "as": {
           "$ref": "#/$defs/id"
         },
@@ -231,6 +280,13 @@
       "type": "object",
       "required": [],
       "properties": {
+        "links": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/code-link"
+          },
+          "minItems": 1
+        },
         "as": {
           "$ref": "#/$defs/id"
         },
@@ -398,6 +454,34 @@
         }
       ]
     },
+    "code-link": {
+      "anyOf": [
+        {
+          "type": "object",
+          "required": [
+            "code"
+          ],
+          "properties": {
+            "code": {
+              "$ref": "#/$defs/url"
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": [
+            "test"
+          ],
+          "properties": {
+            "test": {
+              "$ref": "#/$defs/url"
+            }
+          },
+          "additionalProperties": false
+        }
+      ]
+    },
     "checks": {
       "type": "object",
       "propertyNames": {
@@ -424,6 +508,13 @@
         "expect"
       ],
       "properties": {
+        "links": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/code-link"
+          },
+          "minItems": 1
+        },
         "expect": {
           "$ref": "#/$defs/plain-text"
         },
@@ -446,20 +537,79 @@
         "proposed"
       ]
     },
+    "action-kind": {
+      "enum": [
+        "query",
+        "command"
+      ]
+    },
+    "contract": {
+      "type": "object",
+      "required": [],
+      "properties": {
+        "lock": {
+          "type": "boolean"
+        },
+        "note": {
+          "$ref": "#/$defs/plain-text"
+        },
+        "extends": {
+          "$ref": "#/$defs/id"
+        },
+        "with": {
+          "$ref": "#/$defs/ids"
+        },
+        "kind": {
+          "$ref": "#/$defs/action-kind"
+        },
+        "result": {
+          "$ref": "#/$defs/type-name"
+        },
+        "allow": {
+          "$ref": "#/$defs/ids"
+        },
+        "service": {
+          "$ref": "#/$defs/id"
+        },
+        "inputs": {
+          "$ref": "#/$defs/parameters"
+        },
+        "checks": {
+          "$ref": "#/$defs/checks"
+        },
+        "errors": {
+          "type": "object",
+          "propertyNames": {
+            "$ref": "#/$defs/id"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/id"
+          }
+        }
+      },
+      "additionalProperties": false
+    },
     "action": {
       "anyOf": [
         {
           "type": "object",
           "required": [
-            "result",
-            "kind"
+            "kind",
+            "result"
           ],
           "properties": {
-            "allow": {
+            "with": {
               "$ref": "#/$defs/ids"
             },
-            "result": {
-              "$ref": "#/$defs/type-name"
+            "links": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/code-link"
+              },
+              "minItems": 1
+            },
+            "allow": {
+              "$ref": "#/$defs/ids"
             },
             "inputs": {
               "$ref": "#/$defs/parameters"
@@ -486,6 +636,9 @@
             "kind": {
               "const": "query"
             },
+            "result": {
+              "$ref": "#/$defs/type-name"
+            },
             "changes": {
               "type": "array",
               "minItems": 0,
@@ -497,15 +650,22 @@
         {
           "type": "object",
           "required": [
-            "result",
-            "kind"
+            "kind",
+            "result"
           ],
           "properties": {
-            "allow": {
+            "with": {
               "$ref": "#/$defs/ids"
             },
-            "result": {
-              "$ref": "#/$defs/type-name"
+            "links": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/code-link"
+              },
+              "minItems": 1
+            },
+            "allow": {
+              "$ref": "#/$defs/ids"
             },
             "inputs": {
               "$ref": "#/$defs/parameters"
@@ -531,6 +691,68 @@
             },
             "kind": {
               "const": "command"
+            },
+            "result": {
+              "$ref": "#/$defs/type-name"
+            },
+            "changes": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/change"
+              }
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": [
+            "extends"
+          ],
+          "properties": {
+            "with": {
+              "$ref": "#/$defs/ids"
+            },
+            "links": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/code-link"
+              },
+              "minItems": 1
+            },
+            "allow": {
+              "$ref": "#/$defs/ids"
+            },
+            "inputs": {
+              "$ref": "#/$defs/parameters"
+            },
+            "service": {
+              "$ref": "#/$defs/id"
+            },
+            "checks": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/id"
+              },
+              "uniqueItems": true
+            },
+            "errors": {
+              "type": "object",
+              "propertyNames": {
+                "$ref": "#/$defs/id"
+              },
+              "additionalProperties": {
+                "$ref": "#/$defs/id"
+              }
+            },
+            "extends": {
+              "$ref": "#/$defs/id"
+            },
+            "kind": {
+              "$ref": "#/$defs/action-kind"
+            },
+            "result": {
+              "$ref": "#/$defs/type-name"
             },
             "changes": {
               "type": "array",
@@ -575,6 +797,13 @@
         "entity"
       ],
       "properties": {
+        "links": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/code-link"
+          },
+          "minItems": 1
+        },
         "entity": {
           "$ref": "#/$defs/id"
         },
@@ -696,47 +925,116 @@
         }
       ]
     },
-    "includes": {
+    "workspace": {
       "type": "object",
-      "required": [],
+      "required": [
+        "format",
+        "products"
+      ],
       "properties": {
-        "model": {
+        "format": {
+          "const": "spec/workspace"
+        },
+        "modules": {
           "type": "object",
-          "required": [],
-          "properties": {
-            "file": {
-              "$ref": "#/$defs/plain-text"
-            },
-            "document": {
-              "$ref": "#/$defs/model"
-            }
+          "propertyNames": {
+            "$ref": "#/$defs/id"
           },
-          "additionalProperties": false,
-          "allOf": [
-            {
-              "anyOf": [
-                {
-                  "required": [
-                    "file"
-                  ],
-                  "properties": {
-                    "document": false
-                  }
-                },
-                {
-                  "required": [
-                    "document"
-                  ],
-                  "properties": {
-                    "file": false
-                  }
-                }
-              ]
-            }
-          ]
+          "additionalProperties": {
+            "type": "object",
+            "required": [
+              "file"
+            ],
+            "properties": {
+              "file": {
+                "$ref": "#/$defs/plain-text"
+              }
+            },
+            "additionalProperties": false
+          },
+          "minProperties": 1
+        },
+        "products": {
+          "type": "object",
+          "propertyNames": {
+            "$ref": "#/$defs/id"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/member"
+          },
+          "minProperties": 1
         }
       },
       "additionalProperties": false
+    },
+    "member": {
+      "type": "object",
+      "required": [
+        "file"
+      ],
+      "properties": {
+        "file": {
+          "$ref": "#/$defs/plain-text"
+        },
+        "modules": {
+          "$ref": "#/$defs/ids"
+        }
+      },
+      "additionalProperties": false
+    },
+    "module": {
+      "type": "object",
+      "required": [
+        "format"
+      ],
+      "properties": {
+        "format": {
+          "const": "spec/module"
+        },
+        "contracts": {
+          "type": "object",
+          "propertyNames": {
+            "$ref": "#/$defs/id"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/contract"
+          },
+          "minProperties": 1
+        },
+        "features": {
+          "type": "object",
+          "propertyNames": {
+            "$ref": "#/$defs/id"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/feature"
+          },
+          "minProperties": 1
+        },
+        "model": {
+          "$ref": "#/$defs/model"
+        }
+      },
+      "additionalProperties": false
+    },
+    "model-source": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/model"
+        },
+        {
+          "type": "object",
+          "required": [
+            "file"
+          ],
+          "properties": {
+            "file": {
+              "$ref": "#/$defs/plain-text"
+            }
+          },
+          "additionalProperties": false
+        }
+      ]
     },
     "platform-part": {
       "type": "object",
@@ -982,6 +1280,13 @@
         "screens"
       ],
       "properties": {
+        "links": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/code-link"
+          },
+          "minItems": 1
+        },
         "platform": {
           "$ref": "#/$defs/platform-id"
         },
@@ -1028,6 +1333,13 @@
         "visits"
       ],
       "properties": {
+        "links": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/code-link"
+          },
+          "minItems": 1
+        },
         "title": {
           "$ref": "#/$defs/plain-text"
         },
@@ -1149,6 +1461,19 @@
         "checks"
       ],
       "properties": {
+        "lock": {
+          "type": "boolean"
+        },
+        "note": {
+          "$ref": "#/$defs/plain-text"
+        },
+        "links": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/code-link"
+          },
+          "minItems": 1
+        },
         "title": {
           "$ref": "#/$defs/plain-text"
         },
@@ -1205,6 +1530,13 @@
         "parent"
       ],
       "properties": {
+        "links": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/code-link"
+          },
+          "minItems": 1
+        },
         "id": {
           "$ref": "#/$defs/id"
         },
@@ -1247,6 +1579,13 @@
         "label"
       ],
       "properties": {
+        "links": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/code-link"
+          },
+          "minItems": 1
+        },
         "id": {
           "$ref": "#/$defs/id"
         },
@@ -1283,6 +1622,13 @@
         "expect"
       ],
       "properties": {
+        "links": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/code-link"
+          },
+          "minItems": 1
+        },
         "ref": {
           "$ref": "#/$defs/id"
         },
@@ -1324,6 +1670,13 @@
         "action"
       ],
       "properties": {
+        "links": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/code-link"
+          },
+          "minItems": 1
+        },
         "action": {
           "$ref": "#/$defs/id"
         },

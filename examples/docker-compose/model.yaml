@@ -2,6 +2,7 @@ types:
   Name: {type: string, minLength: 1}
   Valid: {type: boolean}
   Flag: {type: boolean}
+  Integer: {type: integer}
   ExitCode: {type: integer, minimum: 0}
   Health: {enum: [starting, healthy, unhealthy]}
   Dependency:
@@ -727,7 +728,7 @@ notes:
       discussion: https://github.com/docker/compose/issues/11740#issuecomment-2246281752
       finding: An omitted passthrough value removes the image default in the pinned scenario.
   boundary: The model describes CLI outcomes. Engine internals, third-party transformation behavior, experimental
-    alpha commands and exhaustive option combinations are outside this pass.
+    alpha behavior and exhaustive option combinations are outside this pass.
   projection: Project status summarizes a selected stack. Command results represent observed CLI and Engine
     state, not necessarily literal stdout.
   revision: 7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5

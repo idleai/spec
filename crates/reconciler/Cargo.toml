@@ -1,0 +1,29 @@
+[package]
+name = "spec-reconciler"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.89"
+publish = false
+description = "Reconcile source-backed product behavior with a checked specification"
+
+[dependencies]
+anyhow.workspace = true
+clap.workspace = true
+csv = "1"
+rayon = "1"
+regex = "1"
+reqwest = { version = "0.12", default-features = false, features = ["blocking", "json", "rustls-tls"] }
+serde = { version = "1", features = ["derive"] }
+serde_json.workspace = true
+serde_yaml_ng.workspace = true
+sha2 = "0.10"
+spec = { path = "../.." }
+tempfile.workspace = true
+tree-sitter = "0.25"
+tree-sitter-go = "0.25"
+tree-sitter-python = "0.25"
+tree-sitter-c = "0.24"
+tree-sitter-c-sharp = "0.23"
+url = "2"
+tree-sitter-bash = "0.25"
+tree-sitter-javascript = "0.25"

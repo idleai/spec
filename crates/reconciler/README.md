@@ -1,0 +1,147 @@
+# spec-reconciler
+
+Extend a reviewed product package with candidate checks from a pinned implementation. All five profiles synthesize product behavior by default. A source link measures traceability. A linked range can contain logic no check describes.
+
+## Docker Compose pilot
+
+Start with the [reviewed product](../../examples/docker-compose/main.yaml) or its [workspace](../../examples/docker-compose/workspace.yaml). The reconciler works on the product, preserving the workspace and shared model. Use a separate output directory.
+
+```sh
+cargo build --locked --release -p spec-reconciler
+target/release/spec-reconciler --project docker-compose --out build/compose-trial \
+  --target 95 --jobs 8 --reasoning-effort xhigh --max-requests 16 \
+  --focus run-startup-hooks --focus wait-for-startup --focus run-named-job \
+  --focus collect-files --focus build-target --focus teardown-in-order \
+  --focus resize-service --focus bring-up-stack
+target/release/spec-reconciler --project docker-compose --out build/compose-trial --verify
+```
+
+### How a check earns a place
+
+1. **Choose a user goal.** For each unlocked flow, [find its pinned code](src/synthesis/context.rs) and related declarations. The prompt includes the actual conditions and outcomes in the feature. With no `--focus`, the search visits well-linked goals across features before revisiting the same feature.
+2. **[Draft a rule](src/synthesis/draft.txt).** Ask what changes when a user varies an input. The model can abstain or propose up to two conditional checks. A genuinely different goal can become a sibling flow under the same feature with an existing role.
+3. **[Try to break it](src/synthesis/challenge.txt).** A second request sees the frozen proposals. Search again from the cited declarations, including callers up to two hops away, and add up to 16 previously unseen excerpts. For example, the explicit build command and startup supply different information about local images. The reviewer must challenge the rule and predict a distinct scenario to keep or revise it. Missing, ambiguous or rejected reviews cannot publish a rule.
+4. **[Validate and publish](src/synthesis/publish.rs).** Require 2–5 short citations across at least two declarations. Derive paths from the supplied excerpts and enforce a 12-line limit per range. Each final condition and outcome must fit 240 bytes. Generated checks keep `basis: proposed`. Human notes never enter the prompts. Locked subtrees stay intact.
+
+The first request and the review both count toward `--max-requests`. A cold run with a budget of 16 can study eight flows. Cache hits cost no requests. An empty offline cache leaves the seed intact. `--verify` replays the archived responses against the matching seed and pinned commit. Exit status 3 means the package is valid and line coverage is below target. This mode ignores `--implementation-details` and `--rounds`. There is no fallback that turns statements into checks.
+
+Read the YAML directly. For auditing, `report.json` records the goals, indexed source ranges, verdicts and reasons for withholding reviewed drafts. Under `review_overlaps`, two new checks in different flows are flagged when they share at least two thirds of the smaller set of cited production lines. Inspect these pairs before merging. The same code can support different decisions. `proposals.json` preserves responses including rejected candidates. Neither file is part of the product.
+
+The reviewer uses the same model with a fresh context. Retrieval relies on names and call patterns and can miss a caller. A valid link establishes location only. Run the [Compose scenarios](tests/compose) against the pinned checkout from the workspace root with `bash crates/reconciler/tests/compose/run.sh`. They use a Go test overlay and fake engine responses. No files are added to the checkout.
+
+`--behavior-only` selects this policy explicitly and implies `--code-lines`. `--behavior-only=false` selects the old trace experiment. Verification follows the recorded policy, including earlier behavior packages. The search and historical results below describe the trace experiment.
+
+## Run from the workspace root
+
+Keep Git repositories at these paths. The commit named in each seed's `model.notes.revision` must be present in the local object database. The CLI reads Git objects and ignores working tree edits.
+
+| Seed under `examples/` | Checkout under `data/checkouts/` | Upstream |
+|---|---|---|
+| docker-compose | docker-compose | docker/compose |
+| redis | redis | redis/redis |
+| pandas | pandas | pandas-dev/pandas |
+| kubernetes | kubernetes | kubernetes/kubernetes |
+| github-actions-runner | github-actions-runner | actions/runner |
+
+```sh
+cargo build --release --locked -p spec-reconciler -p spec
+target/release/spec-reconciler --seeds examples/open-source.yaml --target 95 --jobs 8 --max-requests 16 --reasoning-effort xhigh
+target/release/spec check build/reconciled
+target/release/spec-reconciler --seeds examples/open-source.yaml --verify
+```
+
+Use `--seeds examples/open-source.yaml` to read the [workspace](../../examples/open-source.yaml) and resolve each member's modules. Member IDs select the checkout profiles. By default the reconciler visits every member and writes a portable product under `<out>/<id>/main.yaml`. Use `--project redis` to limit the run. Repeat the flag for multiple products. `--seeds`, `--checkouts`, `--out` and `--cache` customize paths. Keep the output directory separate from the seeds. The CLI exits with 0 when every selected target is met, 3 when a valid run ends below its target, and 1 for a processing or verification error.
+
+### Reviewing a result
+
+Add a [human note or lock](../../FORMAT.md#human-notes-and-locks) in the seed or in `<out>/<project>/main.yaml`. Edit it in the same place to change or remove it. For instance, lock just the validated flow so that the feature can still gain other flows.
+
+```yaml
+configure-project:
+  goal: Check the project and choose which services to run.
+  flows:
+    validate-project:
+      lock: true
+      note: Keep the quiet-mode guarantee explicit.
+      as: operator
+      story: Check the merged configuration before starting services.
+      checks:
+        quiet: A valid configuration passes quietly.
+```
+
+Run reconciliation again with the same output directory. It starts from the current seed, restores locked declarations from the published package and counts their valid links toward the baseline. A target never overrides a lock. A note alone allows the surrounding content to regenerate. The model receives neither annotation. The reconciler preserves YAML values and may normalize formatting.
+
+If protected edits conflict, a note loses its owner or the published file changes during the run, reconciliation stops before replacing the package. Resolve the conflict in the source where you made the edit. Run `--verify` or `compress` after reconciling your changes. Compression keeps reviewed declarations in the readable core.
+
+### Count product and workspace links
+
+```sh
+target/release/spec-reconciler coverage workspaces/kubernetes/workspace.yaml \
+  --project kubernetes --revision 0e29604183f53c11154cbe6d48b7a4ab79f06fd4
+```
+
+The command takes a product or workspace YAML entry, one of the five repository profiles and a full Git revision. It runs offline. Each member gets a count of linked production lines. The workspace total is the union of those lines within that checkout. The denominator includes all eligible production files in the profile. See the [worked example](../../workspaces/kubernetes/README.md).
+
+Only direct code links and non-test model sources for the selected revision can add lines. Test links remain useful documentation. They earn no implementation credit. After the usual path and generated-file filters, the measurement removes blank lines, comment-only lines, [reviewed test helpers and test-only preprocessor branches](src/lines.rs). The `excluded_test_lines` field counts only these additional exclusions inside otherwise eligible files. The filters are specific to the measured repositories. Source links measure traceability and say nothing about whether tests ran or how completely a behavior is described.
+
+### The 95% interface experiment
+
+The historical line search used three options. To reproduce it, select `--behavior-only=false`.
+
+* `--code-lines` applies the same exclusions to the target, gains and per-file ranges. Saved reports without `excluded_test_lines` retain their original scope on replay. GitHub line numbers still address the original file.
+* `--implementation-details` adds structural observations such as imports, field declarations, constants and calls. These can support a range even when they say little about user-visible behavior. Compare the direct check sites with the wider links.
+* `--reasoning-effort xhigh` uses a source prompt focused on branches and outcomes. The report records token counts and the ranges supplied in requests with usable responses. The client discards reasoning text.
+
+Use `--target 95 --jobs 8` with those flags for one source run.
+
+### Inference
+
+The default model is Mobbin's `deepseek-v4-flash` via a local OpenAI-compatible chat endpoint. Set `SPEC_INFERENCE_URL` to a base URL ending in `/v1`, or put the base URL in `data/inference-url.txt`. The fallback is `http://127.0.0.1:8000/v1`. Only loopback and private addresses are accepted. The client disables proxies and redirects. Use this mode with code you are authorized to send to that endpoint. Trace requests send a product name, roles, a path and bounded excerpts from that file. Behavior synthesis sends the relevant feature and excerpts across files. The reviewer also receives the draft rules.
+
+* `--offline` uses syntax analysis and existing responses only. For a syntax-only run choose an empty cache, for example `--offline --cache build/empty-cache --out build/static`.
+* `--max-requests` limits new calls per project, including repairs. `--jobs` limits concurrent requests. Successful responses are cached by the SHA-256 of the full request in `data/reconciler/cache/`. A fresh run can add evidence to that cache. Invalid responses are counted as failures and skipped.
+* `--verify` uses the saved settings and answer archive for each output, bypassing the live cache and network. It re-parses Git blobs, rechecks quotes, repeats the search and compares the compiled YAML, file table, review seed digest and coverage report. Runtime request counters are historical. Use the same version of the reconciler for replay.
+
+## How the search works
+
+1. Compile the seed with `spec`. Start with the union of its pinned line links. Count physical lines including blanks and comments in production files under the project-specific roots in [source.rs](src/source.rs). Exclude tests, examples, generated files and dependencies by path and header. Unsupported production languages remain in the denominator.
+2. Parse Go, C, Python and C# with Tree-sitter. Extract guarded exits, response values, assignments, assertions, serialized fields and documented examples. Large declarations are split into sections of at most 110 lines. Recover known scalar inputs. Emit a typed query only for a complete simple scalar body with no calls or mutations. Preserve complex contracts and effects from the seed.
+3. Ask the model about parts with weak local evidence first. It can suggest a role, goal, conditions and outcomes. A proposed case needs an existing role and a literal fragment that occurs on exactly one line of its assigned part. The harness derives the link. A second pass can ask for missed parts using the remaining budget. A matching quote establishes location only. Check the interpretation during review.
+4. Combine candidates by part. Keep at most seven distinct checks, favoring model cases and spread across the part. A flow range needs at least one distinct check site per 28 lines on average, no more than 36 lines before or after the outer sites, and no gap over 56 between sites. Otherwise only the single-line check links count. These thresholds are heuristics.
+5. Re-rank by model evidence, simple typed queries, previously unseen modules and gain weighted by check density. Ignore candidates adding zero lines. Compile each batch and remeasure the union with the incumbent. Accept only strict gains. Stop at the requested percentage, exhaustion or `--rounds` (default five). Recompile and recount the final serialized package before publishing.
+
+Only explicit `code` links and eligible model sources at the pinned revision count. Overlaps count once. Test links, unanchored files, foreign revisions and arbitrary metadata earn no credit. An out-of-bounds range in a measured file is an error.
+
+## Compress the results
+
+For the historical trace experiment, run `target/release/spec-reconciler compress` after reconciliation. Use `explain --project pandas --symbol DataFrame.merge` to inspect a single operation, or `expand` to recover the exact full packages. The [compression guide](COMPRESSION.md) covers source lookup, the optional portable archive, the smaller checkout-backed format and the five-project measurements.
+
+## Read the results
+
+Each `build/reconciled/<project>/` directory has four files.
+
+| File | Use |
+|---|---|
+| `main.yaml` | Portable product package. Reviewed declarations remain intact. Proposed checks belong to a user goal and carry `basis: proposed`. Only the historical line search generates `source.` features. |
+| `files.csv` | Per-file counts and inclusive linked, check-site and remaining ranges. Sort by `unlinked_lines` to plan a review. |
+| `report.json` | Baseline, target, decisions on individual drafts, inference statistics and digests. `witness_lines` counts distinct lines cited by generated checks. |
+| `proposals.json` | Saved answers keyed by request digest, including quote fragments and rejected cases needed for replay. Treat them as unreviewed input. |
+
+Inspect the largest uncovered files and a sample of proposed checks against their source. The search can find implementation details that deserve no product-level promise. Review intent, failure paths, action kinds and effects before promoting any generated behavior into the maintained examples.
+
+## First five-project run
+
+These results use the pinned revisions in the five reviewed packages at `541e4c5`. The target run used five rounds, a warm cache of 393 DeepSeek V4 Flash responses and four new requests per project, including one repair each. The preliminary extraction skipped malformed or truncated responses. All 20 new requests succeeded. The validator rejected 1,851 individual cases and the compiled packages retained 8,069 model checks.
+
+| Project | Production | Seed links | Combined links | Generated check lines | Model checks | Syntax-only limit |
+|---|---:|---:|---:|---:|---:|---:|
+| Docker Compose | 46,558 | 343 | 23,282 | 3,236 | 424 | 59.55% |
+| Redis | 240,307 | 104 | 120,155 | 15,480 | 1,049 | 50.99% |
+| pandas | 348,475 | 145 | 174,242 | 16,673 | 976 | 55.36% |
+| Kubernetes | 976,085 | 1,464 | 488,050 | 70,389 | 4,907 | 54.17% |
+| GitHub Actions runner | 141,234 | 1,694 | 70,620 | 7,910 | 713 | 53.53% |
+| **All five** | **1,752,659** | **3,750** | **876,349** | **113,688** | **8,069** | |
+
+The combined run stopped at the target and reached **50.001%** linked lines. Generated checks point to **6.49%** of production lines directly. The syntax-only limit comes from a separate run using `--offline --cache build/empty-cache --out build/static --target 100` until all candidates were exhausted. The difference in stopping conditions makes the two columns unsuitable for estimating the model's incremental contribution. Use the proposed checks to assess whether it adds useful product meaning.
+
+Verification reproduced all five packages without inference. An independent comparison against the original 6,702-file inventory matched the per-file line unions and confirmed the original reviewed features and source catalogs were preserved.

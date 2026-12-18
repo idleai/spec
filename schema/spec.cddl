@@ -1,7 +1,8 @@
-; Source grammar for spec/product YAML documents.
+; Source grammar for product specifications and multi-product workspaces.
 ; Cargo generates spec.grammar and spec.schema.json from this file.
 ; Start at spec for an entry or a resolved export. For a separate file,
 ; use the platform or model rule corresponding to its registration.
+; Use workspace for a collection of products and module for a shared part.
 ; Most examples follow the ticket flows in examples/eventbrite/.
 ; ? optional    * zero or more    + one or more    / choice    // group choice
 
@@ -12,14 +13,24 @@
 spec = {
   format: "spec/product",
   product: product,
+  ? contracts: {+ id => contract},
   features: {+ id => feature},
   ? platforms: {* platform-id => platform-part},
-  ? includes: includes
+  ? model: model-source
 }
+
+; Human annotations live on the declaration that owns them.
+; A lock protects the entire subtree during reconciliation. Notes are never generated.
+review = (
+  ? lock: bool,
+  ? note: plain-text
+)
 
 ; Name the product, explain its purpose and define the roles that take part.
 ; e.g. Eventbrite organizers publish events, attendees buy tickets and staff scan them.
 product = {
+  review,
+  ? links: [+ code-link],
   name: single-line,
   purpose: plain-text,
   roles: {+ id => plain-text},
@@ -31,6 +42,8 @@ product = {
 ; Group flows that serve one goal.
 ; e.g. get-and-manage-tickets lets attendees buy, retrieve and cancel tickets.
 feature = {
+  review,
+  ? links: [+ code-link],
   goal: plain-text,
   membership,
   ? platforms: [+ platform-id],
@@ -47,6 +60,8 @@ membership = (
 ; Say who starts the flow, what they do and when it applies.
 ; e.g. In buy-ticket, an attendee registers for an event and retrieves the ticket.
 flow = {
+  review,
+  ? links: [+ code-link],
   as: id,
   story: plain-text,
   ? inputs: parameters,
@@ -76,6 +91,7 @@ step-body = plain-text / structured-step
 ; Override the flow’s role or add a condition for this step.
 ; e.g. {as: attendee, use: buy-ticket}
 structured-step = {
+  ? links: [+ code-link],
   ? as: id,
   ? when: plain-text,
   instruction
@@ -97,6 +113,10 @@ pointer = tstr .regexp "^(/([^~/]|~[01])*)*$"
 ; Select an outcome for this invocation. Inherited checks still apply.
 expectation = {result: any} / {error: id} / {check: id} / {success: bool}
 
+; Optional direct links on product behavior and visual surfaces.
+; Each entry points at implementation code or a test for the enclosing item.
+code-link = {code: url} / {test: url}
+
 ; Actions always inherit product and feature checks. They inherit flow checks by default.
 ; e.g. check-in-ticket defines admit and scanTicket-already-used.
 checks = {+ id => check}
@@ -108,6 +128,7 @@ check = plain-text / structured-check
 ; Describe the expected outcome and optionally add a condition, basis or metric.
 ; e.g. {basis: proposed, expect: An exhausted date cannot issue another ticket.}
 structured-check = {
+  ? links: [+ code-link],
   expect: plain-text,
   ? when: plain-text,
   ? basis: basis,
@@ -118,23 +139,50 @@ structured-check = {
 ; e.g. The admit check is documented in Eventbrite’s guide to duplicate ticket use.
 basis = "observed" / "documented" / "proposed"
 
+action-kind = "query" / "command"
+
+; Use 'extends' for one parent signature and 'with' for independent groups of inputs,
+; checks and errors. A contract's checks apply to every action that includes it.
+; e.g. {kind: query, inputs: {key: Key}, allow: [client]}
+contract = {
+  review,
+  ? extends: id,
+  ? with: ids,
+  ? kind: action-kind,
+  ? result: type-name,
+  ? allow: ids,
+  ? service: id,
+  ? inputs: parameters,
+  ? checks: checks,
+  ? errors: {* id => id}
+}
+
 ; Declare a query to read data or a command to change it. Any flow can call it by ID.
 ; e.g. retrieveTicket reads a ticket and scanTicket marks it as used.
 action = {
   signature,
   kind: "query",
+  result: type-name,
   ? changes: []
 } / {
   signature,
   kind: "command",
+  result: type-name,
+  ? changes: [* change]
+} / {
+  signature,
+  extends: id,
+  ? kind: action-kind,
+  ? result: type-name,
   ? changes: [* change]
 }
 
 ; Specify what an action returns, who can call it, its inputs and how it can fail.
 ; e.g. Only staff can call scanTicket, which takes a ticket ID and returns a Ticket.
 signature = (
+  ? with: ids,
+  ? links: [+ code-link],
   ? allow: ids,
-  result: type-name,
   ? inputs: parameters,
   ? service: id,
   ? checks: [* id],
@@ -144,6 +192,7 @@ signature = (
 ; Select one record by its key, or name each part of a composite key.
 target = input-ref / {keys: {+ id => input-ref}}
 change = {
+  ? links: [+ code-link],
   entity: id,
   ? target: target,
   effect,
@@ -160,15 +209,30 @@ effect = (
 
 ; Package references
 
-; Attach the shared model to the product entry.
-; e.g. includes: {model: {file: model.yaml}}
-includes = {
-  ? model: {model-source}
+; A workspace assigns named modules to products. Paths start at the manifest.
+; Products keep their own roles, checks, platforms and local IDs.
+workspace = {
+  format: "spec/workspace",
+  ? modules: {+ id => {file: plain-text}},
+  products: {+ id => member}
+}
+member = {
+  file: plain-text,
+  ? modules: ids
 }
 
-; Load the model from a relative file or write it inline as a document.
-; e.g. file: model.yaml
-model-source = (file: plain-text // document: model)
+; A module contributes declarations to each product that selects it.
+; The compiler checks references in the context of each assembled product.
+module = {
+  format: "spec/module",
+  ? contracts: {+ id => contract},
+  ? features: {+ id => feature},
+  ? model: model
+}
+
+; Define the shared model inline or load it from a relative file.
+; e.g. model: {file: model.yaml}
+model-source = model / {file: plain-text}
 
 ; Register a platform and optionally select its output format.
 ; e.g. ios: {file: ios.yaml, view_format: swiftui}
@@ -253,6 +317,7 @@ source = {
 ; Collect the screens and paths through them for one platform.
 ; e.g. ios.yaml defines the upcoming-tickets and admission-code screens.
 platform = {
+  ? links: [+ code-link],
   platform: platform-id,
   flows: {* id => trace},
   screens: {* screen-id => screen},
@@ -264,6 +329,7 @@ platform = {
 ; List the screens visited in order and link visits to steps in shared flows.
 ; e.g. On iOS, retrieve-ticket visits upcoming-tickets and then admission-code.
 trace = {
+  ? links: [+ code-link],
   title: plain-text,
   visits: [
     entry-visit,
@@ -305,6 +371,8 @@ transition = {
 ; Describe one view, its layout, controls and what to check on it.
 ; e.g. The Upcoming tickets screen shows a link labeled “Upcoming ticket”.
 screen = {
+  review,
+  ? links: [+ code-link],
   title: plain-text,
   regions: [* region],
   controls: [* control],
@@ -320,6 +388,7 @@ screen = {
 ; Name an area of a screen and place it inside the viewport or another region.
 ; e.g. {id: coming-up-list, name: Coming up section, parent: viewport}
 region = {
+  ? links: [+ code-link],
   id: id,
   name: plain-text,
   parent: id,
@@ -331,6 +400,7 @@ region = {
 ; Describe an interactive element, its label and the region that contains it.
 ; e.g. {id: ticket-row, role: link, region: coming-up-list, label: Upcoming ticket}
 control = {
+  ? links: [+ code-link],
   id: id,
   role: plain-text,
   region: id,
@@ -344,6 +414,7 @@ control = {
 ; Describe when and where to look, what to examine and what should appear.
 ; e.g. Open an upcoming ticket and check that the admission code matches the selected order.
 inspection = {
+  ? links: [+ code-link],
   ref: id,
   given: plain-text,
   probe: plain-text,
@@ -361,6 +432,7 @@ evidence = {
 ; Connect a control to an action or run a query on screen load. Map inputs to context.
 ; e.g. {action: retrieveTicket, inputs: {order: retrieveTicketOrder}}
 binding = {
+  ? links: [+ code-link],
   action: id,
   ? control: id,
   ? inputs: {* id => id}

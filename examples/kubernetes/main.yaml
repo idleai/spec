@@ -2939,5 +2939,4 @@ features:
             result: Flag
             errors: {excessive: pod-hugepages}
 
-includes:
-  model: {file: model.yaml}
+model: {file: model.yaml}

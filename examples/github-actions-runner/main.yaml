@@ -2702,5 +2702,4 @@ features:
         actions:
           designateWorkspace: {kind: command, inputs: {root: Id, checkout: RepositoryPath}, result: TrackingRecord}
 
-includes:
-  model: {file: model.yaml}
+model: {file: model.yaml}

@@ -2973,5 +2973,4 @@ features:
         actions:
           incrementByte: {kind: command, inputs: {write: BitWrite}, result: 'BitReply[]'}
 
-includes:
-  model: {file: model.yaml}
+model: {file: model.yaml}

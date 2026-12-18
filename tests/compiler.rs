@@ -213,7 +213,7 @@ fn open_source_examples_link_their_claims_to_the_reviewed_revision() -> Result<(
         "github-actions-runner",
     ] {
         let spec = Spec::load(&Path::new("examples").join(package).join("main.yaml"))?;
-        let model = &spec.state()["includes"]["model"]["document"];
+        let model = &spec.state()["model"];
         let revision = model["notes"]["revision"].as_str().unwrap();
         assert_eq!(revision.len(), 40, "{package}");
         let pin = format!("/blob/{revision}/");
@@ -250,7 +250,7 @@ fn smallest_product_and_reuse() -> Result<()> {
     root["features"]["history"] = json!({"goal":"Read it later.","uses":["save-article"]});
     let spec = resolve(root)?;
     assert_eq!(spec.actions(), &json!({}));
-    assert_eq!(spec.state()["includes"], json!({}));
+    assert!(spec.state().get("model").is_none());
     assert_eq!(spec.view()["flows"].as_object().unwrap().len(), 1);
     assert_eq!(
         spec.impact("save-article")?.features,
@@ -502,27 +502,63 @@ fn surface_hierarchy_anchors_and_triggers() {
 }
 
 #[test]
+fn model_files_and_inline_models_have_the_same_export() -> Result<()> {
+    let entry = Path::new(ENTRY);
+    let mut inline = read_yaml(entry)?;
+    let dir = entry.parent().unwrap();
+    inline["model"] = read_yaml(&dir.join("model.yaml"))?;
+    let expected = inline["model"].clone();
+    let spec = Spec::resolve(inline, dir)?;
+    assert_eq!(spec.state()["model"], expected);
+    assert_eq!(spec.state(), desk().state());
+    assert_eq!(spec.view(), desk().view());
+    assert_eq!(spec.actions(), desk().actions());
+    assert_eq!(resolve(spec.state().clone())?.state(), spec.state());
+    Ok(())
+}
+
+#[test]
+fn model_references_are_exclusive_and_cannot_chain() -> Result<()> {
+    let tmp = tempfile::tempdir()?;
+    let mut doc = state();
+    doc["model"] = json!({"file":"model.yaml"});
+    fs::write(tmp.path().join("model.yaml"), "file: other.yaml\n")?;
+    let error = Spec::resolve(doc.clone(), tmp.path())
+        .err()
+        .expect("accepted a second file");
+    assert!(error.to_string().contains("must define the model directly"));
+    fs::write(tmp.path().join("model.yaml"), "types: 123\n")?;
+    let error = Spec::resolve(doc.clone(), tmp.path())
+        .err()
+        .expect("invalid model accepted");
+    assert!(error.to_string().contains("/model"));
+    doc["model"] = json!({"document":{}});
+    reject(doc, "/model");
+    let mut old = state();
+    let model = old.as_object_mut().unwrap().shift_remove("model").unwrap();
+    old["includes"] = json!({"model":{"document":model}});
+    reject(old, "includes.model.document");
+    Ok(())
+}
+
+#[test]
 fn grammar_checks_names_and_package_references() {
     let root = invalid_at("");
     root("product/name", json!("a\nb"), "/product/name");
     root("product/roles", json!({}), "/product/roles");
     let mut doc = state();
-    doc["includes"]["model"]["document"]["actions"] = json!({});
-    reject(doc, "/includes/model/document");
+    doc["model"]["actions"] = json!({});
+    reject(doc, "/model");
     let mut doc = state();
     doc["features"]["reserve"]["flows"]["book-desk"]["actions"]["reserveDesk"]["flow"] =
         json!("book-desk");
     reject(doc, "/actions/reserveDesk");
     root(
-        "includes",
+        "model",
         json!({"examples":{"file":"examples.yaml"}}),
-        "/includes",
+        "/model",
     );
-    root(
-        "includes/model",
-        json!({"file":"model.yaml","document":{}}),
-        "/includes",
-    );
+    root("model", json!({"file":"model.yaml","types":{}}), "/model");
     let detail = &desk().state()["platforms"]["ios"]["document"]["screens"]["detail"];
     for id in ["A", "abc--def", "valid/bad", "bad\n"] {
         root("platforms", json!({(id):{"file":"web.yaml"}}), "/platforms");
@@ -540,24 +576,24 @@ fn unsupported_sources_and_documented_claims() -> Result<()> {
     doc["features"]["reserve"]["flows"]["book-desk"]["checks"]["confirmed"] =
         json!({"basis":"documented","expect":"Desk held."});
     reject(doc.clone(), "source URL");
-    doc["includes"]["model"]["document"]["sources"] = json!({"guide":{"title":"Desk policy","url":"https://example.org/desk","supports":["confirmed"]}});
+    doc["model"]["sources"] = json!({"guide":{"title":"Desk policy","url":"https://example.org/desk","supports":["confirmed"]}});
     resolve(doc.clone())?;
     for (field, value) in [
         ("checked", "2025-02-29"),
         ("url", "https://example.org/invalid path"),
     ] {
         let mut bad = doc.clone();
-        bad["includes"]["model"]["document"]["sources"]["guide"][field] = json!(value);
-        reject(bad, "/includes");
+        bad["model"]["sources"]["guide"][field] = json!(value);
+        reject(bad, "/model");
     }
-    doc["includes"]["model"]["document"]["sources"]["guide"]["basis"] = json!("proposed");
+    doc["model"]["sources"]["guide"]["basis"] = json!("proposed");
     reject(doc, "source URL");
     Ok(())
 }
 
 #[test]
 fn types_storage_and_state_transitions() {
-    let model = invalid_at("/includes/model/document");
+    let model = invalid_at("/model");
     let reference = "types/Booking/properties/id/$ref";
     model(
         reference,
@@ -580,7 +616,7 @@ fn types_storage_and_state_transitions() {
 #[test]
 fn inherited_properties_and_nested_relationships() -> Result<()> {
     let mut root = state();
-    let model = &mut root["includes"]["model"]["document"];
+    let model = &mut root["model"];
     model["types"]["Identity"] = json!({"type":"object","properties":{"id":{"type":"string"}}});
     model["types"]["Booking"]["allOf"] = json!([{"$ref":"#/$defs/Identity"}]);
     model["types"]["Booking"]["properties"]
@@ -591,8 +627,7 @@ fn inherited_properties_and_nested_relationships() -> Result<()> {
     model["storage"]["relationships"] =
         json!([{"parent":"Booking","child":"Booking","field":"office.id","key":"id"}]);
     resolve(root.clone())?;
-    root["includes"]["model"]["document"]["storage"]["relationships"][0]["field"] =
-        json!("office.unknown");
+    root["model"]["storage"]["relationships"][0]["field"] = json!("office.unknown");
     reject(root, "Unknown relationship field");
     Ok(())
 }
@@ -640,7 +675,7 @@ fn local_files_cannot_escape_via_symlink() -> Result<()> {
     fs::write(tmp.path().join("outside.yaml"), "{}")?;
     std::os::unix::fs::symlink(tmp.path().join("outside.yaml"), root.join("model.yaml"))?;
     let mut doc = state();
-    doc["includes"]["model"] = json!({"file":"model.yaml"});
+    doc["model"] = json!({"file":"model.yaml"});
     let err = Spec::resolve(doc, &root).err().expect("accepted symlink");
     assert!(err.to_string().contains("outside package"));
     Ok(())

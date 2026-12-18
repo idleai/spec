@@ -8,7 +8,7 @@ publish = false
 description = "Validate YAML product specifications"
 
 [workspace]
-members = ["crates/mobbin"]
+members = ["crates/mobbin", "crates/reconciler"]
 
 [workspace.dependencies]
 anyhow = "1"

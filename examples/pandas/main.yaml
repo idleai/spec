@@ -2934,5 +2934,4 @@ features:
             result: Truth[]
             errors: {TypeError: incompatible-date-mask}
 
-includes:
-  model: {file: model.yaml}
+model: {file: model.yaml}

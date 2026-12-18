@@ -117,6 +117,10 @@ fn compatible(left: &Value, right: &Value, label: &str) -> Result<()> {
 
 fn declarations(root: &Value, view: &mut Value) -> Result<Value> {
     let mut actions = json!({});
+    let contracts = crate::contracts::Contracts::resolve(root, view)?;
+    for contract in root["contracts"].obj().values() {
+        collect_checks(&mut view["checks"], contract)?;
+    }
     collect_checks(&mut view["checks"], &root["product"])?;
     for (name, feature) in root["features"].obj() {
         let mut members: Vec<Value> = feature["flows"]
@@ -133,7 +137,7 @@ fn declarations(root: &Value, view: &mut Value) -> Result<Value> {
             members.push(fid.clone());
         }
         let mut record = json!({"goal":feature["goal"],"flows":members});
-        for field in ["platforms", "checks"] {
+        for field in ["platforms", "checks", "links", "lock", "note"] {
             if feature.has(field) {
                 record[field] = feature[field].clone();
             }
@@ -161,7 +165,8 @@ fn declarations(root: &Value, view: &mut Value) -> Result<Value> {
             }
             for (key, action) in flow["actions"].obj() {
                 ensure!(!actions.has(key), "Duplicate action: {key}");
-                let checks = action_checks(&record, &built, action);
+                let mut checks = action_checks(&record, &built, action);
+                contracts.apply(key, &mut built["actions"][key], &mut checks)?;
                 if !checks.is_empty() {
                     built["actions"][key]["checks"] = Value::Array(checks);
                 }
@@ -330,7 +335,7 @@ pub(super) fn call_result<'a>(
 }
 
 pub(super) fn index(root: &Value) -> Result<(Value, Value, FlowGraph)> {
-    let model = &root["includes"]["model"]["document"];
+    let model = &root["model"];
     let mut view = json!({"product":root["product"],"features":{},"flows":{},"checks":{},
         "types":{},"storage":{"resources":[]},"services":{},"context":{},"bindings":[],"changes":[]});
     for key in ["types", "storage", "services", "context"] {
@@ -339,6 +344,11 @@ pub(super) fn index(root: &Value) -> Result<(Value, Value, FlowGraph)> {
         }
     }
     let actions = declarations(root, &mut view)?;
+    for contract in root["contracts"].obj().values() {
+        for check in contract["errors"].obj().values() {
+            view["checks"].knows(check.text(), "contract error")?;
+        }
+    }
     evidence(model, &view["checks"])?;
     link_actions(&actions, &mut view)?;
     let graph = FlowGraph::build(&mut view, &actions)?;

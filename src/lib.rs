@@ -1,8 +1,11 @@
 //! Compile an ordered product specification. File resolution is local to the package.
+mod contracts;
 mod domain;
 mod graph;
 mod project;
+mod review;
 mod surface;
+mod workspace;
 
 use anyhow::{Context, Result, bail, ensure};
 use serde_json::{Map, Value, json};
@@ -10,12 +13,14 @@ use std::{
     collections::HashSet,
     fs,
     io::Write,
-    path::Path,
+    path::{Path, PathBuf},
     sync::{LazyLock, OnceLock},
 };
 
 pub use graph::Impact;
+pub use review::protected_paths;
 pub use surface::screen as validate_screen_references;
+pub use workspace::{Entry, Workspace};
 type Object = Map<String, Value>;
 
 /// The portable document and its derived indexes. All references are checked at construction.
@@ -49,49 +54,49 @@ impl Spec {
 
     /// Load a YAML entry and resolve its package files.
     pub fn load(path: &Path) -> Result<Self> {
-        ensure!(
-            path.extension().is_some_and(|ext| ext == "yaml"),
-            "Expected a .yaml entry at {}",
-            path.display()
-        );
-        Self::resolve(read_yaml(path)?, parent(path))
+        Self::resolve(read_entry(path)?, parent(path))
     }
 
     /// Resolve a parsed entry relative to a package directory.
-    pub fn resolve(mut root: Value, directory: &Path) -> Result<Self> {
+    pub fn resolve(root: Value, directory: &Path) -> Result<Self> {
+        Self::compile(Self::parts(root, directory)?)
+    }
+
+    fn parts(mut root: Value, directory: &Path) -> Result<Value> {
+        ensure!(
+            !root.has("includes"),
+            "Move includes.model.file to model.file or inline includes.model.document directly under model"
+        );
         shape(&root)?;
         let mut loaded_parts = false;
-        for group in ["platforms", "includes"] {
-            if !root.has(group) {
-                root[group] = json!({});
+        if let Some(file) = root["model"]["file"].as_str() {
+            let model = read_part(directory, file)?;
+            ensure!(!model.has("file"), "{file} must define the model directly");
+            root["model"] = model;
+            loaded_parts = true;
+        }
+        if !root.has("platforms") {
+            root["platforms"] = json!({});
+        }
+        for (id, part) in root["platforms"].as_object_mut().unwrap() {
+            if let Some(file) = part["file"].as_str() {
+                let doc = read_part(directory, file)?;
+                part.as_object_mut().unwrap().shift_remove("file");
+                part["document"] = doc;
+                loaded_parts = true;
             }
-            for (id, part) in root[group].as_object_mut().unwrap() {
-                if let Some(file) = part["file"].as_str() {
-                    let location = directory
-                        .join(file)
-                        .canonicalize()
-                        .with_context(|| format!("Cannot resolve {file}"))?;
-                    ensure!(
-                        Path::new(file).is_relative()
-                            && location.starts_with(directory.canonicalize()?),
-                        "File outside package: {file}"
-                    );
-                    let doc = read_yaml(&location)?;
-                    part.as_object_mut().unwrap().shift_remove("file");
-                    part["document"] = doc;
-                    loaded_parts = true;
-                }
-                if group == "platforms" {
-                    ensure!(
-                        part["document"]["platform"] == *id,
-                        "Expected platform {id}"
-                    );
-                }
-            }
+            ensure!(
+                part["document"]["platform"] == *id,
+                "Expected platform {id}"
+            );
         }
         if loaded_parts {
             shape(&root)?;
         }
+        Ok(root)
+    }
+
+    fn compile(mut root: Value) -> Result<Self> {
         let (mut view, actions, graph) = graph::index(&root)?;
         surface::index(&mut view, &root["platforms"], &actions)?;
         // Keep the large screen documents once until someone requests an export.
@@ -108,19 +113,49 @@ impl Spec {
     }
 }
 
+fn local_path(directory: &Path, file: &str) -> Result<PathBuf> {
+    let location = directory
+        .join(file)
+        .canonicalize()
+        .with_context(|| format!("Cannot resolve {file}"))?;
+    ensure!(
+        Path::new(file).is_relative() && location.starts_with(directory.canonicalize()?),
+        "File outside package: {file}"
+    );
+    Ok(location)
+}
+
+fn read_part(directory: &Path, file: &str) -> Result<Value> {
+    read_yaml(&local_path(directory, file)?)
+}
+
+fn read_entry(path: &Path) -> Result<Value> {
+    ensure!(
+        path.extension().is_some_and(|ext| ext == "yaml"),
+        "Expected a .yaml entry at {}",
+        path.display()
+    );
+    read_yaml(path)
+}
+
 fn parent(path: &Path) -> &Path {
     path.parent()
         .filter(|p| !p.as_os_str().is_empty())
         .unwrap_or(Path::new("."))
 }
 
+fn grammar(rule: &str) -> jsonschema::Validator {
+    let mut schema: Value =
+        serde_json::from_str(include_str!(concat!(env!("OUT_DIR"), "/spec.schema.json")))
+            .expect("JSON Schema generated from spec.cddl");
+    if rule != "spec" {
+        schema = json!({"$ref":format!("#/$defs/{rule}"), "$defs":schema["$defs"].take()});
+    }
+    validator(&schema).expect("embedded spec schema")
+}
+
 fn shape(doc: &Value) -> Result<()> {
-    static SCHEMA: LazyLock<jsonschema::Validator> = LazyLock::new(|| {
-        let schema: Value =
-            serde_json::from_str(include_str!(concat!(env!("OUT_DIR"), "/spec.schema.json")))
-                .expect("JSON Schema generated from spec.cddl");
-        validator(&schema).expect("embedded product schema")
-    });
+    static SCHEMA: LazyLock<jsonschema::Validator> = LazyLock::new(|| grammar("spec"));
     SCHEMA.validate(doc).map_err(|err| {
         if err.schema_path().as_str() == "/$defs/action/anyOf"
             && let jsonschema::error::ValidationErrorKind::AnyOf { context } = err.kind()

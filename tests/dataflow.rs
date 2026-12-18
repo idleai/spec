@@ -61,27 +61,25 @@ features:
           - search: {perform: find, expect: {success: true}}
         actions:
           find: {kind: query, result: 'Item[]'}
-includes:
-  model:
-    document:
-      types:
-        Shop: {type: string}
-        Sku: {type: string}
-        Flag: {type: boolean}
-        Qty: {type: integer}
-        Request: {type: object, properties: {count: {$ref: '#/$defs/Qty'}}}
-        Item:
-          allOf:
-            - {$ref: '#/$defs/Request'}
-            - type: object
-              properties:
-                shop: {$ref: '#/$defs/Shop'}
-                s/k~u: {$ref: '#/$defs/Sku'}
-                sku: {$ref: '#/$defs/Sku'}
-                related: {type: array, items: {$ref: '#/$defs/Sku'}}
-      storage:
-        resources: [Item]
-        keys: {Item: [shop, sku]}
+model:
+  types:
+    Shop: {type: string}
+    Sku: {type: string}
+    Flag: {type: boolean}
+    Qty: {type: integer}
+    Request: {type: object, properties: {count: {$ref: '#/$defs/Qty'}}}
+    Item:
+      allOf:
+        - {$ref: '#/$defs/Request'}
+        - type: object
+          properties:
+            shop: {$ref: '#/$defs/Shop'}
+            s/k~u: {$ref: '#/$defs/Sku'}
+            sku: {$ref: '#/$defs/Sku'}
+            related: {type: array, items: {$ref: '#/$defs/Sku'}}
+  storage:
+    resources: [Item]
+    keys: {Item: [shop, sku]}
 "#,
     )
     .unwrap()
@@ -187,7 +185,7 @@ fn outcomes_are_local_and_validate_even_null() -> anyhow::Result<()> {
         ),
     ]);
     let mut d = example();
-    d["includes"]["model"]["document"]["types"]["Flag"] = json!({"type":["boolean","null"]});
+    d["model"]["types"]["Flag"] = json!({"type":["boolean","null"]});
     d["features"]["orders"]["flows"]["order"]["steps"][2]["retry"]["expect"] =
         json!({"result":null});
     compile(d)?;
@@ -271,12 +269,12 @@ fn shape_rejects_mixed_forms() {
 #[test]
 fn reference_keywords_in_data_and_property_names_are_literal() -> anyhow::Result<()> {
     let mut doc = example();
-    doc["includes"]["model"]["document"]["types"]["SchemaProps"] = json!({
+    doc["model"]["types"]["SchemaProps"] = json!({
         "type":"object", "properties":{"$ref":{"type":"string"}},
         "examples":[{"$ref":"literal field value"}]
     });
     compile(doc.clone())?;
-    doc["includes"]["model"]["document"]["types"]["SchemaProps"]["properties"]["$ref"] =
+    doc["model"]["types"]["SchemaProps"]["properties"]["$ref"] =
         json!({"$ref":"https://example.org/schema"});
     let err = compile(doc).err().expect("external schema accepted");
     assert!(format!("{err:#}").contains("must be local"));
@@ -305,7 +303,7 @@ fn guards_and_unexported_children() -> anyhow::Result<()> {
 #[test]
 fn single_key_operand_and_legacy_changes_can_coexist() -> anyhow::Result<()> {
     let mut doc = example();
-    doc["includes"]["model"]["document"]["storage"] = json!({"resources":["Item"], "key":"sku"});
+    doc["model"]["storage"] = json!({"resources":["Item"], "key":"sku"});
     let changes = &mut doc["features"]["orders"]["flows"]["order"]["actions"]["restock"]["changes"];
     changes[0]["target"] = json!({"input":"sku"});
     changes.as_array_mut().unwrap().push(json!({
@@ -393,6 +391,37 @@ fn reviewed_error_codes_and_inventory_links_resolve() -> anyhow::Result<()> {
             }
         }
         assert!(!seen.is_empty());
+    }
+    Ok(())
+}
+
+#[test]
+fn direct_links_survive_indexing_and_require_one_kind_per_link() -> anyhow::Result<()> {
+    let mut doc = example();
+    let links = json!([{"code":"https://example.org/stock.rs#L15-L20"},{"test":"https://example.org/check.rs#L99"}]);
+    let feature = &mut doc["features"]["orders"];
+    feature["links"] = links.clone();
+    let flow = &mut feature["flows"]["order"];
+    flow["links"] = links.clone();
+    flow["steps"][1]["submit"]["links"] = links.clone();
+    flow["checks"]["once"] = json!({"expect":"One order per request.","links":links});
+    flow["actions"]["restock"]["links"] = links.clone();
+    flow["actions"]["restock"]["changes"][0]["links"] = links.clone();
+    let spec = compile(doc.clone())?;
+    assert_eq!(spec.view()["features"]["orders"]["links"], links);
+    assert_eq!(spec.view()["flows"]["order"]["links"], links);
+    assert_eq!(spec.view()["checks"]["once"]["links"], links);
+    assert_eq!(spec.actions()["restock"]["links"], links);
+    assert_eq!(spec.actions()["restock"]["changes"][0]["links"], links);
+    assert_eq!(compile(spec.state().clone())?.view(), spec.view());
+    for bad in [
+        json!([]),
+        json!([{"code":"../local.go"}]),
+        json!([{"code":"https://example.org/a","test":"https://example.org/b"}]),
+        json!([{"path":"https://example.org/c"}]),
+    ] {
+        doc["features"]["orders"]["links"] = bad;
+        assert!(compile(doc.clone()).is_err());
     }
     Ok(())
 }
