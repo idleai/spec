@@ -929,6 +929,241 @@ sources:
     url: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Test/L0/Worker/PipelineDirectoryManagerL0.cs#L24-L183
     supports: [recover-tracking, keep-checkout, reset-repositories, recreate-root, record-relative]
 
+  step-timeout:
+    title: ExecutionContext.cs lines 1426–1429
+    kind: code
+    url: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Runner.Worker/ExecutionContext.cs#L1426-L1429
+    supports: [step-timeout]
+    basis: proposed
+  step-timeout-2:
+    title: ExecutionContext.cs lines 1444–1454
+    kind: code
+    url: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Runner.Worker/ExecutionContext.cs#L1444-L1454
+    supports: [step-timeout]
+    basis: proposed
+  step-timeout-3:
+    title: StepsRunner.cs lines 324–330
+    kind: code
+    url: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Runner.Worker/StepsRunner.cs#L324-L330
+    supports: [step-timeout]
+    basis: proposed
+  step-timeout-4:
+    title: StepsRunner.cs lines 331–336
+    kind: code
+    url: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Runner.Worker/StepsRunner.cs#L331-L336
+    supports: [step-timeout]
+    basis: proposed
+  step-timeout-5:
+    title: ExecutionContext.cs lines 655–659
+    kind: code
+    url: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Runner.Worker/ExecutionContext.cs#L655-L659
+    supports: [step-timeout]
+    basis: proposed
+  invalid-override:
+    title: ExecutionContext.cs lines 1430–1441
+    kind: code
+    url: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Runner.Worker/ExecutionContext.cs#L1430-L1441
+    supports: [invalid-override]
+    basis: proposed
+  invalid-override-2:
+    title: ExecutionContext.cs lines 1444–1448
+    kind: code
+    url: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Runner.Worker/ExecutionContext.cs#L1444-L1448
+    supports: [invalid-override]
+    basis: proposed
+  invalid-override-3:
+    title: PipelineTemplateEvaluator.cs lines 69–80
+    kind: code
+    url: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Sdk/DTPipelines/Pipelines/ObjectTemplating/PipelineTemplateEvaluator.cs#L69-L80
+    supports: [invalid-override]
+    basis: proposed
+  acknowledgement-timeout:
+    title: Runner.cs lines 711–722
+    kind: code
+    url: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Runner.Listener/Runner.cs#L711-L722
+    supports: [acknowledgement-timeout]
+    basis: proposed
+  acknowledgement-timeout-2:
+    title: Runner.cs lines 723–728
+    kind: code
+    url: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Runner.Listener/Runner.cs#L723-L728
+    supports: [acknowledgement-timeout]
+    basis: proposed
+  acknowledgement-timeout-3:
+    title: Runner.cs lines 730–740
+    kind: code
+    url: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Runner.Listener/Runner.cs#L730-L740
+    supports: [acknowledgement-timeout]
+    basis: proposed
+  script-path:
+    title: ScriptHandler.cs lines 247–252
+    kind: code
+    url: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Runner.Worker/Handlers/ScriptHandler.cs#L247-L252
+    supports: [script-path]
+    basis: proposed
+  script-path-2:
+    title: ScriptHandler.cs lines 257–267
+    kind: code
+    url: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Runner.Worker/Handlers/ScriptHandler.cs#L257-L267
+    supports: [script-path]
+    basis: proposed
+  post-once:
+    title: ActionRunner.cs lines 113–116
+    kind: code
+    url: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Runner.Worker/ActionRunner.cs#L113-L116
+    supports: [post-once]
+    basis: proposed
+  post-once-2:
+    title: ActionRunner.cs lines 128–136
+    kind: code
+    url: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Runner.Worker/ActionRunner.cs#L128-L136
+    supports: [post-once]
+    basis: proposed
+  post-once-3:
+    title: ExecutionContext.cs lines 338–349
+    kind: code
+    url: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Runner.Worker/ExecutionContext.cs#L338-L349
+    supports: [post-once]
+    basis: proposed
+  post-once-4:
+    title: ExecutionContext.cs lines 353–364
+    kind: code
+    url: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Runner.Worker/ExecutionContext.cs#L353-L364
+    supports: [post-once]
+    basis: proposed
+  background-before-cleanup:
+    title: StepsRunner.cs lines 57–68
+    kind: code
+    url: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Runner.Worker/StepsRunner.cs#L57-L68
+    supports: [background-before-cleanup]
+    basis: proposed
+  background-before-cleanup-2:
+    title: StepsRunner.cs lines 71–74
+    kind: code
+    url: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Runner.Worker/StepsRunner.cs#L71-L74
+    supports: [background-before-cleanup]
+    basis: proposed
+  first-marker:
+    title: FileCommandManager.cs lines 391–397
+    kind: code
+    url: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Runner.Worker/FileCommandManager.cs#L391-L397
+    supports: [first-marker]
+    basis: proposed
+  first-marker-2:
+    title: FileCommandManager.cs lines 403–404
+    kind: code
+    url: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Runner.Worker/FileCommandManager.cs#L403-L404
+    supports: [first-marker]
+    basis: proposed
+  first-marker-3:
+    title: FileCommandManager.cs lines 408–416
+    kind: code
+    url: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Runner.Worker/FileCommandManager.cs#L408-L416
+    supports: [first-marker]
+    basis: proposed
+  first-marker-4:
+    title: FileCommandManager.cs lines 417–434
+    kind: code
+    url: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Runner.Worker/FileCommandManager.cs#L417-L434
+    supports: [first-marker]
+    basis: proposed
+  summary-limit:
+    title: FileCommandManager.cs lines 232–235
+    kind: code
+    url: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Runner.Worker/FileCommandManager.cs#L232-L235
+    supports: [summary-limit]
+    basis: proposed
+  summary-limit-2:
+    title: FileCommandManager.cs lines 77–88
+    kind: code
+    url: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Runner.Worker/FileCommandManager.cs#L77-L88
+    supports: [summary-limit]
+    basis: proposed
+  summary-limit-3:
+    title: FileCommandManager.cs lines 240–253
+    kind: code
+    url: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Runner.Worker/FileCommandManager.cs#L240-L253
+    supports: [summary-limit]
+    basis: proposed
+  summary-destinations:
+    title: FileCommandManager.cs lines 258–267
+    kind: code
+    url: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Runner.Worker/FileCommandManager.cs#L258-L267
+    supports: [summary-destinations]
+    basis: proposed
+  summary-destinations-2:
+    title: FileCommandManager.cs lines 269–275
+    kind: code
+    url: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Runner.Worker/FileCommandManager.cs#L269-L275
+    supports: [summary-destinations]
+    basis: proposed
+  summary-destinations-3:
+    title: FileCommandManager.cs lines 278–285
+    kind: code
+    url: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Runner.Worker/FileCommandManager.cs#L278-L285
+    supports: [summary-destinations]
+    basis: proposed
+  withhold-only-secrets:
+    title: JobExtension.cs lines 821–829
+    kind: code
+    url: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Runner.Worker/JobExtension.cs#L821-L829
+    supports: [withhold-only-secrets]
+    basis: proposed
+  withhold-only-secrets-2:
+    title: JobExtension.cs lines 847–857
+    kind: code
+    url: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Runner.Worker/JobExtension.cs#L847-L857
+    supports: [withhold-only-secrets]
+    basis: proposed
+  no-partial-outputs:
+    title: JobExtension.cs lines 812–818
+    kind: code
+    url: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Runner.Worker/JobExtension.cs#L812-L818
+    supports: [no-partial-outputs]
+    basis: proposed
+  no-partial-outputs-2:
+    title: JobExtension.cs lines 831–837
+    kind: code
+    url: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Runner.Worker/JobExtension.cs#L831-L837
+    supports: [no-partial-outputs]
+    basis: proposed
+  no-partial-outputs-3:
+    title: PipelineTemplateEvaluator.cs lines 259–270
+    kind: code
+    url: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Sdk/DTPipelines/Pipelines/ObjectTemplating/PipelineTemplateEvaluator.cs#L259-L270
+    supports: [no-partial-outputs]
+    basis: proposed
+  preserve-workspace:
+    title: PipelineDirectoryManager.cs lines 65
+    kind: code
+    url: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Runner.Worker/PipelineDirectoryManager.cs#L65
+    supports: [preserve-workspace]
+    basis: proposed
+  preserve-workspace-2:
+    title: PipelineDirectoryManager.cs lines 79–90
+    kind: code
+    url: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Runner.Worker/PipelineDirectoryManager.cs#L79-L90
+    supports: [preserve-workspace]
+    basis: proposed
+  preserve-workspace-3:
+    title: PipelineDirectoryManager.cs lines 104–110
+    kind: code
+    url: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Runner.Worker/PipelineDirectoryManager.cs#L104-L110
+    supports: [preserve-workspace]
+    basis: proposed
+  preserve-workspace-4:
+    title: PipelineDirectoryManager.cs lines 112–116
+    kind: code
+    url: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Runner.Worker/PipelineDirectoryManager.cs#L112-L116
+    supports: [preserve-workspace]
+    basis: proposed
+  preserve-workspace-5:
+    title: PipelineDirectoryManager.cs lines 186–197
+    kind: code
+    url: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Runner.Worker/PipelineDirectoryManager.cs#L186-L197
+    supports: [preserve-workspace]
+    basis: proposed
+
 notes:
   issue: https://github.com/actions/runner/issues/1596
   question: How should the runner report a multiline environment entry with a missing closing delimiter?

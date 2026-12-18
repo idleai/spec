@@ -1022,6 +1022,259 @@ sources:
     url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/commands/strlen.json
     supports: [byte-count]
 
+  clear-past-end:
+    title: bitops.c lines 819–825
+    kind: code
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/bitops.c#L819-L825
+    supports: [clear-past-end]
+    basis: proposed
+  clear-past-end-2:
+    title: bitops.c lines 829–836
+    kind: code
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/bitops.c#L829-L836
+    supports: [clear-past-end]
+    basis: proposed
+  clear-past-end-3:
+    title: bitops.c lines 1090–1107
+    kind: code
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/bitops.c#L1090-L1107
+    supports: [clear-past-end]
+    basis: proposed
+  clear-past-end-4:
+    title: bitops.c lines 1145–1161
+    kind: code
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/bitops.c#L1145-L1161
+    supports: [clear-past-end]
+    basis: proposed
+  amount-before-key:
+    title: t_string.c lines 959–960
+    kind: code
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/t_string.c#L959-L960
+    supports: [amount-before-key]
+    basis: proposed
+  amount-before-key-2:
+    title: t_string.c lines 966–972
+    kind: code
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/t_string.c#L966-L972
+    supports: [amount-before-key]
+    basis: proposed
+  amount-before-key-3:
+    title: object.c lines 1269–1275
+    kind: code
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/object.c#L1269-L1275
+    supports: [amount-before-key]
+    basis: proposed
+  amount-before-key-4:
+    title: t_string.c lines 912–921
+    kind: code
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/t_string.c#L912-L921
+    supports: [amount-before-key]
+    basis: proposed
+  queue-error-before-expiry:
+    title: multi.c lines 140–141
+    kind: code
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/multi.c#L140-L141
+    supports: [queue-error-before-expiry]
+    basis: proposed
+  queue-error-before-expiry-2:
+    title: multi.c lines 150–155
+    kind: code
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/multi.c#L150-L155
+    supports: [queue-error-before-expiry]
+    basis: proposed
+  queue-error-before-expiry-3:
+    title: multi.c lines 157–158
+    kind: code
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/multi.c#L157-L158
+    supports: [queue-error-before-expiry]
+    basis: proposed
+  queue-error-before-expiry-4:
+    title: multi.c lines 77–81
+    kind: code
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/multi.c#L77-L81
+    supports: [queue-error-before-expiry]
+    basis: proposed
+  shorten-lease:
+    title: expire.c lines 779–780
+    kind: code
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/expire.c#L779-L780
+    supports: [shorten-lease]
+    basis: proposed
+  shorten-lease-2:
+    title: expire.c lines 811–819
+    kind: code
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/expire.c#L811-L819
+    supports: [shorten-lease, elapsed-lease]
+    basis: proposed
+  shorten-lease-3:
+    title: expire.c lines 837–839
+    kind: code
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/expire.c#L837-L839
+    supports: [shorten-lease]
+    basis: proposed
+  shorten-lease-4:
+    title: object.c lines 263–268
+    kind: code
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/object.c#L263-L268
+    supports: [shorten-lease]
+    basis: proposed
+  elapsed-lease:
+    title: expire.c lines 823–828
+    kind: code
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/expire.c#L823-L828
+    supports: [elapsed-lease]
+    basis: proposed
+  elapsed-lease-2:
+    title: expire.c lines 835
+    kind: code
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/expire.c#L835
+    supports: [elapsed-lease]
+    basis: proposed
+  elapsed-lease-3:
+    title: expire.c lines 675–676
+    kind: code
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/expire.c#L675-L676
+    supports: [elapsed-lease]
+    basis: proposed
+  scan-validation-order:
+    title: t_hash.c lines 5783–5789
+    kind: code
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/t_hash.c#L5783-L5789
+    supports: [scan-validation-order]
+    basis: proposed
+  scan-validation-order-2:
+    title: t_set.c lines 3794–3799
+    kind: code
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/t_set.c#L3794-L3799
+    supports: [scan-validation-order]
+    basis: proposed
+  scan-validation-order-3:
+    title: t_zset.c lines 4956–4961
+    kind: code
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/t_zset.c#L4956-L4961
+    supports: [scan-validation-order]
+    basis: proposed
+  scan-validation-order-4:
+    title: db.c lines 1975–1977
+    kind: code
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/db.c#L1975-L1977
+    supports: [scan-validation-order, scan-options]
+    basis: proposed
+  scan-options:
+    title: db.c lines 2288–2290
+    kind: code
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/db.c#L2288-L2290
+    supports: [scan-options]
+    basis: proposed
+  scan-options-2:
+    title: t_hash.c lines 5784–5789
+    kind: code
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/t_hash.c#L5784-L5789
+    supports: [scan-options]
+    basis: proposed
+  scan-options-3:
+    title: db.c lines 1968–1972
+    kind: code
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/db.c#L1968-L1972
+    supports: [scan-options]
+    basis: proposed
+  scan-options-4:
+    title: db.c lines 1958–1961
+    kind: code
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/db.c#L1958-L1961
+    supports: [scan-options]
+    basis: proposed
+  queue-type-order:
+    title: t_list.c lines 1375–1376
+    kind: code
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/t_list.c#L1375-L1376
+    supports: [queue-type-order]
+    basis: proposed
+  queue-type-order-2:
+    title: t_list.c lines 1380–1381
+    kind: code
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/t_list.c#L1380-L1381
+    supports: [queue-type-order]
+    basis: proposed
+  queue-type-order-3:
+    title: object.c lines 914–920
+    kind: code
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/object.c#L914-L920
+    supports: [queue-type-order]
+    basis: proposed
+  queue-type-order-4:
+    title: t_list.c lines 1316–1329
+    kind: code
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/t_list.c#L1316-L1329
+    supports: [queue-type-order, one-queue-per-pop]
+    basis: proposed
+  queue-type-order-5:
+    title: t_list.c lines 1347–1360
+    kind: code
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/t_list.c#L1347-L1360
+    supports: [queue-type-order]
+    basis: proposed
+  queue-type-order-6:
+    title: t_list.c lines 1466–1471
+    kind: code
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/t_list.c#L1466-L1471
+    supports: [queue-type-order, one-queue-per-pop]
+    basis: proposed
+  one-queue-per-pop:
+    title: t_list.c lines 1329–1340
+    kind: code
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/t_list.c#L1329-L1340
+    supports: [one-queue-per-pop]
+    basis: proposed
+  one-queue-per-pop-2:
+    title: t_list.c lines 1455–1459
+    kind: code
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/t_list.c#L1455-L1459
+    supports: [one-queue-per-pop]
+    basis: proposed
+  one-queue-per-pop-3:
+    title: t_list.c lines 693–698
+    kind: code
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/t_list.c#L693-L698
+    supports: [one-queue-per-pop]
+    basis: proposed
+  digest-before-count:
+    title: eval.c lines 605–613
+    kind: code
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/eval.c#L605-L613
+    supports: [digest-before-count]
+    basis: proposed
+  digest-before-count-2:
+    title: eval.c lines 626–627
+    kind: code
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/eval.c#L626-L627
+    supports: [digest-before-count]
+    basis: proposed
+  digest-before-count-3:
+    title: eval.c lines 632–635
+    kind: code
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/eval.c#L632-L635
+    supports: [digest-before-count]
+    basis: proposed
+  digest-before-count-4:
+    title: eval.c lines 698–707
+    kind: code
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/eval.c#L698-L707
+    supports: [digest-before-count]
+    basis: proposed
+  debug-script-body:
+    title: eval.c lines 706–710
+    kind: code
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/eval.c#L706-L710
+    supports: [debug-script-body]
+    basis: proposed
+  debug-script-body-2:
+    title: eval.c lines 698–704
+    kind: code
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/eval.c#L698-L704
+    supports: [debug-script-body]
+    basis: proposed
+
 notes:
   issue: https://github.com/redis/redis/issues/9068
   question: What if the key expires logically but Redis has not yet deleted it when the client calls EXEC?

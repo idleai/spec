@@ -125,7 +125,7 @@ The separate [spec-mobbin crate](crates/mobbin/README.md) turns authorized Mobbi
 
 ## Reconcile from source
 
-The [spec-reconciler crate](crates/reconciler/README.md) reads pinned Git checkouts and can replay a run offline. For each product in the [open-source workspace](examples/open-source.yaml), it starts with a user goal, proposes a rule across declarations and searches for counterexamples before adding a check. See the [Docker Compose walkthrough](examples/docker-compose/README.md). Source links measure how much production code a reader can reach from a spec.
+The [spec-reconciler crate](crates/reconciler/README.md) reads pinned Git checkouts and can replay a run offline. For each product in the [open-source workspace](examples/open-source.yaml), it starts with a user goal, proposes a rule across declarations and searches for counterexamples before adding a check. See the [Docker Compose walkthrough](examples/docker-compose/README.md) or [replay the five-product review](examples/reconciliation/README.md). Source links measure how much production code a reader can reach from a spec.
 
 ## Change the grammar
 

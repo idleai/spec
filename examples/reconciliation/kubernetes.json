@@ -1,0 +1,664 @@
+{
+  "focus": [
+    "watch-objects",
+    "own-fields",
+    "replace-revision",
+    "avoid-overlap",
+    "default-resources",
+    "restart-container",
+    "inspect-rollout",
+    "expose-node-port"
+  ],
+  "revision": "0e29604183f53c11154cbe6d48b7a4ab79f06fd4",
+  "package_sha256": "681dd36676ff0244413e830092782bc49d34a2223a757d7e37991f902de64f9a",
+  "responses_sha256": "7ab771f57957a5ad99a81b2a19370bda7724fbcd07079512acdc37945a51dca1",
+  "seed_sha256": "dd32d30275bf0fe892e39061554f47d3a07a0091d0047b33e1df7f82121577f6",
+  "answers": {
+    "0380b1e7fcec36c8047a105ad28fcf4321e9c14c8cdb432a86b60fad29c08f6e": {
+      "proposal": {
+        "rules": [
+          {
+            "id": "added-events-do-not-advance-resume-version",
+            "when": "A watch starts from an empty or zero saved version, or a watch-list collects initial events.",
+            "expect": "Added events alone do not advance the saved resume version; only an event other than Added does. A watch started from any other saved version advances on any event.",
+            "support": [
+              [
+                8,
+                600,
+                600
+              ],
+              [
+                8,
+                603,
+                604
+              ],
+              [
+                8,
+                633,
+                638
+              ],
+              [
+                9,
+                871,
+                876
+              ]
+            ]
+          },
+          {
+            "id": "staged-snapshot-commits-only-when-complete",
+            "when": "A watch-list has not received its bookmark, or a paged list is not yet complete.",
+            "expect": "Watch-list errors never replace the store; retriable errors restart cleanly, while other errors return. After the bookmark, the staged set replaces the store. A paged list updates the cache only after the whole list returns.",
+            "support": [
+              [
+                9,
+                878,
+                886
+              ],
+              [
+                9,
+                888,
+                890
+              ],
+              [
+                9,
+                902,
+                906
+              ],
+              [
+                10,
+                720,
+                720
+              ],
+              [
+                10,
+                777,
+                781
+              ]
+            ]
+          }
+        ]
+      },
+      "prompt_tokens": 7962,
+      "completion_tokens": 12195,
+      "reasoning_tokens": 11968
+    },
+    "06f044555d9b45a8f9e9592683a666b92576f135b4bdd177169da6588cb46c01": {
+      "proposal": {
+        "reviews": [
+          {
+            "id": "explicit-zero-survives-defaulting",
+            "decision": "revise",
+            "challenge": "Counterexample to the unconditional claim: an existing Pod with request 0 is updated only in an unrelated field. Validation skips a resource whose request/limit pair is unchanged, so the Pod is not rejected.",
+            "prediction": "Creating a Pod under a 500m CPU request default and a 2x CPU ratio, with an init container requesting 0 CPU and limiting to 1 CPU, is rejected; the zero is retained rather than defaulted.",
+            "revision": {
+              "id": "explicit-zero-survives-defaulting",
+              "when": "For a resource with both a namespace container default and a container limit-to-request ratio bound, a regular or init container explicitly sets that resource's request or limit to zero.",
+              "expect": "Defaulting keeps the zero because the entry exists. On creation or an update changing the resource's request/limit pair, validation rejects the Pod because the required operand is zero. An update leaving that pair unchanged skips the ratio check.",
+              "support": [
+                [
+                  1,
+                  325,
+                  331
+                ],
+                [
+                  6,
+                  294,
+                  305
+                ],
+                [
+                  8,
+                  414,
+                  418
+                ],
+                [
+                  31,
+                  632,
+                  634
+                ],
+                [
+                  31,
+                  651,
+                  655
+                ]
+              ]
+            }
+          }
+        ]
+      },
+      "prompt_tokens": 12089,
+      "completion_tokens": 7670,
+      "reasoning_tokens": 7362
+    },
+    "3318f94e6eacedd8b5a293e6e6910a0fb14a46b9a00a22a35cfa36858fcb14ee": {
+      "proposal": {
+        "rules": []
+      },
+      "prompt_tokens": 6954,
+      "completion_tokens": 9674,
+      "reasoning_tokens": 9668
+    },
+    "4ac8c64b38a1635653d6b40179148f8204252619ff02dc6892187583aed0c2e8": {
+      "proposal": {
+        "rules": [
+          {
+            "id": "explicit-zero-survives-defaulting",
+            "when": "A namespace has a default and a limit-to-request ratio bound, and a regular or init container explicitly sets that request or limit to zero.",
+            "expect": "Defaulting preserves the zero because the entry exists; ratio enforcement treats it as missing or zero and rejects the container.",
+            "support": [
+              [
+                1,
+                325,
+                331
+              ],
+              [
+                6,
+                293,
+                299
+              ],
+              [
+                6,
+                300,
+                305
+              ],
+              [
+                8,
+                410,
+                419
+              ],
+              [
+                9,
+                546,
+                549
+              ]
+            ]
+          }
+        ]
+      },
+      "prompt_tokens": 9250,
+      "completion_tokens": 6123,
+      "reasoning_tokens": 6014
+    },
+    "5784f20d7db6ec737bf9d9819a19d0a13d8875d6901c0b50311035edcbc237f0": {
+      "proposal": {
+        "rules": [
+          {
+            "id": "apply-field-manager-selection",
+            "when": "An apply specifies a field manager, omits it, or belongs to an ApplySet.",
+            "expect": "An explicitly supplied field-manager wins; otherwise the apply mode selects its default. An ApplySet uses a manager named from its tooling name with the suffix -applyset.",
+            "support": [
+              [
+                4,
+                1115,
+                1123
+              ],
+              [
+                5,
+                528,
+                529
+              ],
+              [
+                1,
+                768,
+                768
+              ]
+            ]
+          }
+        ]
+      },
+      "prompt_tokens": 6946,
+      "completion_tokens": 4237,
+      "reasoning_tokens": 4139
+    },
+    "7459f697e8979bc6be3acfb08d87414f89603c30d4a650587c9e690c9fe24b10": {
+      "proposal": {
+        "reviews": [
+          {
+            "id": "apply-field-manager-selection",
+            "decision": "revise",
+            "challenge": "Run kubectl apply --server-side --field-manager=alice with an ApplySet. The parent update calls serverSideApplyRequest, which sets WithFieldManager(a.FieldManager()), so the parent uses the tooling-name-applyset manager; the explicit flag does not win. The original also leaves unresolved whether ApplySet applies its special manager to every object or only the parent tracking object.",
+            "prediction": "Without an ApplySet, adding --field-manager=alice changes attribution from the mode default to alice; omitting the flag selects the server-side or client-side default according to the apply mode.",
+            "revision": {
+              "id": "apply-field-manager-selection",
+              "when": "kubectl apply selects a field manager, including when an ApplySet is used.",
+              "expect": "A changed --field-manager wins over the apply mode's default. When the ApplySet parent is written, however, it always uses the ApplySet tooling name with -applyset appended, even when --field-manager was supplied.",
+              "support": [
+                [
+                  4,
+                  1115,
+                  1123
+                ],
+                [
+                  5,
+                  528,
+                  529
+                ],
+                [
+                  29,
+                  437,
+                  445
+                ],
+                [
+                  31,
+                  460,
+                  463
+                ]
+              ]
+            }
+          }
+        ]
+      },
+      "prompt_tokens": 11836,
+      "completion_tokens": 4973,
+      "reasoning_tokens": 4711
+    },
+    "84ab64226e75e5c8d9ece632881cf1fed1525cb05fc327db0d559d166e119dc4": {
+      "proposal": {
+        "rules": [
+          {
+            "id": "scale-wait-not-rollout-confirmation",
+            "when": "While waiting for a Deployment's requested replica count.",
+            "expect": "A spec that no longer equals the request ends the wait successfully without checking status. Otherwise, both spec and status replicas must equal the request; updated and available replicas remain unconfirmed.",
+            "support": [
+              [
+                3,
+                196,
+                200
+              ],
+              [
+                4,
+                207,
+                215
+              ],
+              [
+                2,
+                621,
+                630
+              ]
+            ]
+          }
+        ]
+      },
+      "prompt_tokens": 8893,
+      "completion_tokens": 17096,
+      "reasoning_tokens": 17002
+    },
+    "90831229614266233c6113492abd1dd976e00da591e677394f16e218d111e88a": {
+      "proposal": {
+        "rules": [
+          {
+            "id": "skip-before-concurrency",
+            "when": "A due tick has exceeded its StartingDeadlineSeconds window or matches an active Job name and namespace or LastScheduleTime.",
+            "expect": "Stop before concurrency policy: a late tick records MissSchedule and wins if both apply; an already-seen tick is skipped. Forbid emits no JobAlreadyActive and Replace deletes no active Job.",
+            "support": [
+              [
+                1,
+                569,
+                576
+              ],
+              [
+                1,
+                587,
+                595
+              ],
+              [
+                1,
+                606,
+                610
+              ],
+              [
+                1,
+                611,
+                620
+              ],
+              [
+                9,
+                70,
+                76
+              ]
+            ]
+          },
+          {
+            "id": "replace-all-before-create",
+            "when": "ConcurrencyPolicy Replace has active Jobs and getting or deleting one fails.",
+            "expect": "Every active Job must be deleted before a replacement is created. A failure stops the pass: earlier successful deletions leave active status, the failed and later Jobs are not processed, and no replacement is created.",
+            "support": [
+              [
+                1,
+                611,
+                622
+              ],
+              [
+                1,
+                626,
+                632
+              ],
+              [
+                12,
+                771,
+                782
+              ]
+            ]
+          }
+        ]
+      },
+      "prompt_tokens": 8071,
+      "completion_tokens": 4579,
+      "reasoning_tokens": 4306
+    },
+    "a5f1b223c894219b5f2b2261ec2b8c630364166c52492214613373fd1ba113a8": {
+      "proposal": {
+        "reviews": [
+          {
+            "id": "scale-wait-not-rollout-confirmation",
+            "decision": "keep",
+            "challenge": "Boundary: the replica wait is used only when a timeout is configured and the request is not dry-run. With a concurrent spec change—waiting for 3 while spec moves to 2 and status remains 1—the first comparison returns success before status is checked.",
+            "prediction": "If spec stays at 3 and status replicas reaches 3 while updatedReplicas is 1 and availableReplicas is 2, the wait succeeds; readiness and rollout of the requested template were never required."
+          }
+        ]
+      },
+      "prompt_tokens": 13786,
+      "completion_tokens": 3013,
+      "reasoning_tokens": 2882
+    },
+    "af5ff2425b16758652265e4ff427627e141b9ded183c21eda8673e7869e4fd20": {
+      "proposal": {
+        "reviews": [
+          {
+            "id": "added-events-do-not-advance-resume-version",
+            "decision": "revise",
+            "challenge": "`eventReceivedBesidesAdded` is watch-lifetime state, not a per-event check. If a watch from RV 0 receives Added, then Modified, then Added, the second Added does advance the resume version; only a watch containing Added events alone stays put.",
+            "prediction": "A watch-list that sees only initial Added events does not set its collected version until the Bookmark; after a Modified at RV 12, even an Added at RV 13 would advance it. A regular watch from saved RV 9 advances on an Added at RV 10.",
+            "revision": {
+              "id": "added-events-do-not-advance-resume-version",
+              "when": "A regular watch starts from an empty or zero saved version, or a watch-list streams initial events.",
+              "expect": "Added events alone do not advance the resume version; once a non-Added event arrives, it and later events do. A regular watch from any other saved version advances on every event.",
+              "support": [
+                [
+                  8,
+                  587,
+                  587
+                ],
+                [
+                  8,
+                  590,
+                  600
+                ],
+                [
+                  8,
+                  603,
+                  604
+                ],
+                [
+                  8,
+                  633,
+                  638
+                ],
+                [
+                  9,
+                  871,
+                  876
+                ]
+              ]
+            }
+          },
+          {
+            "id": "staged-snapshot-commits-only-when-complete",
+            "decision": "revise",
+            "challenge": "In the real caller, a non-retriable watch-list error is not reported to the caller: ListAndWatch clears the watch and falls back to an ordinary list. That fallback can replace the cache, so the original 'other errors return' wording misses the consumer-visible path.",
+            "prediction": "If a watch-list streams Added items and then fails before its bookmark, none of those staged items commit; a retriable failure restarts, while another failure falls back to a full list. The fallback list replaces the cache only if it succeeds and all pages return.",
+            "revision": {
+              "id": "staged-snapshot-commits-only-when-complete",
+              "when": "A watch-list lacks its bookmark, or a paginated list is unfinished.",
+              "expect": "Before the bookmark, watch-list errors never commit the staged set: retriable errors restart with a fresh stage; others fall back to a full list. Only bookmark receipt commits it. A paginated list updates the cache only after all pages return.",
+              "support": [
+                [
+                  9,
+                  879,
+                  890
+                ],
+                [
+                  9,
+                  902,
+                  906
+                ],
+                [
+                  10,
+                  720,
+                  720
+                ],
+                [
+                  10,
+                  777,
+                  781
+                ],
+                [
+                  29,
+                  490,
+                  501
+                ]
+              ]
+            }
+          }
+        ]
+      },
+      "prompt_tokens": 12971,
+      "completion_tokens": 23610,
+      "reasoning_tokens": 23084
+    },
+    "bafab0599dc6e11df47a08ee42a148b222b8f6ce0edc571aaad4a5fae35e462e": {
+      "proposal": {
+        "reviews": [
+          {
+            "id": "explicit-loopback-nodeport-protocols",
+            "decision": "revise",
+            "challenge": "The claim missed several boundaries: the nftables path also requires KubeProxyNFTablesLocalhostNodePorts; iptables and IPVS do not use this proxy; an endpointless TCP NodePort is skipped before any listener is created; UDP/SCTP rejection concerns localhost traffic; and an explicit loopback plus a wildcard still qualifies.",
+            "prediction": "With the nftables localhost proxy active and addresses set to 127.0.0.0/8, an endpoint-backed TCP NodePort is assigned the 127.0.0.1 listener, while UDP localhost traffic to that NodePort is rejected; 0.0.0.0/0 alone creates no such proxy.",
+            "revision": {
+              "id": "explicit-loopback-nodeport-protocols",
+              "when": "In nftables kube-proxy with its localhost NodePort proxy active, NodePort addresses include a non-wildcard CIDR covering localhost; a wildcard alone does not activate it.",
+              "expect": "With endpoints present, TCP gets a local TCP listener, while localhost UDP and SCTP NodePort traffic is rejected. No endpoints means no listener.",
+              "support": [
+                [
+                  27,
+                  75,
+                  78
+                ],
+                [
+                  22,
+                  301,
+                  303
+                ],
+                [
+                  23,
+                  307,
+                  312
+                ],
+                [
+                  29,
+                  102,
+                  110
+                ],
+                [
+                  29,
+                  130,
+                  134
+                ]
+              ]
+            }
+          }
+        ]
+      },
+      "prompt_tokens": 11493,
+      "completion_tokens": 15587,
+      "reasoning_tokens": 15285
+    },
+    "d6ba8abb8d877a00610f7e3966430cf8c2dcf3cedafd70d627d23574202dc153": {
+      "proposal": {
+        "reviews": [
+          {
+            "id": "skip-before-concurrency",
+            "decision": "keep",
+            "challenge": "Boundary: when StartingDeadlineSeconds is unset, no lateness check runs, so an old unseen tick can reach the concurrency branch and Forbid can still emit JobAlreadyActive. The claimed precedence applies only when the configured deadline has elapsed.",
+            "prediction": "A Replace CronJob with a 60-second starting deadline, a tick 61 seconds late, and a visible active Job records MissSchedule, deletes nothing, and creates no Job."
+          },
+          {
+            "id": "replace-all-before-create",
+            "decision": "revise",
+            "challenge": "The loop establishes only that each deletion request returned success, then removes the reference and proceeds; it never verifies that the Job or its Pods are gone. Saying every active Job must be deleted overstates the source, which guarantees only accepted deletion requests before creation.",
+            "prediction": "With two active Jobs under Replace and both deletion requests accepted, both leave active status before one replacement Job is requested.",
+            "revision": {
+              "id": "replace-all-before-create",
+              "when": "With Replace and Jobs listed as active, each listed Job must accept a deletion request before a replacement is created. If fetching or deleting one fails, stop: no replacement; earlier accepted deletions leave active status, while the failed and later Jobs remain.",
+              "expect": "Each listed Job must accept a deletion request before a replacement is created. If fetching or deleting one fails, stop without a replacement; earlier accepted deletions leave active status, while the failed and later Jobs remain.",
+              "support": [
+                [
+                  1,
+                  611,
+                  622
+                ],
+                [
+                  1,
+                  626,
+                  632
+                ],
+                [
+                  12,
+                  771,
+                  782
+                ]
+              ]
+            }
+          }
+        ]
+      },
+      "prompt_tokens": 12740,
+      "completion_tokens": 6325,
+      "reasoning_tokens": 5924
+    },
+    "d7d60cf8d2e1ec0c4dc77dcf2acf228817c3eae6104f72ccdef343d625ceb34a": {
+      "proposal": {
+        "rules": [
+          {
+            "id": "explicit-loopback-nodeport-protocols",
+            "when": "kube-proxy NodePort addresses include a non-wildcard CIDR that covers IPv4 or IPv6 localhost.",
+            "expect": "TCP NodePorts use the localhost TCP listener. UDP and SCTP NodePorts are rejected. Wildcard addresses do not take this explicit-loopback path.",
+            "support": [
+              [
+                27,
+                75,
+                78
+              ],
+              [
+                22,
+                301,
+                303
+              ],
+              [
+                23,
+                307,
+                312
+              ],
+              [
+                18,
+                165,
+                170
+              ]
+            ]
+          }
+        ]
+      },
+      "prompt_tokens": 6679,
+      "completion_tokens": 4339,
+      "reasoning_tokens": 4228
+    },
+    "e6a4f0c9346c75aa03f4a35a2d934c8b9620fea2daae05296c0cb0a4146f57ab": {
+      "proposal": {
+        "reviews": [
+          {
+            "id": "feature-gated-probe-transport",
+            "decision": "keep",
+            "challenge": "A TLS mode alone does not enable TLS: GRPCContainerProbeTLS must also be enabled, just as HTTP2 requires both the HTTP2 selection and H2CContainerProbe.",
+            "prediction": "A gRPC probe with mode TLS is sent plaintext when GRPCContainerProbeTLS is off; with the gate on it is sent with TLS. An HTTPGet probe selecting HTTP2 uses H2C only when H2CContainerProbe is on."
+          },
+          {
+            "id": "pod-wide-restart-status",
+            "decision": "drop",
+            "challenge": "This describes an internal boolean being passed around, not an operator-visible outcome: the excerpt never shows how the flag affects container status. It also omits regular container statuses appended separately by unallocatedContainerStatuses, which bypass that flag, so not every regular status shares the claimed Pod-level decision.",
+            "prediction": ""
+          }
+        ]
+      },
+      "prompt_tokens": 14140,
+      "completion_tokens": 5980,
+      "reasoning_tokens": 5779
+    },
+    "edd66476c23aad9ba52ba33764360f2c7ae5f25dbb7ed71026df387956cf819a": {
+      "proposal": {
+        "rules": [
+          {
+            "id": "feature-gated-probe-transport",
+            "when": "A container Probe selects HTTP2 or gRPC TLS.",
+            "expect": "Kubelet uses H2C only when H2CContainerProbe is enabled, and gRPC TLS only when GRPCContainerProbeTLS is enabled with mode TLS. Otherwise it uses ordinary HTTP or plaintext gRPC.",
+            "support": [
+              [
+                4,
+                188,
+                192
+              ],
+              [
+                4,
+                207,
+                216
+              ],
+              [
+                15,
+                79,
+                81
+              ],
+              [
+                14,
+                44,
+                46
+              ]
+            ]
+          },
+          {
+            "id": "pod-wide-restart-status",
+            "when": "Pod status is converted while RestartAllContainersOnContainerExits is enabled.",
+            "expect": "Regular, init, and ephemeral container statuses share one Pod-level restarting decision. When the feature is disabled, that decision remains false for all three.",
+            "support": [
+              [
+                3,
+                2185,
+                2188
+              ],
+              [
+                3,
+                2210,
+                2219
+              ],
+              [
+                3,
+                2224,
+                2233
+              ],
+              [
+                3,
+                2241,
+                2250
+              ],
+              [
+                7,
+                4560,
+                4570
+              ]
+            ]
+          }
+        ]
+      },
+      "prompt_tokens": 8620,
+      "completion_tokens": 12829,
+      "reasoning_tokens": 12609
+    }
+  }
+}

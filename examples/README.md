@@ -21,15 +21,17 @@ Start with [Eventbrite](eventbrite/main.yaml). Follow `run-admission` from the o
 
 ## Non-visual products
 
+Open the [workspace of five products](open-source.yaml). The [reconciliation report](reconciliation/README.md) covers source links, shared contracts and offline replay. The table counts each check once at its declaration.
+
 Start with [Docker Compose](docker-compose/main.yaml). Follow `bring-up-stack` from project validation to the database health check and a one-off migration. Compare the [maintainer’s explanation](https://github.com/docker/compose/issues/11474#issuecomment-3372346286) of when to stop waiting with the [three health outcomes in the tests](https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/dependency_wait_test.go#L845-L868).
 
 | Product | Where to start | Features | Flows | Actions | Checks | Model and issue history |
 |---|---|---:|---:|---:|---:|---|
-| [Docker Compose](docker-compose/main.yaml) | `test-release` follows a short-lived container from startup through exit reporting and teardown. | 12 | 84 | 69 | 86 | [Model](docker-compose/model.yaml) · [#9778](https://github.com/docker/compose/issues/9778) |
-| [Redis](redis/main.yaml) | `retain-until-acked` and `ack-deleted-payload` separate the lifetime of a message from each group’s pending delivery. | 14 | 109 | 88 | 107 | [Model](redis/model.yaml) · [#6399](https://github.com/redis/redis/issues/6399) |
-| [pandas](pandas/main.yaml) | `reject-duplicate-account` handles a missing key that matches multiple customer rows. | 12 | 116 | 83 | 108 | [Model](pandas/model.yaml) · [#22491](https://github.com/pandas-dev/pandas/issues/22491) |
-| [Kubernetes](kubernetes/main.yaml) | `publish-and-drain` follows a Pod that is terminating and still serving while its endpoint becomes unready. | 14 | 107 | 86 | 101 | [Model](kubernetes/model.yaml) · [#121209](https://github.com/kubernetes/kubernetes/issues/121209) |
-| [GitHub Actions runner](github-actions-runner/main.yaml) | `ephemeral-job` follows session creation, job acquisition, renewal, completion and cleanup. | 14 | 108 | 83 | 99 | [Model](github-actions-runner/model.yaml) · [#510](https://github.com/actions/runner/issues/510) |
+| [Docker Compose](docker-compose/main.yaml) | `test-release` follows a short-lived container from startup through exit reporting and teardown. | 13 | 89 | 117 | 177 | [Model](docker-compose/model.yaml) · [#9778](https://github.com/docker/compose/issues/9778) |
+| [Redis](redis/main.yaml) | `retain-until-acked` and `ack-deleted-payload` separate the lifetime of a message from each group’s pending delivery. | 14 | 109 | 88 | 118 | [Model](redis/model.yaml) · [#6399](https://github.com/redis/redis/issues/6399) |
+| [pandas](pandas/main.yaml) | `reject-duplicate-account` handles a missing key that matches multiple customer rows. | 12 | 116 | 83 | 112 | [Model](pandas/model.yaml) · [#22491](https://github.com/pandas-dev/pandas/issues/22491) |
+| [Kubernetes](kubernetes/main.yaml) | `publish-and-drain` follows a Pod that is terminating and still serving while its endpoint becomes unready. | 14 | 108 | 86 | 107 | [Model](kubernetes/model.yaml) · [#121209](https://github.com/kubernetes/kubernetes/issues/121209) |
+| [GitHub Actions runner](github-actions-runner/main.yaml) | `ephemeral-job` follows session creation, job acquisition, renewal, completion and cleanup. | 14 | 108 | 83 | 111 | [Model](github-actions-runner/model.yaml) · [#510](https://github.com/actions/runner/issues/510) |
 
 Each `model.yaml` uses `sources` and `supports` to link outcomes to documentation, code or tests. The `notes.history` entries connect 30 issue discussions and two additional pull requests to specific flows and findings. `notes.revision` identifies the checkout. These notes are a convention for these five examples. Action names and types are our interpretation of the behavior.
 
@@ -47,7 +49,7 @@ cargo run --locked -- check examples/docker-compose
 
 ## What the examples cover
 
-Together, the 15 packages describe 97 features, 666 flows, 524 typed actions and 639 checks. Each action’s `allow` list reflects the roles performing it across the written flows. The `model.yaml` files define shared types, storage, services, context and supporting sources as needed.
+Together, the 15 packages describe 98 features, 672 flows, 572 typed actions and 763 checks. Each action’s `allow` list reflects the roles performing it across the written flows. The `model.yaml` files define shared types, storage, services, context and supporting sources as needed.
 
 The ten visual products’ [web](eventbrite/web.yaml) and [iOS](eventbrite/ios.yaml) files use compact versions of 99 traces. They retain every mapped step and all 63 action bindings across 240 screens. Screen names are descriptive, regions are simplified and each platform includes an illustrative inspection. A `sequence-only` transition records order when intermediate screens are omitted. Visit numbers refer to the compact trace.
 

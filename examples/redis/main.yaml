@@ -10,6 +10,12 @@ product:
     operator: Monitors availability, durability and memory across Redis instances.
     subscriber: Receives live messages on a subscribed connection.
 
+contracts:
+  transactionControl:
+    kind: command
+    allow: [client]
+    result: OK
+
 features:
   expiring-values:
     goal: Store a temporary value and distinguish expiration from a persistent key.
@@ -127,13 +133,18 @@ features:
               perform: executeTransaction
         checks:
           expired:
-            when: The key expires after WATCH and before EXEC.
+            when: All commands queue successfully, but the key expires after WATCH and before EXEC.
             expect: EXEC returns null and discards the queued increment, even before physical deletion.
             basis: documented
           unchanged:
-            when: The key remains live and unchanged.
+            when: All commands queue successfully and the key remains live and unchanged.
             expect: EXEC returns an array containing the incremented value.
             basis: documented
+          queue-error-before-expiry:
+            when: A command fails to queue and a watched key expires before EXEC.
+            expect: EXEC reports EXECABORT. No queued command runs. The connection leaves the
+              transaction and clears every watch.
+            basis: proposed
         actions:
           watchKey:
             kind: command
@@ -145,7 +156,7 @@ features:
             kind: command
             allow: [client]
             result: ExecReply
-            checks: [expired, unchanged, invalid-queue, runtime-error]
+            checks: [expired, unchanged, invalid-queue, queue-error-before-expiry, runtime-error]
             errors: {EXECABORT: invalid-queue}
             changes:
               - entity: Connection
@@ -172,9 +183,7 @@ features:
             basis: documented
         actions:
           beginTransaction:
-            kind: command
-            allow: [client]
-            result: OK
+            extends: transactionControl
             changes:
               - entity: Connection
                 field: mode
@@ -207,9 +216,7 @@ features:
             basis: documented
         actions:
           discardTransaction:
-            kind: command
-            allow: [client]
-            result: OK
+            extends: transactionControl
             changes:
               - entity: Connection
                 field: mode
@@ -491,8 +498,19 @@ features:
             basis: documented
           persistent:
             when: The key is persistent.
-            expect: GT treats its lifetime as infinite and returns 0.
+            expect: EXPIRE GT treats its lifetime as infinite and returns 0.
             basis: documented
+          shorten-lease:
+            when: A client uses EXPIRE LT alone with a positive timeout.
+            expect: A persistent key accepts its first deadline. A key with an expiry accepts only a
+              strictly earlier deadline. Equal and later deadlines return 0 and leave the expiry
+              unchanged.
+            basis: proposed
+          elapsed-lease:
+            when: A client sends EXPIRE with LT and a zero timeout for a live key on the primary.
+            expect: Delete the key immediately and return 1. This also applies when the key had no
+              deadline.
+            basis: proposed
         actions:
           extendLease:
             kind: command
@@ -606,6 +624,12 @@ features:
             when: The value is not an integer string.
             expect: Reject the change.
             basis: documented
+          amount-before-key:
+            when: INCRBY or DECRBY receives an invalid integer amount, or DECRBY receives
+              -9223372036854775808.
+            expect: Reject the amount before checking the key. Even a list key reports the amount error
+              first. A missing key stays absent and an existing value stays unchanged.
+            basis: proposed
         actions:
           addBalance:
             kind: command
@@ -649,6 +673,17 @@ features:
             expect: COUNT is a work hint. Deduplicate returned keys if the consumer needs exactly one record per
               key.
             basis: documented
+          scan-validation-order:
+            when: HSCAN, SSCAN or ZSCAN receives an invalid option.
+            expect: Reject a malformed cursor first. With a valid cursor, a missing key returns cursor
+              0 and an empty page. A key of the wrong type returns WRONGTYPE. Only a matching
+              collection reaches the option error.
+            basis: proposed
+          scan-options:
+            when: A scan reaches option validation.
+            expect: Only SCAN accepts TYPE. Only HSCAN accepts NOVALUES. Reject either option on other
+              scans.
+            basis: proposed
         actions:
           scanKeys:
             kind: query
@@ -1268,6 +1303,16 @@ features:
             expect: If both lists have data, pop from the first nonempty key in argument order and return the
               key and item. A timeout yields null.
             basis: documented
+          queue-type-order:
+            when: BLPOP, BRPOP or BLMPOP encounters a key of the wrong type among the listed queues.
+            expect: If the key precedes the first nonempty list, return WRONGTYPE immediately without
+              taking a job. An earlier ready list wins even if a later key has the wrong type.
+            basis: proposed
+          one-queue-per-pop:
+            when: BLMPOP requests a batch from multiple queues.
+            expect: Take at most COUNT jobs from the first nonempty list, even if later queues could
+              fill the batch. The default is one. A nonpositive count fails before any pop.
+            basis: proposed
         actions:
           waitForItem:
             kind: command
@@ -1716,6 +1761,12 @@ features:
           record-day:
             expect: SETBIT returns the previous bit. Repeating the write of 1 returns 1 and does not add a visit.
             basis: documented
+          clear-past-end:
+            when: SETBIT clears a valid bit offset beyond the end of a string.
+            expect: Extend the string through the byte containing the offset, even though the new bit
+              is zero. Clearing offset 63 on an absent key creates an eight-byte string. Clearing it
+              again leaves the length unchanged.
+            basis: proposed
         actions:
           visit:
             kind: command
@@ -2353,9 +2404,7 @@ features:
             basis: documented
         actions:
           clearWatches:
-            kind: command
-            allow: [client]
-            result: OK
+            extends: transactionControl
             changes:
               - entity: Counter
                 field: watched
@@ -2419,12 +2468,23 @@ features:
               intent: Retry with the digest returned by the successful reload.
         checks:
           run-cached-script:
-            expect: With the script cached, EVALSHA returns its result for the supplied keys and arguments.
+            expect: With debugging off and a valid key count, EVALSHA runs the cached script and
+              returns its result.
             basis: documented
           run-cached-script-noscript:
-            when: The server no longer has the digest.
+            when: Debugging is off, the request is valid and the server no longer has the digest.
             expect: Report the cache miss. The caller can reload before retrying.
             basis: documented
+          digest-before-count:
+            when: EVALSHA receives an invalid key count and debugging is off.
+            expect: A digest of the wrong length returns NOSCRIPT first. With a 40-byte digest, the key
+              count error takes precedence over a cache miss.
+            basis: proposed
+          debug-script-body:
+            when: A client debugging Lua submits a 40-byte digest to EVALSHA.
+            expect: Reject the call even on a cache hit. The debugger requires the script body through
+              EVAL.
+            basis: proposed
         actions:
           runCached:
             kind: command
@@ -2524,7 +2584,7 @@ features:
       run-cached-script-on-NOSCRIPT:
         as: client
         story: Report the cache miss. The caller can reload before retrying.
-        when: The server no longer has the digest.
+        when: Debugging is off, the request is valid and the server no longer has the digest.
         inputs: {digest: Digest, keys: 'Key[]', arguments: 'Text[]'}
         steps:
           - attempt:

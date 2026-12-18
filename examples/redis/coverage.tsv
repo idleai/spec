@@ -59,9 +59,9 @@ BLESS SCAN	generic	cursor,no-evict,count	-
 BLESS SET	generic	key,no-evict	-
 BLMOVE	list	source,destination,wherefrom,whereto,timeout	-
 BLMOVEM	list	source,destination,wherefrom,whereto,timeout,how-many	-
-BLMPOP	list	timeout,numkeys,key,where,count	-
-BLPOP	list	key,timeout	wait-for-job
-BRPOP	list	key,timeout	-
+BLMPOP	list	timeout,numkeys,key,where,count	queue-type-order one-queue-per-pop
+BLPOP	list	key,timeout	wait-for-job queue-type-order
+BRPOP	list	key,timeout	queue-type-order
 BRPOPLPUSH	list	source,destination,timeout	-
 BZMOVE	sorted_set	source,destination,where,timeout,count	-
 BZMPOP	sorted_set	timeout,numkeys,key,where,count	-
@@ -136,7 +136,7 @@ COPY	generic	source,destination,destination-db,replace	copy-record
 DBSIZE	server	-	inspect-memory
 DEBUG	server	-	-
 DECR	string	key	-
-DECRBY	string	key,decrement	increment-balance increment-balance-overflow increment-balance-not-integer zero-origin signed-negation
+DECRBY	string	key,decrement	increment-balance increment-balance-overflow increment-balance-not-integer zero-origin signed-negation amount-before-key
 DEL	generic	key	-
 DELEX	string	key,condition	-
 DIGEST	string	key	-
@@ -144,12 +144,12 @@ DISCARD	transactions	-	discarded
 DUMP	generic	key	serialize-record
 ECHO	connection	message	-
 EVAL	scripting	script,numkeys,key,arg	-
-EVALSHA	scripting	sha1,numkeys,key,arg	run-cached-script run-cached-script-noscript
+EVALSHA	scripting	sha1,numkeys,key,arg	run-cached-script run-cached-script-noscript digest-before-count debug-script-body
 EVALSHA_RO	scripting	sha1,numkeys,key,arg	-
 EVAL_RO	scripting	script,numkeys,key,arg	-
-EXEC	transactions	-	expired unchanged invalid-queue runtime-error abandon-watch
+EXEC	transactions	-	expired unchanged invalid-queue runtime-error abandon-watch queue-error-before-expiry
 EXISTS	generic	key	retire-keys
-EXPIRE	generic	key,seconds,condition	later persistent
+EXPIRE	generic	key,seconds,condition	later persistent shorten-lease elapsed-lease
 EXPIREAT	generic	key,unix-time-seconds,condition	-
 EXPIRETIME	generic	key	-
 FAILOVER	server	target,abort,milliseconds	-
@@ -216,7 +216,7 @@ HPEXPIREAT	hash	key,unix-time-milliseconds,condition,fields	-
 HPEXPIRETIME	hash	key,fields	-
 HPTTL	hash	key,fields	-
 HRANDFIELD	hash	key,options	-
-HSCAN	hash	key,cursor,pattern,count,novalues	-
+HSCAN	hash	key,cursor,pattern,count,novalues	scan-validation-order scan-options
 HSET	hash	key,data	store-fields
 HSETEX	hash	key,condition,expiration,fields	-
 HSETNX	hash	key,field,value	initialize-field
@@ -224,7 +224,7 @@ HSTRLEN	hash	key,field	-
 HTTL	hash	key,fields	expire-field
 HVALS	hash	key	-
 INCR	string	key	deferred
-INCRBY	string	key,increment	increment-balance increment-balance-overflow increment-balance-not-integer
+INCRBY	string	key,increment	increment-balance increment-balance-overflow increment-balance-not-integer amount-before-key
 INCRBYFLOAT	string	key,increment	-
 INCREX	string	key,increment,saturate,lowerbound,upperbound,expiration,enx	-
 INFO	server	section	check-snapshot verify-role
@@ -323,7 +323,7 @@ RPUSHX	list	key,element	-
 SADD	set	key,member	register-members
 SADDEX	set	key,condition,expiration,members	-
 SAVE	server	-	-
-SCAN	generic	cursor,pattern,count,type	cursor-end scan-size
+SCAN	generic	cursor,pattern,count,type	cursor-end scan-size scan-options
 SCARD	set	key	-
 SCRIPT	scripting	-	-
 SCRIPT DEBUG	scripting	mode	-
@@ -359,7 +359,7 @@ SENTINEL SET	sentinel	master-name,data	-
 SENTINEL SIMULATE-FAILURE	sentinel	mode	-
 SENTINEL SLAVES	sentinel	master-name	-
 SET	string	key,value,condition,get,expiration	claim preserve-deadline rotate-token
-SETBIT	bitmap	key,offset,value	record-day
+SETBIT	bitmap	key,offset,value	record-day clear-past-end
 SETEX	string	key,seconds,value	-
 SETNX	string	key,value	-
 SETRANGE	string	key,offset,value	-
@@ -392,7 +392,7 @@ SPTTL	set	key,members	-
 SPUBLISH	pubsub	shardchannel,message	-
 SRANDMEMBER	set	key,count	-
 SREM	set	key,member	-
-SSCAN	set	key,cursor,pattern,count	-
+SSCAN	set	key,cursor,pattern,count	scan-validation-order scan-options
 SSUBSCRIBE	pubsub	shardchannel	-
 STRLEN	string	key	byte-count
 STTL	set	key,members	-
@@ -414,7 +414,7 @@ UNSUBSCRIBE	pubsub	channel	leave-channel
 UNWATCH	transactions	-	abandon-watch
 WAIT	generic	numreplicas,timeout	await-replicas
 WAITAOF	generic	numlocal,numreplicas,timeout	await-fsync
-WATCH	transactions	key	expired unchanged abandon-watch
+WATCH	transactions	key	expired unchanged abandon-watch queue-error-before-expiry
 XACK	stream	key,group,ID	acknowledged
 XACKDEL	stream	key,group,condition,ids	retain-until-acked ack-deleted-payload
 XADD	stream	key,nomkstream,condition,idmp,trim,id-selector,data	assigned
@@ -475,7 +475,7 @@ ZREVRANGE	sorted_set	key,start,stop,withscores	-
 ZREVRANGEBYLEX	sorted_set	key,max,min,limit	-
 ZREVRANGEBYSCORE	sorted_set	key,max,min,withscores,limit	-
 ZREVRANK	sorted_set	key,member,withscore	find-place
-ZSCAN	sorted_set	key,cursor,pattern,count	-
+ZSCAN	sorted_set	key,cursor,pattern,count	scan-validation-order scan-options
 ZSCORE	sorted_set	key,member	count-added count-changed raise-score-conflict read-score
 ZUNION	sorted_set	numkeys,key,weight,aggregate,withscores	-
 ZUNIONSTORE	sorted_set	destination,numkeys,key,weight,aggregate	-

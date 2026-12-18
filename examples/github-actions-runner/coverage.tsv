@@ -17,7 +17,7 @@ Runner.Listener.IJobDispatcher.Run	Runner.Listener	message,runOnce	-
 Runner.Listener.IJobDispatcher.ShutdownAsync	Runner.Listener	-	-
 Runner.Listener.IJobDispatcher.WaitAsync	Runner.Listener	token	-
 Runner.Listener.ILinuxServiceControlManager.GenerateScripts	Runner.Listener	settings	-
-Runner.Listener.IMessageListener.AcknowledgeMessageAsync	Runner.Listener	runnerRequestId,cancellationToken	-
+Runner.Listener.IMessageListener.AcknowledgeMessageAsync	Runner.Listener	runnerRequestId,cancellationToken	vanished-ephemeral vanished-persistent acknowledgement-timeout
 Runner.Listener.IMessageListener.CreateSessionAsync	Runner.Listener	token	-
 Runner.Listener.IMessageListener.DeleteMessageAsync	Runner.Listener	message	-
 Runner.Listener.IMessageListener.DeleteSessionAsync	Runner.Listener	-	-
@@ -96,7 +96,7 @@ Runner.Worker.IEnvironmentContextData.GetRuntimeEnvironmentVariables	Runner.Work
 Runner.Worker.IExecutionContext.Add	Runner.Worker	handler	-
 Runner.Worker.IExecutionContext.AddIssue	Runner.Worker	issue,logOptions	-
 Runner.Worker.IExecutionContext.AddMatchers	Runner.Worker	matcher	-
-Runner.Worker.IExecutionContext.ApplyContinueOnError	Runner.Worker	continueOnError	-
+Runner.Worker.IExecutionContext.ApplyContinueOnError	Runner.Worker	continueOnError	tolerated blocking step-timeout invalid-override
 Runner.Worker.IExecutionContext.CancelToken	Runner.Worker	-	-
 Runner.Worker.IExecutionContext.Complete	Runner.Worker	result,currentOperation,resultCode	-
 Runner.Worker.IExecutionContext.CreateChild	Runner.Worker	recordId,displayName,refName,scopeName,contextName,stage,intraActionState,recordOrder,logger,isEmbedded,embeddedIssueCollector,cancellationTokenSource,embeddedId,siblingScopeName,timeout,isBackground,backgroundControlType,backgroundControlStepIds,parallelGroupId	-
@@ -113,7 +113,7 @@ Runner.Worker.IExecutionContext.PublishStepTelemetry	Runner.Worker	-	-
 Runner.Worker.IExecutionContext.QueueAttachFile	Runner.Worker	type,name,filePath	-
 Runner.Worker.IExecutionContext.QueueDiagnosticLogFile	Runner.Worker	name,filePath	-
 Runner.Worker.IExecutionContext.QueueSummaryFile	Runner.Worker	name,filePath,stepRecordId	-
-Runner.Worker.IExecutionContext.RegisterPostJobStep	Runner.Worker	step	-
+Runner.Worker.IExecutionContext.RegisterPostJobStep	Runner.Worker	step	register-cleanup post-once
 Runner.Worker.IExecutionContext.Remove	Runner.Worker	handler	-
 Runner.Worker.IExecutionContext.RemoveMatchers	Runner.Worker	owners	-
 Runner.Worker.IExecutionContext.SetEnvContext	Runner.Worker	name,value	-
@@ -135,11 +135,11 @@ Runner.Worker.IHandler.PrepareExecution	Runner.Worker	stage	-
 Runner.Worker.IHandler.RunAsync	Runner.Worker	stage	-
 Runner.Worker.IHandlerFactory.Create	Runner.Worker	executionContext,action,stepHost,data,inputs,environment,runtimeVariables,actionDirectory,localActionContainerSetupSteps	-
 Runner.Worker.IHookArgs.IsRequireAlpineInResponse	Runner.Worker	-	-
-Runner.Worker.IJobExtension.FinalizeJob	Runner.Worker	jobContext,message,jobStartTimeUtc	-
+Runner.Worker.IJobExtension.FinalizeJob	Runner.Worker	jobContext,message,jobStartTimeUtc	omit-empty omit-masked withhold-only-secrets evaluate-outputs-expression no-partial-outputs
 Runner.Worker.IJobExtension.InitializeJob	Runner.Worker	jobContext,message	-
 Runner.Worker.IJobHookProvider.RunHook	Runner.Worker	executionContext,data	-
 Runner.Worker.IJobRunner.RunAsync	Runner.Worker	message,jobRequestCancellationToken	-
-Runner.Worker.IPipelineDirectoryManager.PrepareDirectory	Runner.Worker	executionContext,workspace	recover-tracking keep-checkout reset-repositories recreate-root
+Runner.Worker.IPipelineDirectoryManager.PrepareDirectory	Runner.Worker	executionContext,workspace	recover-tracking keep-checkout reset-repositories recreate-root preserve-workspace
 Runner.Worker.IPipelineDirectoryManager.UpdateRepositoryDirectory	Runner.Worker	executionContext,repositoryFullName,repositoryPath,workspaceRepository	record-relative
 Runner.Worker.IRunnerPluginManager.GetPluginAction	Runner.Worker	plugin	-
 Runner.Worker.IRunnerPluginManager.RunPluginActionAsync	Runner.Worker	context,plugin,inputs,environment,runtimeVariables,outputHandler	-
@@ -151,7 +151,7 @@ Runner.Worker.IStep.TryUpdateDisplayName	Runner.Worker	updated	-
 Runner.Worker.IStepHost.DetermineNodeRuntimeVersion	Runner.Worker	executionContext,preferredVersion	-
 Runner.Worker.IStepHost.ExecuteAsync	Runner.Worker	context,workingDirectory,fileName,arguments,environment,requireExitCodeZero,outputEncoding,killProcessOnCancel,inheritConsoleHandler,standardInInput,cancellationToken	-
 Runner.Worker.IStepHost.ResolvePathForStepHost	Runner.Worker	executionContext,path	-
-Runner.Worker.IStepsRunner.RunAsync	Runner.Worker	Context	-
+Runner.Worker.IStepsRunner.RunAsync	Runner.Worker	Context	step-timeout background-before-cleanup
 Runner.Worker.ITempDirectoryManager.CleanupTempDirectory	Runner.Worker	-	-
 Runner.Worker.ITempDirectoryManager.InitializeTempDirectory	Runner.Worker	jobContext	-
 Runner.Worker.ITrackingManager.Create	Runner.Worker	executionContext,file	-
@@ -175,11 +175,11 @@ command/save-state	command	context,line,command,container	compatibility-output
 command/set-env	command	context,line,command,container	handle-legacy-writes
 command/set-output	command	context,line,command,container	compatibility-output
 command/warning	command	context,line,command,container	report-issue
-file/env	file	context,filePath,container	visibility malformed
-file/output	file	context,filePath,container	identified-output
+file/env	file	context,filePath,container	visibility malformed first-separator first-marker delimiter-line parse-file-unterminated parse-file-malformed-line
+file/output	file	context,filePath,container	identified-output first-separator first-marker delimiter-line parse-file-unterminated parse-file-malformed-line
 file/path	file	context,filePath,container	next-path
-file/state	file	context,filePath,container	isolated
-file/step_summary	file	context,filePath,container	attach-summary
+file/state	file	context,filePath,container	isolated first-separator first-marker delimiter-line parse-file-unterminated parse-file-malformed-line
+file/step_summary	file	context,filePath,container	attach-summary attach-summary-oversize summary-limit summary-destinations
 listener/configure	listener	disableupdate,ephemeral,generateServiceConfig,replace,runasservice,unattended,no-default-labels,auth,labels,monitorsocketaddress,name,pat,runnergroup,token,url,username,windowslogonaccount,windowslogonpassword,work	configure-runner
 listener/remove	listener	token,pat,local	remove-local-settings
 listener/run	listener	once,jitconfig,startuptype	open-session

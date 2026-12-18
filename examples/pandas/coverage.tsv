@@ -92,7 +92,7 @@ pandas.DataFrame.empty	frame	self	-
 pandas.DataFrame.eq	frame	self,other,axis,level	-
 pandas.DataFrame.equals	frame	self,other	-
 pandas.DataFrame.eval	frame	self,expr,inplace,kwargs	-
-pandas.DataFrame.ewm	frame	self,com,span,halflife,alpha,min_periods,adjust,ignore_na,times,method	-
+pandas.DataFrame.ewm	frame	self,com,span,halflife,alpha,min_periods,adjust,ignore_na,times,method	window-callables
 pandas.DataFrame.expanding	frame	self,min_periods,method	-
 pandas.DataFrame.explode	frame	self,column,ignore_index	pair-lists pair-lists-valueerror
 pandas.DataFrame.ffill	frame	self,axis,inplace,limit,limit_area	-
@@ -140,7 +140,7 @@ pandas.DataFrame.mean	frame	self,axis,skipna,numeric_only,kwargs	-
 pandas.DataFrame.median	frame	self,axis,skipna,numeric_only,kwargs	-
 pandas.DataFrame.melt	frame	self,id_vars,value_vars,var_name,value_name,col_level,ignore_index	unpivot-scores
 pandas.DataFrame.memory_usage	frame	self,index,deep	-
-pandas.DataFrame.merge	frame	self,right,how,on,left_on,right_on,left_index,right_index,sort,suffixes,copy,indicator,validate	-
+pandas.DataFrame.merge	frame	self,right,how,on,left_on,right_on,left_index,right_index,sort,suffixes,copy,indicator,validate	missing-key duplicate unmatched merge-cardinality
 pandas.DataFrame.min	frame	self,axis,skipna,numeric_only,kwargs	-
 pandas.DataFrame.mod	frame	self,other,axis,level,fill_value	-
 pandas.DataFrame.mode	frame	self,axis,numeric_only,dropna	-
@@ -669,7 +669,7 @@ pandas.Series.dt.nanoseconds	series	self	-
 pandas.Series.dt.normalize	series	self	-
 pandas.Series.dt.quarter	series	self	-
 pandas.Series.dt.qyear	series	self	-
-pandas.Series.dt.round	series	self,freq,ambiguous,nonexistent	-
+pandas.Series.dt.round	series	self,freq,ambiguous,nonexistent	round-wall-time
 pandas.Series.dt.second	series	self	-
 pandas.Series.dt.seconds	series	self	-
 pandas.Series.dt.shift	series	self,periods,freq	-
@@ -683,7 +683,7 @@ pandas.Series.dt.to_pytimedelta	series	self	-
 pandas.Series.dt.total_seconds	series	self	-
 pandas.Series.dt.tz	series	self	-
 pandas.Series.dt.tz_convert	series	self,tz	-
-pandas.Series.dt.tz_localize	series	self,tz,ambiguous,nonexistent	-
+pandas.Series.dt.tz_localize	series	self,tz,ambiguous,nonexistent	spring-gap autumn-repeat localize-times-ambiguous
 pandas.Series.dt.unit	series	self	-
 pandas.Series.dt.weekday	series	self	-
 pandas.Series.dt.year	series	self	-
@@ -693,7 +693,7 @@ pandas.Series.duplicated	series	self,keep	-
 pandas.Series.empty	series	self	-
 pandas.Series.eq	series	self,other,level,fill_value,axis	-
 pandas.Series.equals	series	self,other	-
-pandas.Series.ewm	series	self,com,span,halflife,alpha,min_periods,adjust,ignore_na,times,method	weight-recent
+pandas.Series.ewm	series	self,com,span,halflife,alpha,min_periods,adjust,ignore_na,times,method	weight-recent window-callables
 pandas.Series.expanding	series	self,min_periods,method	expanding-total
 pandas.Series.explode	series	self,ignore_index	-
 pandas.Series.factorize	series	self,sort,use_na_sentinel	-
@@ -1157,7 +1157,7 @@ pandas.api.typing.DataFrameGroupBy.take	groupby	self,indices,kwargs	-
 pandas.api.typing.DataFrameGroupBy.transform	groupby	self,func,args,engine,engine_kwargs,kwargs	broadcast-average
 pandas.api.typing.DataFrameGroupBy.value_counts	groupby	self,subset,normalize,sort,ascending,dropna	-
 pandas.api.typing.DataFrameGroupBy.var	groupby	self,ddof,engine,engine_kwargs,numeric_only,skipna	-
-pandas.api.typing.Expanding.aggregate	window	self,func,args,kwargs	-
+pandas.api.typing.Expanding.aggregate	window	self,func,args,kwargs	window-callables
 pandas.api.typing.Expanding.apply	window	self,func,raw,engine,engine_kwargs,args,kwargs	-
 pandas.api.typing.Expanding.corr	window	self,other,pairwise,ddof,numeric_only	-
 pandas.api.typing.Expanding.count	window	self,numeric_only	-
@@ -1215,7 +1215,7 @@ pandas.api.typing.Resampler.std	resampling	self,ddof,numeric_only	-
 pandas.api.typing.Resampler.sum	resampling	self,numeric_only,min_count	bucket-readings label-intervals
 pandas.api.typing.Resampler.transform	resampling	self,func,args,kwargs	-
 pandas.api.typing.Resampler.var	resampling	self,ddof,numeric_only	-
-pandas.api.typing.Rolling.aggregate	window	self,func,args,kwargs	-
+pandas.api.typing.Rolling.aggregate	window	self,func,args,kwargs	window-callables
 pandas.api.typing.Rolling.apply	window	self,func,raw,engine,engine_kwargs,args,kwargs	-
 pandas.api.typing.Rolling.corr	window	self,other,pairwise,ddof,numeric_only	-
 pandas.api.typing.Rolling.count	window	self,numeric_only	-
@@ -1310,7 +1310,7 @@ pandas.api.typing.Window.var	window	self,ddof,numeric_only,kwargs	-
 pandas.array	arrays	data,dtype,copy	-
 pandas.arrays.ArrowExtensionArray	arrays	values	-
 pandas.arrays.ArrowStringArray	arrays	values,dtype	-
-pandas.arrays.BooleanArray	arrays	values,mask,copy	unknown-and unknown-or unknown-xor incompatible-date-mask
+pandas.arrays.BooleanArray	arrays	values,mask,copy	unknown-and unknown-or unknown-xor incompatible-date-mask date-error-first
 pandas.arrays.DatetimeArray	arrays	data,dtype,freq,copy	-
 pandas.arrays.FloatingArray	arrays	values,mask,copy	-
 pandas.arrays.IntegerArray	arrays	values,mask,copy	-
@@ -1441,7 +1441,7 @@ pandas.isnull	general_functions	obj	-
 pandas.json_normalize	io	data,record_path,meta,meta_prefix,record_prefix,errors,sep,max_level,dtype	flatten-records flatten-records-keyerror
 pandas.lreshape	general_functions	data,groups,dropna	-
 pandas.melt	general_functions	frame,id_vars,value_vars,var_name,value_name,col_level,ignore_index	-
-pandas.merge	general_functions	left,right,how,on,left_on,right_on,left_index,right_index,sort,suffixes,copy,indicator,validate	missing-key duplicate unmatched origin find-unmatched
+pandas.merge	general_functions	left,right,how,on,left_on,right_on,left_index,right_index,sort,suffixes,copy,indicator,validate	missing-key duplicate unmatched origin find-unmatched merge-cardinality
 pandas.merge_asof	general_functions	left,right,on,left_on,right_on,left_index,right_index,by,left_by,right_by,suffixes,tolerance,allow_exact_matches,direction	prior-only strict-prior match-prior-quote-valueerror
 pandas.merge_ordered	general_functions	left,right,on,left_on,right_on,left_by,right_by,fill_method,suffixes,how	-
 pandas.notna	general_functions	obj	-

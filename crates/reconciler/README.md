@@ -2,6 +2,8 @@
 
 Extend a reviewed product package with candidate checks from a pinned implementation. All five profiles synthesize product behavior by default. A source link measures traceability. A linked range can contain logic no check describes.
 
+The [five-product review](../../examples/reconciliation/README.md) includes frozen responses and a replay command. You can inspect the edited products directly in the [workspace](../../examples/open-source.yaml).
+
 ## Docker Compose pilot
 
 Start with the [reviewed product](../../examples/docker-compose/main.yaml) or its [workspace](../../examples/docker-compose/workspace.yaml). The reconciler works on the product, preserving the workspace and shared model. Use a separate output directory.

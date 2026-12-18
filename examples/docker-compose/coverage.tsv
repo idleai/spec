@@ -11,38 +11,38 @@ bridge convert	docker compose bridge	dry-run,output,templates,transformation,yes
 bridge transformations	docker compose bridge	dry-run	list-transformations
 bridge transformations create	docker compose bridge transformations	dry-run,from,argv	copy-transformation transformation-path
 bridge transformations list	docker compose bridge transformations	dry-run,format,quiet,argv	list-transformations list-with-dry-run untagged-transformation
-build	docker compose	dry-run,build-arg,builder,check,memory,no-cache,print,provenance,pull,push,quiet,sbom,ssh,with-dependencies,argv	build-target inspect-build-plan buildx-unavailable classic-build-limits classic-stdin preview-build bake-permissions literal-build-argument default-build-ssh build-context-chain local-build-image
+build	docker compose	dry-run,build-arg,builder,check,memory,no-cache,print,provenance,pull,push,quiet,sbom,ssh,with-dependencies,argv	build-target inspect-build-plan buildx-unavailable classic-build-limits classic-stdin preview-build bake-permissions literal-build-argument default-build-ssh build-context-chain local-build-image limit-env ansi-conflict
 commit	docker compose	dry-run,author,change,index,message,pause,argv	commit-changes
-config	docker compose	dry-run,environment,format,hash,images,lock-image-digests,models,networks,no-consistency,no-env-resolution,no-interpolate,no-normalize,no-path-resolution,output,profiles,quiet,resolve-image-digests,services,variables,volumes,argv	quiet merge-files defer-variables lock-images list-active isolate-environment hash-resolution scale-hash deploy-shape hash-order profile-union provider-images volume-images
+config	docker compose	dry-run,environment,format,hash,images,lock-image-digests,models,networks,no-consistency,no-env-resolution,no-interpolate,no-normalize,no-path-resolution,output,profiles,quiet,resolve-image-digests,services,variables,volumes,argv	quiet merge-files defer-variables lock-images list-active isolate-environment hash-resolution scale-hash deploy-shape hash-order profile-union provider-images volume-images limit-env ansi-conflict
 convert	docker compose	format,hash,images,no-consistency,no-interpolate,no-normalize,output,profiles,quiet,resolve-image-digests,services,volumes,argv	-
 cp	docker compose	dry-run,all,archive,follow-link,index,argv	collect-files copy-direction copy-from-replicas copy-link-target copy-to-output copy-into-replicas copy-from-input copy-special-file
 create	docker compose	dry-run,build,force-recreate,no-build,no-recreate,pull,quiet-pull,remove-orphans,scale,yes,argv	create-services conflicting-build-options missing-external-volume invalid-dns-address service-aliases
 docker compose	docker	all-resources,ansi,compatibility,dry-run,env-file,file,parallel,profile,progress,project-directory,project-name,argv	command-help unknown-command
-down	docker compose	dry-run,remove-orphans,rmi,timeout,volumes,argv	volume-lifetime dependent-first remove-orphans invalid-image-removal cleanup-after-failure teardown-scope
+down	docker compose	dry-run,remove-orphans,rmi,timeout,volumes,argv	volume-lifetime dependent-first remove-orphans invalid-image-removal cleanup-after-failure teardown-scope orphan-order limit-env ansi-conflict
 events	docker compose	dry-run,json,since,until,argv	read-events
 exec	docker compose	dry-run,detach,env,index,no-tty,privileged,user,workdir,argv	exec-in-replica
 export	docker compose	dry-run,index,output,argv	archive-filesystem export-stdout
-images	docker compose	dry-run,format,quiet,argv	list-images unique-image-ids
+images	docker compose	dry-run,format,quiet,argv	list-images unique-image-ids limit-env ansi-conflict
 kill	docker compose	dry-run,remove-orphans,signal,argv	signal-worker no-signal-target
-logs	docker compose	dry-run,follow,index,no-color,no-log-prefix,since,tail,timestamps,until,argv	read-logs ambiguous-log-index
-ls	docker compose	dry-run,all,filter,format,quiet	locate-project
+logs	docker compose	dry-run,follow,index,no-color,no-log-prefix,since,tail,timestamps,until,argv	read-logs ambiguous-log-index limit-env ansi-conflict
+ls	docker compose	dry-run,all,filter,format,quiet	locate-project limit-env ansi-conflict
 pause	docker compose	dry-run,argv	freeze-worker
 port	docker compose	dry-run,index,protocol,argv	resolve-port
-ps	docker compose	dry-run,all,filter,format,no-trunc,orphans,quiet,services,status,argv	stopped-visible stopped-status
+ps	docker compose	dry-run,all,filter,format,no-trunc,orphans,quiet,services,status,argv	stopped-visible stopped-status limit-env ansi-conflict
 publish	docker compose	dry-run,app,oci-version,resolve-image-digests,with-env,yes,argv	publish-project local-includes
 pull	docker compose	dry-run,ignore-buildable,ignore-pull-failures,include-deps,policy,quiet,argv	fetch-images
 push	docker compose	dry-run,ignore-missing,include-deps,quiet,argv	push-images push-selected-images
 restart	docker compose	dry-run,no-deps,timeout,argv	old-config new-config immediate-shutdown
 rm	docker compose	dry-run,force,stop,volumes,argv	remove-stopped
 run	docker compose	dry-run,build,cap-add,cap-drop,detach,entrypoint,env,env-from-file,interactive,label,name,no-deps,no-recreate,no-tty,publish,pull,quiet,quiet-build,quiet-pull,remove-orphans,rm,service-ports,use-aliases,user,volume,workdir,argv	task-dependencies task-alone task-ports piped-input job-fallback job-detach job-outcome job-interrupted job-output-unavailable missing-job-result job-registration
-scale	docker compose	dry-run,no-deps,argv	resize-service preserve-dependency-count provider-scale scale-with-running-replica shrink-replicas grow-replicas
-start	docker compose	dry-run,wait,wait-timeout,argv	start-created required-services-first hook-order missing-hook-runner duplicate-hook-runners failed-setup
+scale	docker compose	dry-run,no-deps,argv	resize-service preserve-dependency-count provider-scale scale-with-running-replica shrink-replicas grow-replicas fixed-container-name
+start	docker compose	dry-run,wait,wait-timeout,argv	start-created required-services-first hook-order missing-hook-runner duplicate-hook-runners failed-setup partial-hook-failure
 stats	docker compose	dry-run,aggregate,all,all-projects,format,no-stream,no-trunc,argv	sample-resource-use
-stop	docker compose	dry-run,timeout,argv	retained immediate-shutdown teardown-scope dependent-first
+stop	docker compose	dry-run,timeout,argv	retained immediate-shutdown teardown-scope dependent-first stop-through-dependencies
 top	docker compose	dry-run,argv	inspect-processes process-order
 unpause	docker compose	dry-run,argv	thaw-worker
-up	docker compose	dry-run,abort-on-container-exit,abort-on-container-failure,always-recreate-deps,attach,attach-dependencies,build,detach,exit-code-from,force-recreate,menu,no-attach,no-build,no-color,no-deps,no-log-prefix,no-recreate,no-start,pull,quiet-build,quiet-pull,remove-orphans,renew-anon-volumes,scale,timeout,timestamps,wait,wait-timeout,watch,yes,argv	old-config new-config wait-for-startup wait-for-startup-timeout return-test-status required-services-first optional optional-service-readiness readiness-window readiness-cancelled hook-order missing-hook-runner duplicate-hook-runners unsupported-per-replica hook-cannot-start failed-setup interrupted-setup successful-setup cleanup-after-failure prepare-job-image reuse-job-schedule watch-start-failure stop-after-test shared-requirement no-local-replicas health-check-required local-build-image shrink-replicas grow-replicas
+up	docker compose	dry-run,abort-on-container-exit,abort-on-container-failure,always-recreate-deps,attach,attach-dependencies,build,detach,exit-code-from,force-recreate,menu,no-attach,no-build,no-color,no-deps,no-log-prefix,no-recreate,no-start,pull,quiet-build,quiet-pull,remove-orphans,renew-anon-volumes,scale,timeout,timestamps,wait,wait-timeout,watch,yes,argv	old-config new-config wait-for-startup wait-for-startup-timeout return-test-status required-services-first optional optional-service-readiness readiness-window readiness-cancelled hook-order missing-hook-runner duplicate-hook-runners unsupported-per-replica hook-cannot-start failed-setup interrupted-setup successful-setup cleanup-after-failure prepare-job-image reuse-job-schedule watch-start-failure stop-after-test shared-requirement no-local-replicas health-check-required local-build-image shrink-replicas grow-replicas abort-only-on-failure selected-exit-status bypass-hook-validation partial-hook-failure fixed-container-name optional-deadline replica-health scale-without-recreation initial-sync initial-include watch-bind-mount sync-target-path source-disappears limit-env ansi-conflict reject-conflicting-options up-exit-policy up-abort reject-conflicting-options-attached-wait up-timeout up-attach up-build reject-conflicting-options-conflicting-recreate
 version	docker compose	dry-run,format,short	identify-client short-version
 volumes	docker compose	dry-run,format,quiet,argv	inventory-volumes
 wait	docker compose	dry-run,down-project	await-job close-sandbox
-watch	docker compose	dry-run,no-up,prune,quiet,argv	start-watch
+watch	docker compose	dry-run,no-up,prune,quiet,argv	start-watch initial-sync initial-include watch-bind-mount sync-target-path source-disappears

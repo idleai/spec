@@ -1,0 +1,549 @@
+{
+  "focus": [
+    "enrich-records",
+    "compare-unknown-masks",
+    "time-window",
+    "match-prior-quote",
+    "localize-times",
+    "filter-with-mask",
+    "skip-malformed-lines",
+    "count-orders"
+  ],
+  "revision": "d83b825eb8320af0bc7a7ba65df299a89f34ff87",
+  "package_sha256": "1f9508e192800b06b0ce5d4d88747e04c377e463566a0d335dc9438ace0538f8",
+  "responses_sha256": "bcbb88e60aa3640a6bb25393470b96f79c25bd91ce9b8cd5b4be08c064d2cad0",
+  "seed_sha256": "eb5d2c6582d00a0a205744e99c2dffea105a2b8af1e6dcb0ec76ed860c1ff3e6",
+  "answers": {
+    "114996ee4397c4fde06724cef618e51330091d87417dbdda446dad9c4c9a1287": {
+      "proposal": {
+        "rules": [
+          {
+            "id": "localize-preserves-wall-time",
+            "when": "Attaching or removing a time zone, or making timezone-aware datetime data naive.",
+            "expect": "`tz_localize` preserves displayed wall time when attaching a zone or detaching with `tz=None`; aware input with a non-None zone raises `TypeError`. Casting aware data to a naive datetime dtype raises `ValueError`, as does `DatetimeIndex` construction from aware data with explicit `tz=None`.",
+            "support": [
+              [
+                1,
+                1629,
+                1638
+              ],
+              [
+                1,
+                1675,
+                1678
+              ],
+              [
+                5,
+                1140,
+                1146
+              ],
+              [
+                9,
+                377,
+                382
+              ]
+            ]
+          },
+          {
+            "id": "dst-anomaly-policies",
+            "when": "Repeated or skipped wall times are localized, including after rounding.",
+            "expect": "`ambiguous` governs repeated readings and `nonexistent` skipped ones; each defaults to `ValueError`. `NaT` masks affected readings, and nonexistent shifts move only those, leaving valid readings unchanged. Rounding reapplies both choices.",
+            "support": [
+              [
+                1,
+                1639,
+                1644
+              ],
+              [
+                1,
+                1652,
+                1654
+              ],
+              [
+                1,
+                1656,
+                1667
+              ],
+              [
+                7,
+                1745,
+                1755
+              ],
+              [
+                8,
+                2081,
+                2086
+              ]
+            ]
+          }
+        ]
+      },
+      "prompt_tokens": 8122,
+      "completion_tokens": 16733,
+      "reasoning_tokens": 16404
+    },
+    "3dcc595343efc18aceae3a5c9fd463ceb782dcef624c27b7ff5bb17e1d679423": {
+      "proposal": {
+        "rules": [
+          {
+            "id": "missing-keys-share-match-group",
+            "when": "A left join on nullable keys runs with validation off, and both sides contain missing keys.",
+            "expect": "Every left row with a missing key matches every right row with a missing key; missing keys share one match group instead of remaining unmatched.",
+            "support": [
+              [
+                6,
+                3087,
+                3097
+              ],
+              [
+                11,
+                2200,
+                2205
+              ]
+            ]
+          },
+          {
+            "id": "validation-checks-named-side",
+            "when": "A merge requests many_to_one or one_to_many validation while keys repeat.",
+            "expect": "Raise MergeError only when the side required to be unique repeats: right for many_to_one and left for one_to_many. Repeated keys on the permitted side still join.",
+            "support": [
+              [
+                1,
+                2019,
+                2024
+              ],
+              [
+                1,
+                2026,
+                2031
+              ],
+              [
+                11,
+                2200,
+                2211
+              ]
+            ]
+          }
+        ]
+      },
+      "prompt_tokens": 6974,
+      "completion_tokens": 6029,
+      "reasoning_tokens": 5847
+    },
+    "49eaf608e6939f0bcfcf2349e3aa05490b2cd225a23be14a19a3a7d5650428ad": {
+      "proposal": {
+        "reviews": [
+          {
+            "id": "count-present-values",
+            "decision": "revise",
+            "challenge": "An extension array rejects numeric_only, so sharing that optional option misleads. A DataFrame count also returns a Series indexed by columns by default, while axis 1 returns row counts; 'totals' does not establish that shape.",
+            "prediction": "For a one-column frame containing 1, missing, 3, default count reports 2; numeric_only=True keeps that numeric column and reports 2; axis 1 returns row counts 1, 0, 1.",
+            "revision": {
+              "id": "count-present-values",
+              "when": "Count a pandas extension array, or a DataFrame with optional numeric_only and axis (defaults false and 0).",
+              "expect": "The array returns a scalar. The DataFrame returns a Series of non-NA counts, per column by default or per row with axis 1 or 'columns'. None, NaN, NaT, and pandas.NA do not count. numeric_only=True first keeps float, int, or boolean columns; false keeps all.",
+              "support": [
+                [
+                  13,
+                  17205,
+                  17215
+                ],
+                [
+                  13,
+                  17217,
+                  17220
+                ],
+                [
+                  13,
+                  17268,
+                  17279
+                ],
+                [
+                  4,
+                  2586,
+                  2596
+                ],
+                [
+                  4,
+                  2604,
+                  2608
+                ]
+              ]
+            }
+          }
+        ]
+      },
+      "prompt_tokens": 11601,
+      "completion_tokens": 13256,
+      "reasoning_tokens": 12990
+    },
+    "60e7a6a68e901a61bb03a22cffe3257e096ec974adf9fc1d30951d43f2b8da3e": {
+      "proposal": {
+        "reviews": [
+          {
+            "id": "missing-keys-share-match-group",
+            "decision": "revise",
+            "challenge": "A two-key merge breaks the unqualified claim: a left row missing key A with B=1 does not match a right row missing A with B=2, even though both have a missing key.",
+            "prediction": "With one nullable join key, two left rows with missing keys and three right rows with missing keys produce six matched rows, not unmatched ones.",
+            "revision": {
+              "id": "missing-keys-share-match-group",
+              "when": "A left join uses one nullable key with validation off, and both sides contain missing keys.",
+              "expect": "Every left row with a missing key matches every right row with a missing key, because missing keys share one match group rather than remaining unmatched.",
+              "support": [
+                [
+                  6,
+                  3087,
+                  3097
+                ],
+                [
+                  11,
+                  2200,
+                  2205
+                ]
+              ]
+            }
+          },
+          {
+            "id": "validation-checks-named-side",
+            "decision": "keep",
+            "challenge": "I tried both sides repeated under many_to_one; the right-side duplicate still raises MergeError, while one_to_many checks the left side instead.",
+            "prediction": "With one order ID repeated on the left and unique customer IDs on the right, many_to_one passes and both orders receive the same region; one_to_many would reject those left duplicates."
+          }
+        ]
+      },
+      "prompt_tokens": 11255,
+      "completion_tokens": 7426,
+      "reasoning_tokens": 7098
+    },
+    "6739a6acee474f68683ec63ffa6b597d35f5d3eb6d967b59b2add8bf74c74a58": {
+      "proposal": {
+        "reviews": [
+          {
+            "id": "localize-preserves-wall-time",
+            "decision": "revise",
+            "challenge": "Localizing 2015-03-29 02:30 in Europe/Warsaw with nonexistent='shift_forward' displays 03:00, so wall time is not always preserved. The cited ValueError also covers array construction rather than every cast path, and the DatetimeIndex entry point needs its caller citation.",
+            "prediction": "For a unique wall time such as 2024-01-01 09:00, attaching America/New_York displays 09:00-05:00; localizing an aware index again raises TypeError, and a DatetimeIndex given explicit tz=None raises ValueError.",
+            "revision": {
+              "id": "localize-preserves-wall-time",
+              "when": "Attaching or detaching a time zone, or converting aware datetimes to naive.",
+              "expect": "For a wall time that occurs once, `tz_localize` preserves the display when attaching a zone or detaching with `tz=None`; localizing aware data with a non-None zone raises `TypeError`. Constructing a naive datetime array from aware values, or a `DatetimeIndex` given explicit `tz=None`, raises `ValueError`.",
+              "support": [
+                [
+                  1,
+                  1629,
+                  1638
+                ],
+                [
+                  1,
+                  1675,
+                  1678
+                ],
+                [
+                  5,
+                  1137,
+                  1146
+                ],
+                [
+                  9,
+                  343,
+                  345
+                ],
+                [
+                  9,
+                  377,
+                  382
+                ]
+              ]
+            }
+          },
+          {
+            "id": "dst-anomaly-policies",
+            "decision": "keep",
+            "challenge": "Tested the gap and overlap boundaries: nonexistent='shift_forward' changes only 02:30 to 03:00 while leaving 03:30, and ambiguous='NaT' masks the repeated reading. Rounding strips the zone before restoring it with both policies, so the claim holds across these cases.",
+            "prediction": "Rounding 2021-10-31 01:30 in Europe/Amsterdam to 2h with ambiguous=False yields 02:00+01:00; with ambiguous=True it yields 02:00+02:00."
+          }
+        ]
+      },
+      "prompt_tokens": 12545,
+      "completion_tokens": 13670,
+      "reasoning_tokens": 13171
+    },
+    "7073845a1b4d4a463843f268d3bfe3feb14f4a613bc3763c521214bf950586dc": {
+      "proposal": {
+        "rules": [
+          {
+            "id": "aggregate-result-shape-by-function-count",
+            "when": "Call aggregate on a Series or DataFrame rolling, expanding, or exponential moving window with one function or with several.",
+            "expect": "A Series window with one function returns a scalar; a DataFrame window with one function returns a Series; several functions return a DataFrame.",
+            "support": [
+              [
+                2,
+                479,
+                487
+              ],
+              [
+                3,
+                158,
+                166
+              ],
+              [
+                6,
+                1256,
+                1264
+              ]
+            ]
+          },
+          {
+            "id": "ewm-aggregate-rejects-callable",
+            "when": "Call aggregate directly with a user-defined callable on an exponential moving window.",
+            "expect": "Raise NotImplementedError; named mean, sum, std, var, cov, and corr remain supported. Rolling and expanding window aggregate accept a function.",
+            "support": [
+              [
+                2,
+                527,
+                534
+              ],
+              [
+                7,
+                2083,
+                2093
+              ],
+              [
+                3,
+                142,
+                152
+              ]
+            ]
+          }
+        ]
+      },
+      "prompt_tokens": 7297,
+      "completion_tokens": 6112,
+      "reasoning_tokens": 5928
+    },
+    "7360537f9a0616fd0084dfe2673c35fc9e97e5eae6c38b1da645824eee0c73d0": {
+      "proposal": {
+        "rules": []
+      },
+      "prompt_tokens": 7503,
+      "completion_tokens": 2454,
+      "reasoning_tokens": 2448
+    },
+    "7b34dd73ab7be633fd073ded911d545cc50ed0512993e04d9feb8872fcec8600": {
+      "proposal": {
+        "rules": []
+      },
+      "prompt_tokens": 7293,
+      "completion_tokens": 335,
+      "reasoning_tokens": 329
+    },
+    "88976317233518372052fef444edb145f26319b078922666ab8ace21ea535080": {
+      "proposal": {
+        "rules": []
+      },
+      "prompt_tokens": 7591,
+      "completion_tokens": 8751,
+      "reasoning_tokens": 8745
+    },
+    "d7858017a81a49da6b0b0af48a469c64ba225e63f109f99a38a78b6d0d31a774": {
+      "proposal": {
+        "reviews": [
+          {
+            "id": "decisive-boolean-overrides-unknown",
+            "decision": "revise",
+            "challenge": "A concrete counterexample to the original wording: combining BooleanArrays of different lengths reaches the length check and raises ValueError before any Kleene evaluation, so the when condition must specify equal lengths. I also tried known False against unknown for AND and known True against unknown for OR; those resolve decisively as claimed.",
+            "prediction": "For BooleanArray [True, False, pd.NA] and BooleanArray [pd.NA, pd.NA, pd.NA], AND gives [pd.NA, False, pd.NA], OR gives [True, pd.NA, pd.NA], and XOR gives all pd.NA.",
+            "revision": {
+              "id": "decisive-boolean-overrides-unknown",
+              "when": "Two equal-length BooleanArrays, either containing missing values, are combined by AND, OR or XOR.",
+              "expect": "Known False makes AND false, and known True makes OR true, even when the other side is unknown. XOR is unknown wherever either side is unknown. Otherwise an unknown side makes AND or OR unknown.",
+              "support": [
+                [
+                  6,
+                  401,
+                  402
+                ],
+                [
+                  6,
+                  432,
+                  438
+                ],
+                [
+                  22,
+                  58,
+                  69
+                ],
+                [
+                  23,
+                  118,
+                  129
+                ],
+                [
+                  24,
+                  185,
+                  187
+                ]
+              ]
+            }
+          },
+          {
+            "id": "datetimelike-rejection-precedes-length",
+            "decision": "keep",
+            "challenge": "Boundary checked: the rejection recognizes dtype-backed datetimelike arrays and datetimelike categoricals, not an object-dtype array of Timestamps or a scalar Timestamp. Those alternatives follow different error paths, so they are outside this claim. For datetime64/timedelta64 arrays and their categoricals, unequal lengths still reach the datetimelike TypeError first.",
+            "prediction": "Combining a length-2 BooleanArray with a length-3 datetime64 array using AND, OR or XOR raises TypeError rather than ValueError; reversing the operands also raises TypeError."
+          }
+        ]
+      },
+      "prompt_tokens": 11099,
+      "completion_tokens": 21170,
+      "reasoning_tokens": 20697
+    },
+    "e3678f41a017910451a8e8cef1e83c484b00b62ce7735da6ec7c78302a4e2d66": {
+      "proposal": {
+        "rules": [
+          {
+            "id": "count-present-values",
+            "when": "An array or DataFrame is counted, optionally with numeric_only=True.",
+            "expect": "An array returns a scalar; a DataFrame returns non-NA totals. None, NaN, NaT, and pandas.NA never count. numeric_only=True limits DataFrame columns to float, int, or boolean first; false counts all columns.",
+            "support": [
+              [
+                13,
+                17205,
+                17215
+              ],
+              [
+                13,
+                17268,
+                17279
+              ],
+              [
+                4,
+                2586,
+                2596
+              ],
+              [
+                4,
+                2604,
+                2608
+              ]
+            ]
+          },
+          {
+            "id": "count-axis-orientation",
+            "when": "A DataFrame is counted with the default/index axis, columns axis, or an unrecognized axis.",
+            "expect": "Default axis=0 ('index') gives one non-NA total per column; axis=1 ('columns') gives one per row. An unrecognized axis raises ValueError.",
+            "support": [
+              [
+                13,
+                17211,
+                17214
+              ],
+              [
+                13,
+                17268,
+                17268
+              ],
+              [
+                14,
+                591,
+                600
+              ]
+            ]
+          }
+        ]
+      },
+      "prompt_tokens": 7386,
+      "completion_tokens": 7538,
+      "reasoning_tokens": 7330
+    },
+    "e52c4f4a1caabfc313a5c59fa31597e6d506436053a85b1b8087b7998255fe75": {
+      "proposal": {
+        "rules": [
+          {
+            "id": "decisive-boolean-overrides-unknown",
+            "when": "Two BooleanArrays with missing positions are combined by AND, OR or XOR.",
+            "expect": "AND is known False wherever either side is known False, even if the other is unknown. OR is known True wherever either side is known True. XOR is unknown wherever either side is unknown. Otherwise an unknown side makes AND or OR unknown.",
+            "support": [
+              [
+                6,
+                401,
+                402
+              ],
+              [
+                6,
+                432,
+                436
+              ],
+              [
+                22,
+                58,
+                69
+              ],
+              [
+                23,
+                118,
+                129
+              ],
+              [
+                24,
+                185,
+                187
+              ]
+            ]
+          },
+          {
+            "id": "datetimelike-rejection-precedes-length",
+            "when": "A BooleanArray is combined by AND, OR or XOR with a datetimelike array, including a categorical of one, in either operand order.",
+            "expect": "The operation raises TypeError, even when the operands have different lengths. Datetimelike rejection precedes the length check, so no ValueError occurs.",
+            "support": [
+              [
+                21,
+                174,
+                182
+              ],
+              [
+                21,
+                186,
+                190
+              ],
+              [
+                6,
+                397,
+                398
+              ],
+              [
+                6,
+                429,
+                430
+              ]
+            ]
+          }
+        ]
+      },
+      "prompt_tokens": 7238,
+      "completion_tokens": 11682,
+      "reasoning_tokens": 11456
+    },
+    "f5330ab4d366da050f02d07440baf5a658da9f15af82c1e16a7b0480a4b8e466": {
+      "proposal": {
+        "reviews": [
+          {
+            "id": "aggregate-result-shape-by-function-count",
+            "decision": "drop",
+            "challenge": "The shape promise copies generic aggregation documentation and is contradicted by the window examples: df.rolling(2, win_type=\"boxcar\").agg(\"mean\") on a three-column DataFrame returns a three-column DataFrame in excerpt 6, not a Series. Series windows likewise produces window-by-window output rather than one scalar.",
+            "prediction": "For a one-column DataFrame, rolling(2).agg(\"mean\") still returns a one-column DataFrame with one result per window, so the promised one-function shape does not hold."
+          },
+          {
+            "id": "ewm-aggregate-rejects-callable",
+            "decision": "keep",
+            "challenge": "The guard applies only when the whole func argument is callable; a list or dictionary containing a callable is not rejected at this point, so the guarantee does not extend to nested callables. A named string such as \"mean\" bypasses this rejection.",
+            "prediction": "Passing np.mean directly to an exponential moving window's aggregate raises NotImplementedError, whereas passing \"mean\" proceeds through the named-aggregation path; the same direct callable is accepted by rolling and expanding aggregates."
+          }
+        ]
+      },
+      "prompt_tokens": 11576,
+      "completion_tokens": 6226,
+      "reasoning_tokens": 5970
+    }
+  }
+}

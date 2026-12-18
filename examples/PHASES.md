@@ -1,5 +1,7 @@
 # Phases 1–3 across five open-source products
 
+This study records the [original Phase 1–3 results](https://github.com/idleai/spec/tree/e439fafb13809d6e9db58fffc74740f2364096863227e06b8eb9a6a71f9dd3ee/examples). The [five-product reconciliation report](reconciliation/README.md) gives the current counts, explains shared contracts and shows how to replay the proposals.
+
 **Keep all three extensions optional.** An explicit value passed between calls caught five mistakes the original blueprints could express only in prose. Naming the expected outcome made the same action useful for success and rejection. Naming the affected key resolved cases where a single command touches different records.
 
 The clearest tradeoff appeared when we supplied every argument. The five reviewed studies have 167 links from a previous result. The fully expanded versions still have 167. Supplying the remaining arguments took 98 more types and 243 bindings. Those additions identify what a caller must provide. They supply no new evidence that one call produces a value used by another.

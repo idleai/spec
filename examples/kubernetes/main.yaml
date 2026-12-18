@@ -12,6 +12,18 @@ product:
     client: Lists and watches objects and routes requests to a service.
     administrator: Sets policy and provisions shared cluster resources.
 
+contracts:
+  deploymentControl:
+    kind: command
+    allow: [operator]
+    inputs: {name: Name, namespace: Name}
+    result: Deployment
+  failedProbe:
+    kind: command
+    allow: [kubelet]
+    inputs: {pod: Pod, consecutive: Count, probe: Probe}
+    result: Pod
+
 features:
   run-jobs:
     goal: Complete a batch of work and distinguish successful work from repeated attempts.
@@ -455,6 +467,11 @@ features:
             expect: Request deletion of active Jobs before creating a replacement. A failure to delete stops this
               pass.
             basis: documented
+          skip-before-concurrency:
+            when: A scheduled time is past its starting deadline or the CronJob already handled it.
+            expect: Skip it before applying Forbid or Replace. A missed deadline takes priority and
+              records MissSchedule. For a duplicate, keep the active Job.
+            basis: proposed
         actions:
           reconcileOverlap:
             kind: command
@@ -773,6 +790,17 @@ features:
             inputs: {deployment: Deployment, strategy: Strategy}
             result: ReplicaSet
 
+      wait-for-scale:
+        as: operator
+        story: Wait for a change in replica count before checking rollout progress.
+        checks:
+          scale-wait:
+            when: kubectl scale changes a Deployment with a nonzero timeout outside dry run.
+            expect: The wait succeeds when the reported count reaches the requested count or another
+              writer changes the desired count. Neither outcome guarantees that the replicas are
+              updated or available.
+            basis: proposed
+
       inspect-rollout:
         as: operator
         story: Separate the desired scale, updated replicas and available replicas.
@@ -858,10 +886,7 @@ features:
             basis: documented
         actions:
           pauseDeployment:
-            kind: command
-            allow: [operator]
-            inputs: {name: Name, namespace: Name}
-            result: Deployment
+            extends: deploymentControl
             changes:
               - entity: Deployment
                 field: progress
@@ -895,10 +920,7 @@ features:
             basis: documented
         actions:
           resumeDeployment:
-            kind: command
-            allow: [operator]
-            inputs: {name: Name, namespace: Name}
-            result: Deployment
+            extends: deploymentControl
             changes:
               - entity: Deployment
                 field: progress
@@ -1500,10 +1522,7 @@ features:
             basis: documented
         actions:
           failReadiness:
-            kind: command
-            allow: [kubelet]
-            inputs: {pod: Pod, consecutive: Count, probe: Probe}
-            result: Pod
+            extends: failedProbe
             changes:
               - entity: Pod
                 field: ready
@@ -1533,12 +1552,15 @@ features:
             expect: A failed liveness probe at the threshold causes the container to be killed. With restartPolicy
               Always the kubelet restarts it.
             basis: documented
+          probe-transport:
+            when: A probe reaching the kubelet requests HTTP/2 or TLS for gRPC.
+            expect: The kubelet uses h2c only with H2CContainerProbe. A gRPC probe uses TLS only with
+              GRPCContainerProbeTLS and mode TLS. Otherwise the kubelet uses its normal HTTP client or
+              plaintext gRPC.
+            basis: proposed
         actions:
           failLiveness:
-            kind: command
-            allow: [kubelet]
-            inputs: {pod: Pod, consecutive: Count, probe: Probe}
-            result: Pod
+            extends: failedProbe
 
       inspect-pod:
         as: operator
@@ -1981,6 +2003,13 @@ features:
             when: The requested node port is already allocated.
             expect: Reject the request.
             basis: documented
+          localhost-node-ports:
+            when: The nftables proxy enables KubeProxyNFTablesLocalhostNodePorts and a non-wildcard
+              NodePort address range includes loopback.
+            expect: Localhost accepts TCP only with eligible endpoints. With externalTrafficPolicy
+              Local they must be local. UDP and SCTP are rejected. A wildcard range alone does not
+              enable this behavior.
+            basis: proposed
         actions:
           allocateNodePort:
             kind: command
@@ -2478,6 +2507,12 @@ features:
             when: The requested history has already been compacted.
             expect: Handle the expired version by relisting before resuming.
             basis: documented
+          watch-resume-point:
+            when: The client-go reflector starts a watch with an empty or zero resource version, or
+              streams the initial list.
+            expect: Initial ADDED events alone do not advance the resume version. MODIFIED, DELETED or
+              BOOKMARK establishes progress. Later ADDED events can advance it too.
+            basis: proposed
         actions:
           watchObjects:
             kind: query
@@ -2566,6 +2601,11 @@ features:
             when: An apply changes a field owned by another manager without force.
             expect: Report the field conflict.
             basis: documented
+          applyset-manager:
+            when: A caller specifies --field-manager for kubectl apply.
+            expect: The supplied name overrides the default for applied objects. When kubectl writes
+              the ApplySet parent, its manager is still the tooling name followed by -applyset.
+            basis: proposed
         actions:
           applyObject:
             kind: command

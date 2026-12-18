@@ -12,6 +12,14 @@ product:
     service: Supplies job messages and receives completion reports.
     author: Defines the job steps, actions, environments and status conditions.
 
+contracts:
+  statusCondition:
+    kind: query
+    allow: [runner]
+    inputs: {condition: Condition, jobStatus: Status}
+    result: Flag
+  workspaceCleanup: {kind: command, inputs: {tracking: TrackingRecord}, result: WorkspaceLayout}
+
 features:
   execute-steps:
     goal: Decide which steps run and preserve the outcome of each attempt.
@@ -56,10 +64,7 @@ features:
             basis: documented
         actions:
           evaluateCondition:
-            kind: query
-            allow: [runner]
-            inputs: {condition: Condition, jobStatus: Status}
-            result: Flag
+            extends: statusCondition
 
       record-failure:
         as: runner
@@ -79,6 +84,16 @@ features:
             when: The failed step has continue-on-error disabled.
             expect: Both outcome and conclusion are failure.
             basis: documented
+          step-timeout:
+            when: A step with continue-on-error enabled times out while the job is still active.
+            expect: Record failure as the outcome and success as the conclusion. A job cancellation
+              that cancels the step stays canceled.
+            basis: proposed
+          invalid-override:
+            when: A step fails and its continue-on-error expression cannot be evaluated.
+            expect: Keep the failure and report the expression error. The runner only tolerates the
+              failure when the expression evaluates to true.
+            basis: proposed
         actions:
           completeFailedStep:
             kind: command
@@ -325,10 +340,7 @@ features:
             basis: documented
         actions:
           evaluatePost:
-            kind: query
-            allow: [runner]
-            inputs: {condition: Condition, jobStatus: Status}
-            result: Flag
+            extends: statusCondition
           readWorkdir:
             kind: query
             allow: [action]
@@ -690,6 +702,11 @@ features:
             when: The same acknowledgement fails on a persistent listener.
             expect: Log the failed acknowledgement and continue acquisition.
             basis: documented
+          acknowledgement-timeout:
+            when: Acknowledging a referenced job times out while the listener is active.
+            expect: Log the error and still try to retrieve the job, even on an ephemeral runner. Only
+              a missing request triggers the ephemeral runner’s early success.
+            basis: proposed
         actions:
           acknowledge:
             kind: command
@@ -1315,6 +1332,11 @@ features:
             when: A nonstandard shell template omits {0}.
             expect: Reject the invalid shell option before executing the script.
             basis: documented
+          script-path:
+            when: The shell template contains {0}.
+            expect: For an action step, substitute the temporary script path as seen by the step host.
+              For a job extension script, use its supplied path and reject a missing or empty path.
+            basis: proposed
         actions:
           validateShell:
             kind: query
@@ -1876,6 +1898,16 @@ features:
             expect: The root context keeps a stack of post steps. If A and then B register, B is considered before
               A.
             basis: documented
+          post-once:
+            when: Both the pre and main stages register cleanup for the same action.
+            expect: Keep the first registration and its condition. Embedded actions track registrations
+              separately from top-level actions.
+            basis: proposed
+          background-before-cleanup:
+            when: The last foreground step ends while background work remains uncollected.
+            expect: Wait for that work before starting post steps. Merge an unsuccessful background
+              result into the job status first.
+            basis: proposed
         actions:
           pushCleanup:
             kind: command
@@ -2045,6 +2077,11 @@ features:
             when: A nonempty line matches neither assignment syntax.
             expect: Report an invalid record.
             basis: documented
+          first-marker:
+            when: An environment-file record contains both = and <<.
+            expect: The first marker chooses the syntax. NAME=a<<b assigns a<<b. NAME<<a=b starts a
+              multiline value that ends only on a line exactly equal to a=b.
+            basis: proposed
         actions:
           parseAssignments:
             kind: query
@@ -2097,6 +2134,16 @@ features:
             when: The file exceeds 1,048,576 bytes.
             expect: Record the size error and skip the attachment.
             basis: documented
+          summary-limit:
+            when: The runner processes a missing, empty or oversized summary file.
+            expect: Skip the upload. Only an oversized file records a size error. These cases alone do
+              not mark the file command as failed.
+            basis: proposed
+          summary-destinations:
+            when: The step produces a valid summary and a results endpoint is configured.
+            expect: Queue the same masked copy for both the step attachment and the results endpoint.
+              Without the endpoint, queue only the step attachment.
+            basis: proposed
         actions:
           attachSummary:
             kind: command
@@ -2522,6 +2569,16 @@ features:
             when: Evaluation of the job outputs raises an exception.
             expect: Mark finalization failed and report the evaluation error.
             basis: documented
+          withhold-only-secrets:
+            when: Secret masking changes one job output or the environment URL.
+            expect: Warn and withhold that value. Publish the other nonempty, unmasked outputs.
+              Withholding a value on its own does not fail the job.
+            basis: proposed
+          no-partial-outputs:
+            when: Evaluating the job output mapping raises an exception.
+            expect: Publish none of the mapping, even entries before the failing one. Include the
+              failure in the job result.
+            basis: proposed
         actions:
           resolveJobOutputs:
             kind: command
@@ -2671,7 +2728,7 @@ features:
             expect: Exclude tracked repository directories from the immediate subdirectories selected for deletion. Remove remaining directories recursively.
             basis: documented
         actions:
-          cleanOutputs: {kind: command, inputs: {tracking: TrackingRecord}, result: WorkspaceLayout}
+          cleanOutputs: {extends: workspaceCleanup}
 
       compare-cleaning-scope:
         as: runner
@@ -2683,9 +2740,15 @@ features:
         checks:
           reset-repositories: {basis: documented, expect: Recreate each tracked repository directory and leave the other output directories in place.}
           recreate-root: {basis: documented, expect: Delete and recreate the pipeline directory and the configured workspace.}
+          preserve-workspace:
+            when: The cleanup setting is missing or does not match all, resources or outputs, ignoring
+              case.
+            expect: Create the pipeline and workspace directories if missing. Preserve existing
+              directories and their contents.
+            basis: proposed
         actions:
-          cleanRepositories: {kind: command, inputs: {tracking: TrackingRecord}, result: WorkspaceLayout, checks: [reset-repositories]}
-          resetPipeline: {kind: command, inputs: {tracking: TrackingRecord}, result: WorkspaceLayout, checks: [recreate-root]}
+          cleanRepositories: {extends: workspaceCleanup, checks: [reset-repositories]}
+          resetPipeline: {extends: workspaceCleanup, checks: [recreate-root]}
 
       choose-workspace:
         as: runner

@@ -1,0 +1,796 @@
+{
+  "focus": [
+    "parse-file",
+    "compare-cleaning-scope",
+    "evaluate-outputs",
+    "register-cleanup",
+    "acknowledge-request",
+    "custom-shell",
+    "record-failure",
+    "attach-summary"
+  ],
+  "revision": "55f52e57985ab40b2bce0e5747564787525abaae",
+  "package_sha256": "6e0c3aad84354a769227a6e9b6ec8c1d627efd4a04a5c8003f372dd2a679915d",
+  "responses_sha256": "94ae61c7893802567bdb64826a59908d43f225405131ce3b45ffe9cb1ff1163b",
+  "seed_sha256": "ff567cc16458c4d45237a8421cc476a2f14e69cd3c9bb955bc827a28fb371c02",
+  "answers": {
+    "000508888acfa84d7057b1eee91e619be4ec6c64c409c2bce0544b6dc17a9ca7": {
+      "proposal": {
+        "rules": [
+          {
+            "id": "timeout-tolerated-cancellation-not",
+            "when": "A step ends Failed because its own timeout fired, and continue-on-error evaluates to true.",
+            "expect": "Its Outcome remains Failed while its conclusion becomes Succeeded. A job cancellation that ends the step Canceled is not converted.",
+            "support": [
+              [
+                1,
+                1426,
+                1429
+              ],
+              [
+                1,
+                1444,
+                1454
+              ],
+              [
+                5,
+                324,
+                330
+              ],
+              [
+                5,
+                331,
+                336
+              ],
+              [
+                14,
+                655,
+                659
+              ]
+            ]
+          },
+          {
+            "id": "unresolved-continue-on-error-blocks",
+            "when": "A failed step leaves continue-on-error absent or null, or its expression cannot be evaluated.",
+            "expect": "The setting is treated as false: the original failure remains both outcome and conclusion.",
+            "support": [
+              [
+                1,
+                1430,
+                1441
+              ],
+              [
+                1,
+                1444,
+                1448
+              ],
+              [
+                7,
+                61,
+                63
+              ],
+              [
+                7,
+                69,
+                80
+              ],
+              [
+                14,
+                655,
+                659
+              ]
+            ]
+          }
+        ]
+      },
+      "prompt_tokens": 5122,
+      "completion_tokens": 6386,
+      "reasoning_tokens": 6191
+    },
+    "17cdc6b127aece3eec23c6a2265e934dbd62cbfe5d79518490238cf4c71eba30": {
+      "proposal": {
+        "rules": [
+          {
+            "id": "secret-withholding-is-local",
+            "when": "Finalization evaluates a job-output value or environment URL that secret masking would change.",
+            "expect": "Warn and withhold only that value; permitted sibling outputs remain published, an unchanged URL is set, and final completion proceeds with the job result unchanged by the withholding.",
+            "support": [
+              [
+                1,
+                821,
+                829
+              ],
+              [
+                1,
+                847,
+                857
+              ],
+              [
+                2,
+                253,
+                260
+              ]
+            ]
+          },
+          {
+            "id": "job-output-evaluation-atomic-failure",
+            "when": "Evaluation of the job-output mapping throws during finalization.",
+            "expect": "No outputs from that mapping are accepted, and Failed is added to the final job result sent on completion.",
+            "support": [
+              [
+                1,
+                812,
+                818
+              ],
+              [
+                1,
+                831,
+                837
+              ],
+              [
+                5,
+                259,
+                270
+              ],
+              [
+                2,
+                253,
+                260
+              ]
+            ]
+          }
+        ]
+      },
+      "prompt_tokens": 5453,
+      "completion_tokens": 16524,
+      "reasoning_tokens": 16356
+    },
+    "37bda02aba872450b4e12502eb496dcfa08a87805fe2db897403c06c40a724c3": {
+      "proposal": {
+        "reviews": [
+          {
+            "id": "timeout-tolerated-cancellation-not",
+            "decision": "keep",
+            "challenge": "Boundary test: if the job token is also cancelled when the step timeout is observed, the runner takes the cancellation branch and records Canceled, so no conversion occurs; that is outside the premise that the step ends Failed from its own timeout.",
+            "prediction": "A normal failing step with continue-on-error true records outcome failure and conclusion success, so its failure is not merged into the job result and the job remains successful."
+          },
+          {
+            "id": "unresolved-continue-on-error-blocks",
+            "decision": "keep",
+            "challenge": "Boundary test: if the step succeeds, continue-on-error is never evaluated, so even a malformed expression produces no error; the default-failure rule applies only once the step has failed.",
+            "prediction": "A failed step with continue-on-error resolving false or failing evaluation leaves both outcome and conclusion as failure, and that failure is merged into the job result."
+          }
+        ]
+      },
+      "prompt_tokens": 8502,
+      "completion_tokens": 3846,
+      "reasoning_tokens": 3640
+    },
+    "37dbd30ce51ee4598a23ee7e7f60fae54813bfeac5d31249a4d293e76e0ee7bd": {
+      "proposal": {
+        "rules": [
+          {
+            "id": "ack-failure-only-missing-ephemeral-exits",
+            "when": "Acknowledgement is enabled for a referenced job and the attempt throws.",
+            "expect": "Only a not-found result on an ephemeral listener exits successfully. A timeout or any other error is logged, and the listener still attempts to retrieve the job.",
+            "support": [
+              [
+                1,
+                711,
+                722
+              ],
+              [
+                1,
+                723,
+                728
+              ],
+              [
+                4,
+                435,
+                445
+              ],
+              [
+                5,
+                443,
+                453
+              ],
+              [
+                6,
+                730,
+                740
+              ]
+            ]
+          },
+          {
+            "id": "ack-attempt-five-second-bound",
+            "when": "A listener attempts to acknowledge a referenced job.",
+            "expect": "The attempt ends after at most five seconds or when the supplied cancellation token is cancelled, whichever comes first.",
+            "support": [
+              [
+                4,
+                435,
+                445
+              ],
+              [
+                5,
+                443,
+                453
+              ]
+            ]
+          }
+        ]
+      },
+      "prompt_tokens": 5238,
+      "completion_tokens": 8991,
+      "reasoning_tokens": 8825
+    },
+    "4ccda13a5abf25e23c608c0445c2c5af31deff3dcaa3143c403c7aea2da5e730": {
+      "proposal": {
+        "reviews": [
+          {
+            "id": "ack-failure-only-missing-ephemeral-exits",
+            "decision": "keep",
+            "challenge": "I varied listener type and failure: a persistent listener receiving not-found, and an ephemeral listener encountering a timeout, both miss the special not-found catch and enter the generic log-and-continue path.",
+            "prediction": "On an ephemeral runner whose acknowledgement times out while the loop token remains live, the timeout is logged and the runner still calls GetJobMessageAsync for the request instead of returning success."
+          },
+          {
+            "id": "ack-attempt-five-second-bound",
+            "decision": "drop",
+            "challenge": "The five-second timer only cancels the linked token passed to AcknowledgeRunnerRequestAsync. If that call ignores cancellation or never returns, the await can exceed five seconds, so the source does not establish an upper bound on when the attempt ends or a guaranteed termination on caller cancellation.",
+            "prediction": ""
+          }
+        ]
+      },
+      "prompt_tokens": 8543,
+      "completion_tokens": 7568,
+      "reasoning_tokens": 7383
+    },
+    "55cf9b216748fafa2dd5a2d025dd9bbc35b47088e836fbf5e5783dff217a01c2": {
+      "proposal": {
+        "rules": [
+          {
+            "id": "earliest-marker-chooses-record-form",
+            "when": "A nonempty environment-file line is parsed as a record.",
+            "expect": "Whichever of `=` or `<<` occurs first chooses assignment or heredoc form, and the first occurrence splits it; the remainder stays literal. Heredoc requires nonempty name and delimiter; a line with neither marker is invalid.",
+            "support": [
+              [
+                1,
+                391,
+                397
+              ],
+              [
+                1,
+                403,
+                404
+              ],
+              [
+                1,
+                408,
+                416
+              ],
+              [
+                1,
+                436,
+                438
+              ],
+              [
+                21,
+                492,
+                494
+              ]
+            ]
+          },
+          {
+            "id": "heredoc-delimiter-is-exact-line",
+            "when": "A heredoc record has been recognized and its subsequent lines are read.",
+            "expect": "A line exactly equal to the delimiter ends the value; every other line, including one containing `=` or `<<`, stays literal with interior line breaks retained. Reaching EOF before a delimiter rejects the record.",
+            "support": [
+              [
+                1,
+                417,
+                428
+              ],
+              [
+                1,
+                430,
+                434
+              ],
+              [
+                21,
+                467,
+                470
+              ]
+            ]
+          }
+        ]
+      },
+      "prompt_tokens": 6008,
+      "completion_tokens": 10507,
+      "reasoning_tokens": 10230
+    },
+    "76043a7b825632f72bdb12a85d96825ab3924668f5605f967a8e0116b0a61b64": {
+      "proposal": {
+        "rules": [
+          {
+            "id": "summary-refusals-do-not-fail-command",
+            "when": "A summary file is missing, empty, or larger than 1,048,576 bytes.",
+            "expect": "Missing or empty files record no error. An oversized file records a size error and is skipped. None of these refusals marks the file command failed, whereas an exception escaping another file command marks it failed.",
+            "support": [
+              [
+                1,
+                232,
+                235
+              ],
+              [
+                1,
+                240,
+                245
+              ],
+              [
+                1,
+                247,
+                250
+              ],
+              [
+                1,
+                252,
+                253
+              ],
+              [
+                6,
+                77,
+                88
+              ]
+            ]
+          },
+          {
+            "id": "masked-summary-dual-upload",
+            "when": "A nonempty summary within the size limit is processed.",
+            "expect": "The runner queues its masked copy as the step summary. If a results endpoint exists, it also queues that same copy to the results receiver under the same attachment identity; otherwise only the step summary is queued.",
+            "support": [
+              [
+                1,
+                258,
+                267
+              ],
+              [
+                1,
+                269,
+                275
+              ],
+              [
+                1,
+                278,
+                285
+              ],
+              [
+                7,
+                1143,
+                1147
+              ]
+            ]
+          }
+        ]
+      },
+      "prompt_tokens": 4871,
+      "completion_tokens": 10330,
+      "reasoning_tokens": 10110
+    },
+    "9648e573b06cedfb1e4021b98924e3955221596b64921db1c1d3cb09b43019e4": {
+      "proposal": {
+        "reviews": [
+          {
+            "id": "earliest-marker-chooses-record-form",
+            "decision": "keep",
+            "challenge": "Tried `=v`: it is accepted as an assignment with an empty name because the nonempty check applies to the whole line, not the key. That boundary does not contradict the claim, which requires nonempty names only for heredoc records.",
+            "prediction": "For `A=x<<Y`, the earlier `=` makes this an assignment with value `x<<Y`; for `A<<D=E`, the earlier `<<` makes this a heredoc whose delimiter is `D=E`."
+          },
+          {
+            "id": "heredoc-delimiter-is-exact-line",
+            "decision": "keep",
+            "challenge": "Tried a delimiter at EOF without a trailing newline: it still closes the record because equality is checked before the newline check. A final non-delimiter line without a newline is rejected instead.",
+            "prediction": "For `A<<END\\nx=y\\np<<q\\nEND`, A is exactly `x=y\\np<<q`; a subsequent line `END ` with a space does not close the record."
+          }
+        ]
+      },
+      "prompt_tokens": 9214,
+      "completion_tokens": 9372,
+      "reasoning_tokens": 9134
+    },
+    "b0820f12bd3bdab61b1917bb3be2134c5b9eb300f00e299aa925ac7b03c735b8": {
+      "proposal": {
+        "reviews": [
+          {
+            "id": "secret-withholding-is-local",
+            "decision": "keep",
+            "challenge": "A secret-bearing output is omitted only after the full mapping evaluates successfully; if evaluation itself throws, no per-value filtering occurs. Withholding a masked URL likewise leaves the previously assigned URL untouched rather than clearing it.",
+            "prediction": "If one output evaluates to a nonempty value changed by masking and a sibling evaluates to an ordinary value, the first is omitted with a warning, the second is published, and the job result remains unchanged by the omission."
+          },
+          {
+            "id": "job-output-evaluation-atomic-failure",
+            "decision": "keep",
+            "challenge": "An output-evaluation exception does not stop finalization: environment URL evaluation still runs afterward. The atomicity claim applies only to the job-output mapping, not to other finalization work.",
+            "prediction": "If job-output evaluation throws while a safe environment URL is configured, no value from that output mapping is published, Failed is merged into the job result, the URL is still evaluated and assigned, and completion reports Failed."
+          }
+        ]
+      },
+      "prompt_tokens": 8656,
+      "completion_tokens": 2886,
+      "reasoning_tokens": 2670
+    },
+    "b94f962cef64a39e65c47c1a280f026e786a108770cc784c5a825564ed9ed756": {
+      "proposal": {
+        "reviews": [
+          {
+            "id": "summary-refusals-do-not-fail-command",
+            "decision": "keep",
+            "challenge": "An oversized summary logs an error and returns normally, so the file-command orchestration catch is not reached and CommandResult remains untouched. Only an exception that actually escapes a file command triggers failure.",
+            "prediction": "If a summary file is deleted or is zero bytes, attachment is skipped without an error annotation and the command result does not become failed; if another file command then throws, ProcessFiles records failure."
+          },
+          {
+            "id": "masked-summary-dual-upload",
+            "decision": "keep",
+            "challenge": "If system.github.results_endpoint is present but empty, the non-null check still takes the dual-upload branch, so a nonempty endpoint value is not required.",
+            "prediction": "With a maskable nonempty summary and no results-endpoint variable, the runner queues only the scrubbed copy as the step summary, under the step or embedded identity; no results upload is queued."
+          }
+        ]
+      },
+      "prompt_tokens": 8084,
+      "completion_tokens": 2577,
+      "reasoning_tokens": 2368
+    },
+    "bd066693966641fe8c2193f3383722895aa74ac758a657c7b4c8e70df4c37d1c": {
+      "proposal": {
+        "reviews": [
+          {
+            "id": "shell-template-rejected-before-script-mode",
+            "decision": "drop",
+            "challenge": "ContainerHookManager never accepts a caller-supplied shell template: it computes `shell` with GetDefaultShellForScript and passes the hook `path`, then calls the handler. Thus the claimed container-hook case is unreachable; the remaining pre-execution rejection also largely restates the existing custom-shell-missing-slot promise.",
+            "prediction": "A container hook runs its configured hook path with a runner-selected default shell; no supplied shell template exists that could omit `{0}`."
+          },
+          {
+            "id": "script-path-source-by-step-mode",
+            "decision": "keep",
+            "challenge": "An action step that also provides a `path` input still ignores it in favor of the generated temporary path; a non-action script with an empty path fails via NotNullOrEmpty even earlier. Neither breaks the split.",
+            "prediction": "A container hook with an existing `path` gets that path substituted for `{0}`; a non-action invocation missing `path` aborts before substitution or execution."
+          }
+        ]
+      },
+      "prompt_tokens": 8794,
+      "completion_tokens": 15275,
+      "reasoning_tokens": 15051
+    },
+    "bed22eb0b8a5cc88a59aebdd69583dcba8a8680ca3310ef9790a677c4ee54ff0": {
+      "proposal": {
+        "rules": [
+          {
+            "id": "shell-template-rejected-before-script-mode",
+            "when": "A nonstandard shell template omits `{0}`, including when supplied for a container hook.",
+            "expect": "The handler rejects it before generating an action script or running a supplied hook script.",
+            "support": [
+              [
+                1,
+                243,
+                245
+              ],
+              [
+                6,
+                281,
+                284
+              ],
+              [
+                2,
+                147,
+                152
+              ],
+              [
+                2,
+                163,
+                167
+              ]
+            ]
+          },
+          {
+            "id": "script-path-source-by-step-mode",
+            "when": "A shell template has resolved and is used to run an action step or a non-action script.",
+            "expect": "For an action step, `{0}` receives a newly generated temporary script path. For a non-action script, `{0}` receives the required `path` input; a missing path is rejected before substitution.",
+            "support": [
+              [
+                6,
+                247,
+                252
+              ],
+              [
+                6,
+                257,
+                267
+              ],
+              [
+                2,
+                147,
+                152
+              ],
+              [
+                2,
+                163,
+                167
+              ]
+            ]
+          }
+        ]
+      },
+      "prompt_tokens": 5550,
+      "completion_tokens": 22949,
+      "reasoning_tokens": 22756
+    },
+    "c2223b1898787536ce3aee7d8c7f0db3589222443b1a552f88f6759da4c6eeb2": {
+      "proposal": {
+        "reviews": [
+          {
+            "id": "dedupe-action-cleanup-registration",
+            "decision": "revise",
+            "challenge": "The dedupe stores are separate for top-level and embedded contexts: the same action identity registered once at top level and once inside a composite is handled in both branches, so the original wording could imply a job-wide dedupe that does not occur.",
+            "prediction": "If action A with post work runs twice at top level, only the first registration queues cleanup with its cleanup condition; if A also runs inside a composite, that embedded registration is stored separately and is not suppressed by the top-level one.",
+            "revision": {
+              "id": "dedupe-action-cleanup-registration",
+              "when": "An action with post work runs its Pre or Main stage, or the same action identity is registered again in the same top-level or embedded registry.",
+              "expect": "Cleanup is registered before the action body using the action's cleanup condition. Within either top-level or embedded registration, a repeated action identity is ignored and the first condition remains; the two registries are separate.",
+              "support": [
+                [
+                  4,
+                  113,
+                  116
+                ],
+                [
+                  4,
+                  128,
+                  136
+                ],
+                [
+                  1,
+                  338,
+                  349
+                ],
+                [
+                  1,
+                  353,
+                  364
+                ],
+                [
+                  1,
+                  369,
+                  369
+                ]
+              ]
+            }
+          },
+          {
+            "id": "settle-background-before-cleanup",
+            "decision": "keep",
+            "challenge": "I tried a background step with continue-on-error and one explicitly awaited by a foreground step. The tolerated failure is converted to a successful result before the wait result is checked, and the awaited step has already completed before the foreground queue empties; neither lets cleanup precede remaining unawaited background work.",
+            "prediction": "If cleanup A then B are registered while an untolerated background step is unawaited and then fails, the runner merges Failed before draining the cleanup stack, then queues B ahead of A; neither is considered until that background step has finished."
+          }
+        ]
+      },
+      "prompt_tokens": 8082,
+      "completion_tokens": 17280,
+      "reasoning_tokens": 16824
+    },
+    "dde7a3ba83b6bb829c3b6edf4656be56e1dac0ffd8a1945c06fb361376a69ceb": {
+      "proposal": {
+        "reviews": [
+          {
+            "id": "unknown-clean-preserves-directories",
+            "decision": "revise",
+            "challenge": "The default branch is sound, but the cited comparisons cover only All and Resources; Outputs is also matched ignoring case at line 90, so the original universal claim is not fully supported by its ranges.",
+            "prediction": "With Clean set to an unrecognized value such as None, no cleanup branch runs: existing pipeline contents remain and only missing pipeline and workspace directories are created.",
+            "revision": {
+              "id": "unknown-clean-preserves-directories",
+              "when": "A workspace cleanup value is supplied or omitted.",
+              "expect": "All, Resources, or Outputs, matched ignoring case, selects that cleanup. Any other value deletes no directories and creates the pipeline and workspace directories only when missing; existing directories are untouched.",
+              "support": [
+                [
+                  1,
+                  65,
+                  65
+                ],
+                [
+                  1,
+                  79,
+                  90
+                ],
+                [
+                  1,
+                  104,
+                  110
+                ],
+                [
+                  1,
+                  112,
+                  116
+                ],
+                [
+                  6,
+                  186,
+                  197
+                ]
+              ]
+            }
+          },
+          {
+            "id": "cleanup-recreates-selected-paths",
+            "decision": "revise",
+            "challenge": "Outputs starts by enumerating the pipeline directory without creating or guarding it. If that directory is absent, preparation throws before any cleanup, so the rule's completed-cleanup outcome does not hold.",
+            "prediction": "With Outputs selected and the pipeline directory removed, preparation fails during directory enumeration rather than recreating it; a missing tracked repository also remains absent because cleaning never completes.",
+            "revision": {
+              "id": "cleanup-recreates-selected-paths",
+              "when": "Cleanup is All, Resources, or Outputs on a reused workspace.",
+              "expect": "All deletes then recreates the pipeline and workspace directories; Resources does the same for every tracked repository directory, even if missing. Outputs does not recreate tracked repositories, so a missing one stays missing, and fails if the pipeline directory is absent.",
+              "support": [
+                [
+                  1,
+                  65,
+                  71
+                ],
+                [
+                  1,
+                  73,
+                  77
+                ],
+                [
+                  1,
+                  79,
+                  89
+                ],
+                [
+                  1,
+                  90,
+                  101
+                ],
+                [
+                  6,
+                  186,
+                  197
+                ]
+              ]
+            }
+          }
+        ]
+      },
+      "prompt_tokens": 8659,
+      "completion_tokens": 11557,
+      "reasoning_tokens": 11034
+    },
+    "e12471a0f0727f38ba6236c932ef9214dc33af072af4b60f7a9145ba065dd1ba": {
+      "proposal": {
+        "rules": [
+          {
+            "id": "unknown-clean-preserves-directories",
+            "when": "A workspace cleanup value is selected, including no value or an unrecognized value.",
+            "expect": "A case-insensitive match to a recognized cleanup value activates that cleanup. Any other value deletes nothing and creates missing pipeline and workspace directories without altering existing ones.",
+            "support": [
+              [
+                1,
+                65,
+                65
+              ],
+              [
+                1,
+                79,
+                79
+              ],
+              [
+                1,
+                104,
+                110
+              ],
+              [
+                1,
+                112,
+                116
+              ],
+              [
+                6,
+                186,
+                197
+              ]
+            ]
+          },
+          {
+            "id": "cleanup-recreates-selected-paths",
+            "when": "The selected cleanup is All, Resources, or Outputs.",
+            "expect": "All and Resources delete and recreate every selected directory, so it exists afterward even if missing beforehand. Outputs creates nothing, so a tracked repository missing beforehand stays missing.",
+            "support": [
+              [
+                1,
+                65,
+                71
+              ],
+              [
+                1,
+                73,
+                77
+              ],
+              [
+                1,
+                79,
+                89
+              ],
+              [
+                1,
+                90,
+                101
+              ],
+              [
+                6,
+                186,
+                197
+              ]
+            ]
+          }
+        ]
+      },
+      "prompt_tokens": 5208,
+      "completion_tokens": 14447,
+      "reasoning_tokens": 14246
+    },
+    "f714975ef0b122e7f86f2cb8aa8266bae7d2d50b6e6bcee09a0c487e1daaaf97": {
+      "proposal": {
+        "rules": [
+          {
+            "id": "dedupe-action-cleanup-registration",
+            "when": "An action with post work enters Pre or Main, or the same action is registered again.",
+            "expect": "Cleanup is registered before the action body runs using its cleanup condition. Repeating the action identity in the job’s top-level or embedded registrations adds no cleanup; the first condition is kept.",
+            "support": [
+              [
+                4,
+                113,
+                116
+              ],
+              [
+                4,
+                128,
+                136
+              ],
+              [
+                1,
+                338,
+                349
+              ],
+              [
+                1,
+                352,
+                363
+              ]
+            ]
+          },
+          {
+            "id": "settle-background-before-cleanup",
+            "when": "The job has no foreground steps left but unawaited background steps remain and cleanup steps are registered.",
+            "expect": "The runner waits for those background steps and merges any non-success into the job result before moving registered cleanup steps to the job queue; cleanup does not overtake background work.",
+            "support": [
+              [
+                2,
+                57,
+                68
+              ],
+              [
+                2,
+                71,
+                74
+              ],
+              [
+                1,
+                363,
+                370
+              ]
+            ]
+          }
+        ]
+      },
+      "prompt_tokens": 4904,
+      "completion_tokens": 8522,
+      "reasoning_tokens": 8317
+    }
+  }
+}

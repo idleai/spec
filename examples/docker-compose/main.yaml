@@ -33,6 +33,48 @@ contracts:
         links:
           - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/cmd/compose/compose.go#L637-L641
           - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/cmd/compose/compose.go#L766-L773
+  upCompatibility:
+    inputs: {abort-on-container-exit: Flag, abort-on-container-failure: Flag,
+      always-recreate-deps: Flag, attach: 'Text[]', attach-dependencies: Flag,
+      build: Flag, detach: Flag, exit-code-from: Text, force-recreate: Flag,
+      no-build: Flag, no-recreate: Flag, renew-anon-volumes: Flag,
+      wait: Flag, wait-timeout: Integer, watch: Flag}
+    checks:
+      reject-conflicting-options:
+        expect: Reject incompatible up options before creating or starting containers. Compatible flags
+          still require a valid project.
+        basis: proposed
+      up-exit-policy:
+        when: The operator names a service with --exit-code-from.
+        expect: Imply --abort-on-container-exit unless --abort-on-container-failure was selected.
+        basis: proposed
+      up-abort:
+        when: Both --abort-on-container-exit and --abort-on-container-failure are set.
+        expect: Reject the combination. Choose either any exit or failures only.
+        basis: proposed
+      reject-conflicting-options-attached-wait:
+        when: The operator selects --wait, --detach or both.
+        expect: Reject --attach, --attach-dependencies, --watch and either abort mode, including an
+          implied one.
+        basis: proposed
+      up-timeout:
+        when: The operator supplies --wait-timeout.
+        expect: Reject negative values. Zero and positive values pass this check.
+        basis: proposed
+      up-attach:
+        when: The operator supplies --attach.
+        expect: Reject --attach-dependencies.
+        basis: proposed
+        links:
+          - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/cmd/compose/up.go#L125-L133
+      up-build:
+        when: The operator selects --no-build.
+        expect: Reject either --build or --watch in the same invocation.
+        basis: proposed
+      reject-conflicting-options-conflicting-recreate:
+        when: The operator selects --no-recreate.
+        expect: Reject any of --force-recreate, --always-recreate-deps or --renew-anon-volumes.
+        basis: proposed
 
 features:
   configure-project:
@@ -249,6 +291,11 @@ features:
             basis: documented
             links:
               - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/dependency_wait.go#L217-L228
+          optional-deadline:
+            when: The wait for an optional dependency reaches its own timeout.
+            expect: Warn and skip that dependency if the caller still has time. If the caller’s
+              deadline has expired, report the timeout instead.
+            basis: proposed
         actions:
           skipDependency:
             kind: command
@@ -588,7 +635,7 @@ features:
       reject-conflicting-options:
         as: operator
         story: Catch incompatible CLI options before changing a running project.
-        inputs: {wait: Flag, attach: Flag, forceRecreate: Flag, noRecreate: Flag}
+        inputs: {wait: Flag, attach: 'Text[]', force-recreate: Flag, no-recreate: Flag}
         returns: validate-up
         steps:
           - validate-up:
@@ -596,26 +643,14 @@ features:
               inputs:
                 wait: {input: wait}
                 attach: {input: attach}
-                forceRecreate: {input: forceRecreate}
-                noRecreate: {input: noRecreate}
+                force-recreate: {input: force-recreate}
+                no-recreate: {input: no-recreate}
               expect: {check: reject-conflicting-options}
-        checks:
-          reject-conflicting-options:
-            expect: An independent wait or force-recreate option can be used with compatible flags.
-            basis: documented
-          reject-conflicting-options-attached-wait:
-            when: An explicit attach list is combined with --wait.
-            expect: Reject the invocation before starting containers.
-            basis: documented
-          reject-conflicting-options-conflicting-recreate:
-            when: Force and no-recreate are both requested.
-            expect: Report the incompatible flags.
-            basis: documented
         actions:
           validateUp:
             kind: query
             allow: [operator]
-            inputs: {wait: Flag, attach: Flag, forceRecreate: Flag, noRecreate: Flag}
+            with: [upCompatibility]
             result: Valid
             errors: {attached_wait: reject-conflicting-options-attached-wait, conflicting_recreate: reject-conflicting-options-conflicting-recreate}
 
@@ -679,30 +714,30 @@ features:
         as: operator
         story: Reject the invocation before starting containers.
         when: An explicit attach list is combined with --wait.
-        inputs: {wait: Flag, attach: Flag, forceRecreate: Flag, noRecreate: Flag}
+        inputs: {wait: Flag, attach: 'Text[]', force-recreate: Flag, no-recreate: Flag}
         steps:
           - attempt:
               perform: validateUp
               inputs:
                 wait: {input: wait}
                 attach: {input: attach}
-                forceRecreate: {input: forceRecreate}
-                noRecreate: {input: noRecreate}
+                force-recreate: {input: force-recreate}
+                no-recreate: {input: no-recreate}
               expect: {error: attached_wait}
 
       reject-conflicting-options-on-conflictingRecreate:
         as: operator
         story: Report the incompatible flags.
         when: Force and no-recreate are both requested.
-        inputs: {wait: Flag, attach: Flag, forceRecreate: Flag, noRecreate: Flag}
+        inputs: {wait: Flag, attach: 'Text[]', force-recreate: Flag, no-recreate: Flag}
         steps:
           - attempt:
               perform: validateUp
               inputs:
                 wait: {input: wait}
                 attach: {input: attach}
-                forceRecreate: {input: forceRecreate}
-                noRecreate: {input: noRecreate}
+                force-recreate: {input: force-recreate}
+                no-recreate: {input: no-recreate}
               expect: {error: conflicting_recreate}
     uses: [validate-project, select-services]
 
@@ -1014,7 +1049,7 @@ features:
         when: The service declares pre_start hooks.
         checks:
           hook-order:
-            when: The service starts with no replica already running.
+            when: At least one replica will start and no ordinary replica is running.
             expect: Run the hooks once in declaration order before the first replica starts.
             basis: observed
             links:
@@ -1045,7 +1080,7 @@ features:
               - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/reconcile.go#L1426-L1443
               - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/reconcile.go#L1681-L1686
           unsupported-per-replica:
-            when: Any hook requests per_replica, even the last one.
+            when: The hook sequence is needed and any entry requests per_replica, even the last one.
             expect: Reject the entire sequence before running the first hook. Identify the unsupported entry.
             basis: observed
             links:
@@ -1094,6 +1129,16 @@ features:
               - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/reconcile.go#L1114-L1119
               - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/down.go#L589-L601
               - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/down.go#L611-L618
+          bypass-hook-validation:
+            when: A running replica survives up, or the requested scale is zero.
+            expect: Skip pre_start for the service. An unsupported per_replica entry does not block
+              this operation because the sequence never starts.
+            basis: proposed
+          partial-hook-failure:
+            when: The first setup hook succeeds but the next hook lacks a prepared container.
+            expect: Compose has already tried to remove the first hook’s container. Stop at the missing
+              hook. No later hook runs and the service does not start.
+            basis: proposed
 
       prepare-then-serve:
         as: operator
@@ -1281,6 +1326,11 @@ features:
               - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/up.go#L203-L210
               - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/dependency_wait.go#L275-L294
               - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/dependency_wait.go#L198-L210
+          replica-health:
+            when: A required service has several replicas and must satisfy service_healthy.
+            expect: All replicas must be healthy in the same poll. Keep waiting while any are starting.
+              An unhealthy or exited replica fails the check even when another is still starting.
+            basis: proposed
         actions:
           upAndWait:
             kind: command
@@ -1324,7 +1374,7 @@ features:
           shrink-replicas:
             when: A service scales down.
             expect: Remove replicas that need recreation first, then the highest numbers within each
-              group. If only replica 1 is outdated, it goes before replica 3.
+              group. For equal numbers, remove the older container first.
             basis: observed
             links:
               - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/reconcile.go#L2302-L2309
@@ -1348,6 +1398,17 @@ features:
             links:
               - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/reconcile.go#L876-L888
               - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/reconcile.go#L923-L930
+          scale-without-recreation:
+            when: The operator shrinks a service with --no-recreate.
+            expect: Keep the lowest replica numbers regardless of configuration drift. When only
+              replica 1 is outdated, shrinking 1, 2 and 3 to two removes 3. Normal recreation would
+              remove 1.
+            basis: proposed
+          fixed-container-name:
+            when: A service managed by Compose sets container_name and requests more than one replica.
+            expect: Reject the scale request and identify both the service and the fixed name. A
+              provider-backed service delegates scaling to its provider.
+            basis: proposed
         actions:
           scaleService:
             kind: command
@@ -1691,6 +1752,18 @@ features:
             links:
               - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/cmd/compose/up.go#L185-L187
               - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/up.go#L430-L438
+          abort-only-on-failure:
+            when: An attached up combines --exit-code-from with --abort-on-container-failure.
+            expect: A successful exit leaves the other containers running. The first failed exit
+              triggers shutdown, even if the selected service already exited successfully.
+            basis: proposed
+          selected-exit-status:
+            when: An attached up uses --exit-code-from with the default abort policy and collects other
+              errors.
+            expect: Use the first exit from the selected service. A nonzero status takes priority and
+              includes the other errors in its message. With zero status the collected errors still
+              fail the command.
+            basis: proposed
         actions:
           runTestStack:
             kind: command
@@ -2196,8 +2269,31 @@ features:
               expect: {check: initial-sync}
         checks:
           initial-sync:
-            expect: Initial synchronization excludes the Dockerfile and Compose files from the copied set.
+            expect: Skip standard Compose files, Dockerfile and files with the configured Dockerfile’s
+              basename.
             basis: documented
+          initial-include:
+            when: A watch rule sets both initial_sync and an include list.
+            expect: Initial sync applies ignores but skips the include filter. A file outside the list
+              can be copied at startup. Later edits to it do not trigger this rule.
+            basis: proposed
+          watch-bind-mount:
+            when: A bind mount covers all or part of a sync rule’s source.
+            expect: If the mount covers the watch root, warn and skip both initial sync and monitoring
+              for this rule. If it covers only a subdirectory, skip that subtree during initial sync
+              and copy eligible siblings.
+            basis: proposed
+          sync-target-path:
+            when: A watch rule initially copies a single file or a directory.
+            expect: A file goes directly to the configured target. A directory preserves relative
+              paths. With src as the root and /app as the target, src/lib/a.js lands at /app/lib/a.js.
+            basis: proposed
+          source-disappears:
+            when: A source file selected for initial sync disappears before Compose checks it for
+              transfer.
+            expect: Try to remove its mapped target in each regular service container. A watch root
+              missing at the first scan fails watch setup before this transfer begins.
+            basis: proposed
         actions:
           initialSync:
             kind: command
@@ -2546,6 +2642,17 @@ features:
             basis: observed
             links:
               - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/cmd/compose/down.go#L51-L55
+          stop-through-dependencies:
+            when: Web depends on API, which depends on the database. The operator runs stop web db.
+            expect: Leave API running. Stop every web replica before stopping the database, even though
+              API was omitted.
+            basis: proposed
+          orphan-order:
+            when: The operator runs down --remove-orphans.
+            expect: Finish tearing down the selected services before stopping and removing remaining
+              orphans. For an unselected service, only exited or dead one-off containers count as
+              orphans.
+            basis: proposed
         actions:
           stopProject:
             kind: command
@@ -3038,7 +3145,7 @@ features:
             with: [invocation, projectFlags]
             inputs: {remove-orphans: Flag, rmi: Text, timeout: Integer, volumes: Flag}
             checks: [volume-lifetime, dependent-first, remove-orphans, invalid-image-removal,
-              cleanup-after-failure, teardown-scope]
+              cleanup-after-failure, teardown-scope, orphan-order]
             links:
               - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/docs/reference/docker_compose_down.yaml#L1-L93
           cli.events:
@@ -3166,7 +3273,7 @@ features:
             with: [invocation]
             inputs: {no-deps: Flag}
             checks: [resize-service, preserve-dependency-count, provider-scale,
-              scale-with-running-replica, shrink-replicas, grow-replicas]
+              scale-with-running-replica, shrink-replicas, grow-replicas, fixed-container-name]
             links:
               - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/docs/reference/docker_compose_scale.yaml#L1-L35
           cli.start:
@@ -3174,7 +3281,7 @@ features:
             with: [invocation]
             inputs: {wait: Flag, wait-timeout: Integer}
             checks: [start-created, required-services-first, hook-order, missing-hook-runner,
-              duplicate-hook-runners, failed-setup]
+              duplicate-hook-runners, failed-setup, partial-hook-failure]
             links:
               - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/docs/reference/docker_compose_start.yaml#L1-L46
           cli.stats:
@@ -3189,7 +3296,8 @@ features:
             extends: cliCommand
             with: [invocation]
             inputs: {timeout: Integer}
-            checks: [retained, immediate-shutdown, teardown-scope, dependent-first]
+            checks: [retained, immediate-shutdown, teardown-scope, dependent-first,
+              stop-through-dependencies]
             links:
               - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/docs/reference/docker_compose_stop.yaml#L1-L37
           cli.top:
@@ -3206,21 +3314,22 @@ features:
               - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/docs/reference/docker_compose_unpause.yaml#L1-L24
           cli.up:
             extends: cliCommand
-            with: [invocation, projectFlags]
-            inputs: {abort-on-container-exit: Flag, abort-on-container-failure: Flag,
-              always-recreate-deps: Flag, attach: 'Text[]', attach-dependencies: Flag, build: Flag,
-              detach: Flag, exit-code-from: Text, force-recreate: Flag, menu: Flag, no-attach: 'Text[]',
-              no-build: Flag, no-color: Flag, no-deps: Flag, no-log-prefix: Flag, no-recreate: Flag,
-              no-start: Flag, pull: Text, quiet-build: Flag, quiet-pull: Flag, remove-orphans: Flag,
-              renew-anon-volumes: Flag, scale: 'Text[]', timeout: Integer, timestamps: Flag, wait: Flag,
-              wait-timeout: Integer, watch: Flag, 'yes': Flag}
+            with: [invocation, projectFlags, upCompatibility]
+            inputs: {menu: Flag, no-attach: 'Text[]', no-color: Flag, no-deps: Flag,
+              no-log-prefix: Flag, no-start: Flag, pull: Text, quiet-build: Flag,
+              quiet-pull: Flag, remove-orphans: Flag, scale: 'Text[]', timeout: Integer,
+              timestamps: Flag, 'yes': Flag}
             checks: [old-config, new-config, wait-for-startup, wait-for-startup-timeout,
               return-test-status, required-services-first, optional, optional-service-readiness,
               readiness-window, readiness-cancelled, hook-order, missing-hook-runner,
               duplicate-hook-runners, unsupported-per-replica, hook-cannot-start, failed-setup,
               interrupted-setup, successful-setup, cleanup-after-failure, prepare-job-image,
               reuse-job-schedule, watch-start-failure, stop-after-test, shared-requirement,
-              no-local-replicas, health-check-required, local-build-image, shrink-replicas, grow-replicas]
+              no-local-replicas, health-check-required, local-build-image, shrink-replicas,
+              grow-replicas, abort-only-on-failure, selected-exit-status, bypass-hook-validation,
+              partial-hook-failure, fixed-container-name, optional-deadline, replica-health,
+              scale-without-recreation, initial-sync, initial-include, watch-bind-mount,
+              sync-target-path, source-disappears]
             links:
               - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/docs/reference/docker_compose_up.yaml#L1-L365
           cli.version:
@@ -3245,7 +3354,8 @@ features:
             extends: cliCommand
             with: [invocation]
             inputs: {no-up: Flag, prune: Flag, quiet: Flag}
-            checks: [start-watch]
+            checks: [start-watch, initial-sync, initial-include, watch-bind-mount,
+              sync-target-path, source-disappears]
             links:
               - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/docs/reference/docker_compose_watch.yaml#L1-L57
 

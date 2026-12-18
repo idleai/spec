@@ -267,6 +267,10 @@ sources:
       - reject-conflicting-options
       - reject-conflicting-options-attached-wait
       - reject-conflicting-options-conflicting-recreate
+      - up-exit-policy
+      - up-abort
+      - up-timeout
+      - up-build
   validateflagswait:
     title: ValidateFlagsWait
     kind: test
@@ -686,6 +690,247 @@ sources:
     kind: code
     url: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/cmd/compose/config_test.go#L322-L432
     supports: [provider-images, volume-images]
+
+  replica-health:
+    title: dependency_wait.go lines 298–310
+    kind: code
+    url: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/dependency_wait.go#L298-L310
+    supports: [replica-health]
+    basis: proposed
+  replica-health-2:
+    title: dependency_wait.go lines 321–335
+    kind: code
+    url: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/dependency_wait.go#L321-L335
+    supports: [replica-health]
+    basis: proposed
+  optional-deadline:
+    title: dependency_wait.go lines 144–151
+    kind: code
+    url: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/dependency_wait.go#L144-L151
+    supports: [optional-deadline]
+    basis: proposed
+  scale-without-recreation:
+    title: create.go lines 140–147
+    kind: code
+    url: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/cmd/compose/create.go#L140-L147
+    supports: [scale-without-recreation]
+    basis: proposed
+  scale-without-recreation-2:
+    title: reconcile.go lines 1148–1155
+    kind: code
+    url: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/reconcile.go#L1148-L1155
+    supports: [scale-without-recreation]
+    basis: proposed
+  scale-without-recreation-3:
+    title: reconcile.go lines 2301–2317
+    kind: code
+    url: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/reconcile.go#L2301-L2317
+    supports: [scale-without-recreation]
+    basis: proposed
+  initial-include:
+    title: watch.go lines 179–198
+    kind: code
+    url: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/internal/devwatch/watch.go#L179-L198
+    supports: [initial-include]
+    basis: proposed
+  initial-include-2:
+    title: watch.go lines 361–374
+    kind: code
+    url: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/internal/devwatch/watch.go#L361-L374
+    supports: [initial-include]
+    basis: proposed
+  initial-include-3:
+    title: watch.go lines 788–807
+    kind: code
+    url: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/internal/devwatch/watch.go#L788-L807
+    supports: [initial-include]
+    basis: proposed
+  fixed-container-name:
+    title: service_containers.go lines 59–65
+    kind: code
+    url: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/service_containers.go#L59-L65
+    supports: [fixed-container-name]
+    basis: proposed
+  fixed-container-name-2:
+    title: reconcile.go lines 923–934
+    kind: code
+    url: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/reconcile.go#L923-L934
+    supports: [fixed-container-name]
+    basis: proposed
+  stop-through-dependencies:
+    title: reconcile.go lines 1845–1852
+    kind: code
+    url: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/reconcile.go#L1845-L1852
+    supports: [stop-through-dependencies]
+    basis: proposed
+  stop-through-dependencies-2:
+    title: reconcile.go lines 1862–1872
+    kind: code
+    url: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/reconcile.go#L1862-L1872
+    supports: [stop-through-dependencies]
+    basis: proposed
+  stop-through-dependencies-3:
+    title: reconcile.go lines 1898–1903
+    kind: code
+    url: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/reconcile.go#L1898-L1903
+    supports: [stop-through-dependencies, orphan-order]
+    basis: proposed
+  stop-through-dependencies-4:
+    title: reconcile.go lines 1833–1836
+    kind: code
+    url: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/reconcile.go#L1833-L1836
+    supports: [stop-through-dependencies]
+    basis: proposed
+  orphan-order:
+    title: reconcile.go lines 1929–1936
+    kind: code
+    url: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/reconcile.go#L1929-L1936
+    supports: [orphan-order]
+    basis: proposed
+  orphan-order-2:
+    title: reconcile.go lines 1937–1943
+    kind: code
+    url: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/reconcile.go#L1937-L1943
+    supports: [orphan-order]
+    basis: proposed
+  orphan-order-3:
+    title: reconcile.go lines 1873–1882
+    kind: code
+    url: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/reconcile.go#L1873-L1882
+    supports: [orphan-order]
+    basis: proposed
+  orphan-order-4:
+    title: containers.go lines 171–179
+    kind: code
+    url: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/containers.go#L171-L179
+    supports: [orphan-order]
+    basis: proposed
+  bypass-hook-validation:
+    title: reconcile.go lines 1095–1097
+    kind: code
+    url: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/reconcile.go#L1095-L1097
+    supports: [bypass-hook-validation]
+    basis: proposed
+  bypass-hook-validation-2:
+    title: reconcile.go lines 1114–1118
+    kind: code
+    url: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/reconcile.go#L1114-L1118
+    supports: [bypass-hook-validation]
+    basis: proposed
+  bypass-hook-validation-3:
+    title: pre_start.go lines 117–119
+    kind: code
+    url: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/pre_start.go#L117-L119
+    supports: [bypass-hook-validation]
+    basis: proposed
+  bypass-hook-validation-4:
+    title: reconcile.go lines 1670–1686
+    kind: code
+    url: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/reconcile.go#L1670-L1686
+    supports: [bypass-hook-validation]
+    basis: proposed
+  partial-hook-failure:
+    title: pre_start.go lines 124–134
+    kind: code
+    url: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/pre_start.go#L124-L134
+    supports: [partial-hook-failure]
+    basis: proposed
+  partial-hook-failure-2:
+    title: pre_start.go lines 140–142
+    kind: code
+    url: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/pre_start.go#L140-L142
+    supports: [partial-hook-failure]
+    basis: proposed
+  abort-only-on-failure:
+    title: up.go lines 185–189
+    kind: code
+    url: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/cmd/compose/up.go#L185-L189
+    supports: [abort-only-on-failure]
+    basis: proposed
+  abort-only-on-failure-2:
+    title: up.go lines 351–355
+    kind: code
+    url: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/up.go#L351-L355
+    supports: [abort-only-on-failure]
+    basis: proposed
+  abort-only-on-failure-3:
+    title: up.go lines 604–622
+    kind: code
+    url: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/up.go#L604-L622
+    supports: [abort-only-on-failure]
+    basis: proposed
+  selected-exit-status:
+    title: up.go lines 354–355
+    kind: code
+    url: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/up.go#L354-L355
+    supports: [selected-exit-status]
+    basis: proposed
+  selected-exit-status-2:
+    title: up.go lines 669–675
+    kind: code
+    url: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/up.go#L669-L675
+    supports: [selected-exit-status]
+    basis: proposed
+  selected-exit-status-3:
+    title: up.go lines 431–439
+    kind: code
+    url: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/up.go#L431-L439
+    supports: [selected-exit-status]
+    basis: proposed
+  watch-bind-mount:
+    title: watch.go lines 314–329
+    kind: code
+    url: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/internal/devwatch/watch.go#L314-L329
+    supports: [watch-bind-mount, source-disappears]
+    basis: proposed
+  watch-bind-mount-2:
+    title: watch.go lines 447–457
+    kind: code
+    url: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/internal/devwatch/watch.go#L447-L457
+    supports: [watch-bind-mount]
+    basis: proposed
+  watch-bind-mount-3:
+    title: watch.go lines 846–857
+    kind: code
+    url: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/internal/devwatch/watch.go#L846-L857
+    supports: [watch-bind-mount]
+    basis: proposed
+  sync-target-path:
+    title: watch.go lines 821–834
+    kind: code
+    url: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/internal/devwatch/watch.go#L821-L834
+    supports: [sync-target-path]
+    basis: proposed
+  sync-target-path-2:
+    title: watch.go lines 858–870
+    kind: code
+    url: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/internal/devwatch/watch.go#L858-L870
+    supports: [sync-target-path]
+    basis: proposed
+  source-disappears:
+    title: watch.go lines 464–469
+    kind: code
+    url: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/internal/devwatch/watch.go#L464-L469
+    supports: [source-disappears]
+    basis: proposed
+  source-disappears-2:
+    title: watch.go lines 807–820
+    kind: code
+    url: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/internal/devwatch/watch.go#L807-L820
+    supports: [source-disappears]
+    basis: proposed
+  source-disappears-3:
+    title: tar.go lines 73–91
+    kind: code
+    url: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/internal/sync/tar.go#L73-L91
+    supports: [source-disappears]
+    basis: proposed
+  source-disappears-4:
+    title: tar.go lines 101–115
+    kind: code
+    url: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/internal/sync/tar.go#L101-L115
+    supports: [source-disappears]
+    basis: proposed
 
 notes:
   issue: https://github.com/docker/compose/issues/11474

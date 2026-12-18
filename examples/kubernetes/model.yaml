@@ -1342,6 +1342,169 @@ sources:
     url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/plugin/pkg/admission/limitranger/admission_test.go#L1643-L1747
     supports: [pod-hugepages]
 
+  skip-before-concurrency:
+    title: cronjob_controllerv2.go lines 587–595
+    kind: code
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/pkg/controller/cronjob/cronjob_controllerv2.go#L587-L595
+    supports: [skip-before-concurrency]
+    basis: proposed
+  skip-before-concurrency-2:
+    title: cronjob_controllerv2.go lines 606–610
+    kind: code
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/pkg/controller/cronjob/cronjob_controllerv2.go#L606-L610
+    supports: [skip-before-concurrency]
+    basis: proposed
+  skip-before-concurrency-3:
+    title: cronjob_controllerv2.go lines 611–620
+    kind: code
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/pkg/controller/cronjob/cronjob_controllerv2.go#L611-L620
+    supports: [skip-before-concurrency]
+    basis: proposed
+  skip-before-concurrency-4:
+    title: cronjob_controllerv2.go lines 569–586
+    kind: code
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/pkg/controller/cronjob/cronjob_controllerv2.go#L569-L586
+    supports: [skip-before-concurrency]
+    basis: proposed
+  localhost-node-ports:
+    title: nodeport_addresses.go lines 75–78
+    kind: code
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/pkg/proxy/util/nodeport_addresses.go#L75-L78
+    supports: [localhost-node-ports]
+    basis: proposed
+  localhost-node-ports-2:
+    title: proxier.go lines 307–312
+    kind: code
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/pkg/proxy/nftables/proxier.go#L307-L312
+    supports: [localhost-node-ports]
+    basis: proposed
+  localhost-node-ports-3:
+    title: proxy.go lines 102–110
+    kind: code
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/pkg/proxy/localnodeportproxy/proxy.go#L102-L110
+    supports: [localhost-node-ports]
+    basis: proposed
+  localhost-node-ports-4:
+    title: proxier.go lines 288–292
+    kind: code
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/pkg/proxy/nftables/proxier.go#L288-L292
+    supports: [localhost-node-ports]
+    basis: proposed
+  localhost-node-ports-5:
+    title: proxier.go lines 301–303
+    kind: code
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/pkg/proxy/nftables/proxier.go#L301-L303
+    supports: [localhost-node-ports]
+    basis: proposed
+  localhost-node-ports-6:
+    title: proxier.go lines 1528–1547
+    kind: code
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/pkg/proxy/nftables/proxier.go#L1528-L1547
+    supports: [localhost-node-ports]
+    basis: proposed
+  applyset-manager:
+    title: apply.go lines 1115–1123
+    kind: code
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/staging/src/k8s.io/kubectl/pkg/cmd/apply/apply.go#L1115-L1123
+    supports: [applyset-manager]
+    basis: proposed
+  applyset-manager-2:
+    title: applyset.go lines 528–529
+    kind: code
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/staging/src/k8s.io/kubectl/pkg/cmd/apply/applyset.go#L528-L529
+    supports: [applyset-manager]
+    basis: proposed
+  applyset-manager-3:
+    title: applyset.go lines 460–463
+    kind: code
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/staging/src/k8s.io/kubectl/pkg/cmd/apply/applyset.go#L460-L463
+    supports: [applyset-manager]
+    basis: proposed
+  probe-transport:
+    title: prober.go lines 188–192
+    kind: code
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/pkg/kubelet/prober/prober.go#L188-L192
+    supports: [probe-transport]
+    basis: proposed
+  probe-transport-2:
+    title: prober.go lines 207–216
+    kind: code
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/pkg/kubelet/prober/prober.go#L207-L216
+    supports: [probe-transport]
+    basis: proposed
+  scale-wait:
+    title: scale.go lines 196–200
+    kind: code
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/staging/src/k8s.io/kubectl/pkg/scale/scale.go#L196-L200
+    supports: [scale-wait]
+    basis: proposed
+  scale-wait-2:
+    title: scale.go lines 207–215
+    kind: code
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/staging/src/k8s.io/kubectl/pkg/scale/scale.go#L207-L215
+    supports: [scale-wait]
+    basis: proposed
+  scale-wait-3:
+    title: types.go lines 621–630
+    kind: code
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/staging/src/k8s.io/api/apps/v1/types.go#L621-L630
+    supports: [scale-wait]
+    basis: proposed
+  scale-wait-4:
+    title: scale.go lines 262–265
+    kind: code
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/staging/src/k8s.io/kubectl/pkg/cmd/scale/scale.go#L262-L265
+    supports: [scale-wait]
+    basis: proposed
+  scale-wait-5:
+    title: scale.go lines 288
+    kind: code
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/staging/src/k8s.io/kubectl/pkg/cmd/scale/scale.go#L288
+    supports: [scale-wait]
+    basis: proposed
+  watch-resume-point:
+    title: reflector.go lines 587
+    kind: code
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/staging/src/k8s.io/client-go/tools/cache/reflector.go#L587
+    supports: [watch-resume-point]
+    basis: proposed
+  watch-resume-point-2:
+    title: reflector.go lines 590–600
+    kind: code
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/staging/src/k8s.io/client-go/tools/cache/reflector.go#L590-L600
+    supports: [watch-resume-point]
+    basis: proposed
+  watch-resume-point-3:
+    title: reflector.go lines 603–604
+    kind: code
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/staging/src/k8s.io/client-go/tools/cache/reflector.go#L603-L604
+    supports: [watch-resume-point]
+    basis: proposed
+  watch-resume-point-4:
+    title: reflector.go lines 633–638
+    kind: code
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/staging/src/k8s.io/client-go/tools/cache/reflector.go#L633-L638
+    supports: [watch-resume-point]
+    basis: proposed
+  watch-resume-point-5:
+    title: reflector.go lines 871–876
+    kind: code
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/staging/src/k8s.io/client-go/tools/cache/reflector.go#L871-L876
+    supports: [watch-resume-point]
+    basis: proposed
+  watch-resume-point-6:
+    title: reflector.go lines 1037–1063
+    kind: code
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/staging/src/k8s.io/client-go/tools/cache/reflector.go#L1037-L1063
+    supports: [watch-resume-point]
+    basis: proposed
+  watch-resume-point-7:
+    title: reflector.go lines 1072–1083
+    kind: code
+    url: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/staging/src/k8s.io/client-go/tools/cache/reflector.go#L1072-L1083
+    supports: [watch-resume-point]
+    basis: proposed
+
 notes:
   issue: https://github.com/kubernetes/kubernetes/issues/102959
   question: Can a second Pod appear even though the operator has set the retry limit to zero?

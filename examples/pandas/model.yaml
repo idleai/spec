@@ -4,7 +4,8 @@ types:
   Column: {enum: [orderId, customerId, date, amount]}
   CustomerId: {type: [integer, 'null']}
   Region: {type: [string, 'null']}
-  Validation: {enum: [null, many_to_one]}
+  Validation:
+    enum: [null, one_to_one, '1:1', one_to_many, '1:m', many_to_one, 'm:1', many_to_many, 'm:m']
   OrderFields:
     type: object
     required: [orderId, customerId, amount]
@@ -696,6 +697,115 @@ sources:
     kind: code
     url: https://github.com/pandas-dev/pandas/blob/d83b825eb8320af0bc7a7ba65df299a89f34ff87/pandas/tests/arrays/boolean/test_logical.py#L259-L269
     supports: [incompatible-date-mask]
+
+  missing-key:
+    title: merge.py lines 2200–2205
+    kind: code
+    url: https://github.com/pandas-dev/pandas/blob/d83b825eb8320af0bc7a7ba65df299a89f34ff87/pandas/core/reshape/merge.py#L2200-L2205
+    supports: [missing-key]
+    basis: proposed
+  merge-cardinality:
+    title: merge.py lines 2019–2024
+    kind: code
+    url: https://github.com/pandas-dev/pandas/blob/d83b825eb8320af0bc7a7ba65df299a89f34ff87/pandas/core/reshape/merge.py#L2019-L2024
+    supports: [merge-cardinality]
+    basis: proposed
+  merge-cardinality-2:
+    title: merge.py lines 2026–2031
+    kind: code
+    url: https://github.com/pandas-dev/pandas/blob/d83b825eb8320af0bc7a7ba65df299a89f34ff87/pandas/core/reshape/merge.py#L2026-L2031
+    supports: [merge-cardinality]
+    basis: proposed
+  merge-cardinality-3:
+    title: merge.py lines 2000–2017
+    kind: code
+    url: https://github.com/pandas-dev/pandas/blob/d83b825eb8320af0bc7a7ba65df299a89f34ff87/pandas/core/reshape/merge.py#L2000-L2017
+    supports: [merge-cardinality]
+    basis: proposed
+  merge-cardinality-4:
+    title: merge.py lines 2034–2035
+    kind: code
+    url: https://github.com/pandas-dev/pandas/blob/d83b825eb8320af0bc7a7ba65df299a89f34ff87/pandas/core/reshape/merge.py#L2034-L2035
+    supports: [merge-cardinality]
+    basis: proposed
+  window-callables:
+    title: ewm.py lines 527–534
+    kind: code
+    url: https://github.com/pandas-dev/pandas/blob/d83b825eb8320af0bc7a7ba65df299a89f34ff87/pandas/core/window/ewm.py#L527-L534
+    supports: [window-callables]
+    basis: proposed
+  window-callables-2:
+    title: rolling.py lines 2083–2093
+    kind: code
+    url: https://github.com/pandas-dev/pandas/blob/d83b825eb8320af0bc7a7ba65df299a89f34ff87/pandas/core/window/rolling.py#L2083-L2093
+    supports: [window-callables]
+    basis: proposed
+  window-callables-3:
+    title: expanding.py lines 142–151
+    kind: code
+    url: https://github.com/pandas-dev/pandas/blob/d83b825eb8320af0bc7a7ba65df299a89f34ff87/pandas/core/window/expanding.py#L142-L151
+    supports: [window-callables]
+    basis: proposed
+  unknown-or:
+    title: mask_ops.py lines 58–69
+    kind: code
+    url: https://github.com/pandas-dev/pandas/blob/d83b825eb8320af0bc7a7ba65df299a89f34ff87/pandas/core/ops/mask_ops.py#L58-L69
+    supports: [unknown-or]
+    basis: proposed
+  unknown-xor:
+    title: mask_ops.py lines 118–129
+    kind: code
+    url: https://github.com/pandas-dev/pandas/blob/d83b825eb8320af0bc7a7ba65df299a89f34ff87/pandas/core/ops/mask_ops.py#L118-L129
+    supports: [unknown-xor]
+    basis: proposed
+  unknown-and:
+    title: mask_ops.py lines 185–187
+    kind: code
+    url: https://github.com/pandas-dev/pandas/blob/d83b825eb8320af0bc7a7ba65df299a89f34ff87/pandas/core/ops/mask_ops.py#L185-L187
+    supports: [unknown-and]
+    basis: proposed
+  date-error-first:
+    title: invalid.py lines 186–190
+    kind: code
+    url: https://github.com/pandas-dev/pandas/blob/d83b825eb8320af0bc7a7ba65df299a89f34ff87/pandas/core/ops/invalid.py#L186-L190
+    supports: [date-error-first]
+    basis: proposed
+  date-error-first-2:
+    title: boolean.py lines 397–398
+    kind: code
+    url: https://github.com/pandas-dev/pandas/blob/d83b825eb8320af0bc7a7ba65df299a89f34ff87/pandas/core/arrays/boolean.py#L397-L398
+    supports: [date-error-first]
+    basis: proposed
+  date-error-first-3:
+    title: boolean.py lines 429–430
+    kind: code
+    url: https://github.com/pandas-dev/pandas/blob/d83b825eb8320af0bc7a7ba65df299a89f34ff87/pandas/core/arrays/boolean.py#L429-L430
+    supports: [date-error-first]
+    basis: proposed
+  round-wall-time:
+    title: datetimes.py lines 1639–1644
+    kind: code
+    url: https://github.com/pandas-dev/pandas/blob/d83b825eb8320af0bc7a7ba65df299a89f34ff87/pandas/core/indexes/datetimes.py#L1639-L1644
+    supports: [round-wall-time]
+    basis: proposed
+  round-wall-time-2:
+    title: datetimes.py lines 1652–1654
+    kind: code
+    url: https://github.com/pandas-dev/pandas/blob/d83b825eb8320af0bc7a7ba65df299a89f34ff87/pandas/core/indexes/datetimes.py#L1652-L1654
+    supports: [round-wall-time]
+    basis: proposed
+  round-wall-time-3:
+    title: datetimes.py lines 1656–1667
+    kind: code
+    url: https://github.com/pandas-dev/pandas/blob/d83b825eb8320af0bc7a7ba65df299a89f34ff87/pandas/core/indexes/datetimes.py#L1656-L1667
+    supports: [round-wall-time]
+    basis: proposed
+  round-wall-time-4:
+    title: datetimelike.py lines 2081–2086
+    kind: code
+    url: https://github.com/pandas-dev/pandas/blob/d83b825eb8320af0bc7a7ba65df299a89f34ff87/pandas/core/arrays/datetimelike.py#L2081-L2086
+    supports: [round-wall-time]
+    basis: proposed
 
 notes:
   issue: https://github.com/pandas-dev/pandas/issues/22491
