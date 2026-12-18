@@ -117,6 +117,10 @@ fn compatible(left: &Value, right: &Value, label: &str) -> Result<()> {
 
 fn declarations(root: &Value, view: &mut Value) -> Result<Value> {
     let mut actions = json!({});
+    let contracts = crate::contracts::Contracts::resolve(root, view)?;
+    for contract in root["contracts"].obj().values() {
+        collect_checks(&mut view["checks"], contract)?;
+    }
     collect_checks(&mut view["checks"], &root["product"])?;
     for (name, feature) in root["features"].obj() {
         let mut members: Vec<Value> = feature["flows"]
@@ -133,7 +137,7 @@ fn declarations(root: &Value, view: &mut Value) -> Result<Value> {
             members.push(fid.clone());
         }
         let mut record = json!({"goal":feature["goal"],"flows":members});
-        for field in ["platforms", "checks"] {
+        for field in ["platforms", "checks", "links", "lock", "note"] {
             if feature.has(field) {
                 record[field] = feature[field].clone();
             }
@@ -161,7 +165,8 @@ fn declarations(root: &Value, view: &mut Value) -> Result<Value> {
             }
             for (key, action) in flow["actions"].obj() {
                 ensure!(!actions.has(key), "Duplicate action: {key}");
-                let checks = action_checks(&record, &built, action);
+                let mut checks = action_checks(&record, &built, action);
+                contracts.apply(key, &mut built["actions"][key], &mut checks)?;
                 if !checks.is_empty() {
                     built["actions"][key]["checks"] = Value::Array(checks);
                 }
@@ -256,7 +261,7 @@ impl FlowGraph {
             .ok_or_else(|| anyhow!("Unknown flow {flow}"))
     }
 
-    fn build(view: &Value, actions: &Value) -> Result<Self> {
+    fn build(view: &mut Value, actions: &Value) -> Result<Self> {
         let mut graph = DiGraph::new();
         let flows = &view["flows"];
         let ids: HashMap<_, _> = flows
@@ -290,14 +295,47 @@ impl FlowGraph {
                 }
             }
         }
-        toposort(&graph, None)
+        let order = toposort(&graph, None)
             .map_err(|cycle| anyhow!("Recursive flow composition at {}", graph[cycle.node_id()]))?;
+        // Edges point to callees. Infer exports from the leaves upwards, even
+        // when a flow delegates its result through several later declarations.
+        for node in order.into_iter().rev() {
+            let id = &graph[node];
+            let flow = &view["flows"][id];
+            let Some(export) = flow["returns"].as_str() else {
+                continue;
+            };
+            let step = flow["steps"]
+                .items()
+                .iter()
+                .find(|s| s["id"] == export)
+                .ok_or_else(|| anyhow!("{id}.returns: unknown step {export}"))?;
+            ensure!(!step.has("when"), "{id}.returns: conditional step {export}");
+            let result = call_result(step, &view["flows"], actions)
+                .ok_or_else(|| anyhow!("{id}.returns: no result from {export}"))?;
+            view["flows"][id]["result"] = json!(result);
+        }
         Ok(Self { graph, ids })
     }
 }
 
+pub(super) fn call_result<'a>(
+    step: &Value,
+    flows: &'a Value,
+    actions: &'a Value,
+) -> Option<&'a str> {
+    if step["expect"].has("error") || step["expect"]["success"] == false {
+        return None;
+    }
+    if let Some(action) = step["perform"].as_str() {
+        actions[action]["result"].as_str()
+    } else {
+        flows[step["use"].as_str()?]["result"].as_str()
+    }
+}
+
 pub(super) fn index(root: &Value) -> Result<(Value, Value, FlowGraph)> {
-    let model = &root["includes"]["model"]["document"];
+    let model = &root["model"];
     let mut view = json!({"product":root["product"],"features":{},"flows":{},"checks":{},
         "types":{},"storage":{"resources":[]},"services":{},"context":{},"bindings":[],"changes":[]});
     for key in ["types", "storage", "services", "context"] {
@@ -306,9 +344,14 @@ pub(super) fn index(root: &Value) -> Result<(Value, Value, FlowGraph)> {
         }
     }
     let actions = declarations(root, &mut view)?;
+    for contract in root["contracts"].obj().values() {
+        for check in contract["errors"].obj().values() {
+            view["checks"].knows(check.text(), "contract error")?;
+        }
+    }
     evidence(model, &view["checks"])?;
     link_actions(&actions, &mut view)?;
-    let graph = FlowGraph::build(&view, &actions)?;
+    let graph = FlowGraph::build(&mut view, &actions)?;
     Ok((view, actions, graph))
 }
 

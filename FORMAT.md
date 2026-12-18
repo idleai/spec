@@ -14,6 +14,15 @@ Start with the [drafting checklist](README.md#checklist-for-drafting-a-new-spec)
 
 Keep flow, action and check IDs unique across the product. Step IDs only need to be unique within their flow.
 
+### Human notes and locks
+
+Only a product, feature, flow, shared contract or screen can carry these two optional fields. Omit both by default.
+
+- `note` holds human-written text. The [reconciler](crates/reconciler/README.md#reviewing-a-result) preserves it and keeps it out of inference. The rest of the declaration can still change.
+- `lock: true` freezes the declaration and everything nested inside it during reconciliation. A locked feature keeps its goal, flows, steps, actions and checks. It cannot gain or lose children. A screen lock covers its regions, controls, checks and bindings. Set `product.lock` to freeze the whole package.
+
+Locks follow ownership. A reference through `uses`, `use`, `perform`, `extends` or `with` leaves the referenced declaration independently editable. To unlock, remove the flag or set it to `false` where you set it. A child cannot override an ancestor’s lock.
+
 ## Roles
 
 Define each role once in `product.roles`. A role can represent a person, team or system. Steps inherit the flow’s `as` unless they specify their own role.
@@ -25,13 +34,22 @@ A flow needs `as`, a `story` and at least one step or check. This excerpt from `
 ```yaml
 as: attendee
 story: Register and retrieve an issued ticket.
+inputs: {admission: Id, order: Id, price: Count}
+returns: retrieve
 when: Tickets are on sale for an event in the attendee app.
 steps:
   - choose: Select the ticket and enter registration details.
   - order:
       intent: Place the order and check the resulting order confirmation.
       perform: issueOrder
-  - retrieve: {use: retrieve-ticket}
+      inputs:
+        admission: {input: admission}
+        order: {input: order}
+        price: {input: price}
+      expect: {check: buy}
+  - retrieve:
+      use: retrieve-ticket
+      inputs: {order: {step: order, path: /id}}
 ```
 
 Give each step one ID. Write a sentence, call an action with `perform` or call another flow with `use`. Add `when` for a condition or `intent` to explain a call. Flow calls cannot form cycles.
@@ -51,6 +69,34 @@ Declare an action once under a flow’s `actions`. Any flow can call it by ID. E
 
 The compiler checks each `perform` step against `allow` when present. The application enforces permissions at runtime.
 
+### Shared action contracts
+
+Declare a named `contract` in the optional top-level `contracts` map. Choose `extends` for one parent signature and `with` for one or more independent groups of inputs, checks and errors. Both work on an action or another contract. [The Redis example](tools/reuse/redis/main.yaml) gives three queries the same type guard. Only the two measurements return zero for an absent key.
+
+```text
+contracts:
+  arrayRead:
+    kind: query
+    allow: [client]
+    inputs: {key: Key}
+  arrayMeasure:
+    extends: arrayRead
+    result: Count
+    checks:
+      absent-count: Return zero when the key is absent.
+  indexed:
+    inputs: {index: Index}
+
+# Inside a flow
+actions:
+  ARCOUNT: {extends: arrayMeasure}
+  ARGET: {extends: arrayRead, with: [indexed], result: Value}
+```
+
+The compiler resolves the parent, then the parts in order, then local fields. A contract can be partial. Every concrete action must end up with a kind and result. Inputs and errors merge by name. Repeated assignments must agree, including role lists. A part named in `with` cannot supply a kind, result, service or permission list, even indirectly. Cycles, unresolved references and conflicting values fail compilation. For an exception, inherit only the fields that still apply. Keep ordered changes on concrete commands.
+
+Each contract check is declared once with a product-wide ID. It applies to every consuming action, even when the action uses `checks: []` to drop flow defaults. Multiple paths to the same check add it once. Existing product and feature rules still apply. A contract check belongs to the action and can be selected by a step that performs it. The source export keeps the references. The action index and flow view expose the resolved fields.
+
 ## Checks
 
 Write the expected outcome as a sentence or use `expect` with optional `when`, `basis` and `metric`. The compiler records conditions and metrics without evaluating them.
@@ -60,28 +106,103 @@ Write the expected outcome as a sentence or use `expect` with optional `when`, `
 | Product | Every feature, flow and action. |
 | Feature | Its own flows and their actions. |
 | Flow | The flow and, by default, all its actions. |
+| Contract | Each action that selects it through `extends` or `with`, including indirectly. |
 
 An action’s `checks` list replaces the default flow checks. It can select IDs from anywhere in the product. Use `checks: []` to keep only product and feature checks. Calling the action elsewhere leaves its checks unchanged.
 
 Set `basis` to `observed` for something you saw, `proposed` for a design choice or `documented` for a published rule. A documented check needs a source in `model.sources` with a `url` and the check ID in `supports`.
 
+### Direct source links
+
+Use `links` on the product, a feature, a flow, a structured step or check, an action or a change. A platform, trace, screen, region, control, inspection or binding can also carry links. Each entry in the nonempty list has one URL under `code` or `test`. For example, `links: [{code: 'https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/t_string.c#L456-L468'}]` points directly at the Redis string lookup.
+
+Use a commit hash and an inclusive line range for repeatable measurements. The compiler checks URL shape. The [reconciler](crates/reconciler/README.md) checks measured ranges against pinned Git objects. A direct link leaves the source requirement for a documented check unchanged.
+
+## Typed calls
+
+Add these fields only where the connection matters. [Eventbrite](examples/eventbrite/main.yaml) uses one ticket on both scans. Its flow accepts `inputs: {ticket: Id}` and exports the first scan with `returns: admit`. The second scan uses the ID of the admitted ticket.
+
+```text
+- admit:
+    perform: scanTicket
+    inputs: {ticket: {input: ticket}}
+    expect: {success: true}
+- scan:
+    perform: scanTicket
+    when: Someone presents the same ticket a second time.
+    inputs: {ticket: {step: admit, path: /id}}
+    expect: {error: already_used}
+```
+
+### 1. Bind inputs and export a result
+
+Both `perform` and `use` can supply any subset of their callee’s named inputs. Omitted arguments stay unspecified. A reference starts at a typed input of this flow (`input`) or an earlier call in this flow (`step`). An optional `path` is a JSON Pointer. For instance, `/items/0/id` selects the first item’s ID. Escape a slash as `~1` and a tilde as `~0`. Omit the path to pass the entire value, including a large table or array.
+
+A flow exports one unconditional call by local step ID. A caller sees only this result. The compiler infers its type through nested `use` calls, even across forward declarations. It puts the inferred `result` in the indexed view and preserves the source in portable exports. A call guarded with `when` can feed another step with the identical guard. A call expecting an error or unsuccessful completion supplies no result.
+
+Named values match by name. For inline fields, the compiler recognizes equal schemas and simple primitive widening, including integer to number. Prefer a shared `$ref` for constrained types. Paths follow local references, declared properties including `allOf`, and homogeneous arrays. The compiler checks the selected type. Optional field presence, index bounds, union narrowing and arbitrary JSON Schema implication remain outside this check.
+
+### 2. Select an outcome per call
+
+| Form | Meaning |
+|---|---|
+| `expect: {result: []}` | An exact example result. The compiler validates the literal against the exported type, including objects, arrays and explicit null. |
+| `expect: {success: true}` | The invocation succeeds. Use `false` for unspecified failure. A successful query can return the Boolean value `false`. |
+| `expect: {error: already_used}` | Select one declared error code of the called action. A child flow has no implicit error interface. |
+| `expect: {check: isolated}` | Select one effective check of this action or flow, including inherited checks. |
+
+Choose at most one. Every other inherited rule still applies. A check on a child action stays local unless the flow itself declares or inherits it.
+
+### 3. Identify records and describe changes
+
+Only commands can describe changes. For a single key declared in `storage.keys` or the default `storage.key`, use `target: {input: ticket}`. For a compound key, supply each part exactly once, for example `target: {keys: {shop: {input: store}, sku: {input: item, path: /sku}}}`. Omit the target for an unspecified record.
+
+Retain `from` and `to` for a literal transition. Alternatively name a `field` and one operation. `set` assigns a compatible value, `increment` and `decrement` take a numeric delta, and `add` and `remove` take one compatible array element. Operands and keys reference this command’s inputs and may select a path. For example, `{entity: Item, field: count, increment: {input: order, path: /quantity}}` describes a repeatable rule. Use `when` and checks to qualify the rule. No records, executions, clocks or arithmetic results are stored by the compiler.
+
+## Workspaces and modules
+
+A [workspace](workspaces/kubernetes/workspace.yaml) groups products that live in the same repository. Use it when multiple products share behavior or a model, or when a single product needs to split features across files. Standalone products can continue to use just `main.yaml`.
+
+| Declaration | Meaning |
+|---|---|
+| `format: spec/workspace` | A manifest, conventionally `workspace.yaml` |
+| `modules.<id>.file` | A relative path to a reusable [module](workspaces/kubernetes/modules/labels.yaml) |
+| `products.<id>.file` | A relative path to a [product entry](workspaces/kubernetes/kubectl/main.yaml) |
+| `products.<id>.modules` | An optional ordered list of distinct module IDs used by this product |
+| `format: spec/module` | A file containing one or more of `features`, `contracts` and inline `model` |
+
+A module can serve many products. The product supplies its roles, product checks, local features and platforms. Its own model and platform files stay relative to its directory. Workspace references stay inside the manifest directory, including after resolving symbolic links.
+
+The compiler adds the selected declarations to each product before checking references. A flow can call a shared flow with `use`, a shared action with `perform` or a contract through `extends` and `with`. Each product sees only its selected modules. Modules form a flat list. There are no implicit imports, nested products or calls across product boundaries.
+
+IDs stay local to the resulting product. Two products may each declare a check named `parse-failure`. Two modules selected by the same product must have distinct names within each declaration group, including type names and top-level note keys. Shared storage resources, per-resource keys and relationships are combined. Conflicting global keys or partitions fail validation. Give each declaration one owner and use a dotted ID such as `labels.parse` if needed.
+
+Use `spec check workspaces/kubernetes --product kubectl` to check one member in context. Checking its file directly treats it as a standalone product. In Rust, `Workspace::load` resolves the manifest, `members()` lists the products and `product(id)` compiles one. Each resulting `Spec::state()` is an independent `spec/product` document. The [schema](schema/spec.schema.json) exposes the workspace and module rules at `#/$defs/workspace` and `#/$defs/module`.
+
 ## Package files
 
-Register optional parts at the top level of `main.yaml`. Use a relative `file` inside the package or an inline `document`. The supported view formats are `html`, `swiftui` and `json`.
+For a non-visual product, omit `platforms`. In [pandas](examples/pandas/main.yaml), returning a new table is a query and editing the owning frame is a command. In [Redis](examples/redis/main.yaml), reading a new entry through a consumer group is a command because it changes pending delivery state.
+
+Declare the optional `model` and `platforms` at the top level of `main.yaml`. File paths are relative to the package and must stay inside it.
 
 ```yaml
 platforms:
   web: {file: web.yaml, view_format: html}
   ios: {file: ios.yaml, view_format: swiftui}
-includes:
-  model: {file: model.yaml}
+model: {file: model.yaml}
 ```
 
 ### Shared model
 
-Define [types](examples/eventbrite/model.yaml) with JSON Schema. Use `#/$defs/Ticket` inside a schema and `Ticket[]` for an array in an action. The model also holds `storage`, `services`, `context` and `sources`.
+All features and platforms share one model. Put its fields directly under `model` as in the [inline Redis example](tools/reuse/redis/main.yaml), or use `model: {file: model.yaml}` as in [Eventbrite](examples/eventbrite/main.yaml). The separate file starts with the fields themselves. A file reference cannot be mixed with inline fields. Portable exports always embed the model directly.
+
+Define [types](examples/eventbrite/model.yaml) with JSON Schema. Use `#/$defs/Ticket` inside a schema and `Ticket[]` for an array in an action. The model also holds `storage`, `services`, `context`, `sources` and `notes`.
+
+To migrate an earlier package, move `includes.model.file` to `model.file` or move the contents of `includes.model.document` directly under `model`. Remove the old `includes` key. Existing `model.yaml` files need no changes.
 
 ### Platform mapping
+
+Each platform accepts a relative `file` or an inline `document`. The supported view formats are `html`, `swiftui` and `json`.
 
 List screen `visits` in order. After the first visit, `via` names a control on the previous screen or records `unresolved-hotspot` or `sequence-only`.
 

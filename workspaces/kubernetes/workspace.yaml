@@ -1,0 +1,6 @@
+format: spec/workspace
+modules:
+  labels: {file: modules/labels.yaml}
+products:
+  kubectl: {file: kubectl/main.yaml, modules: [labels]}
+  apiserver: {file: apiserver/main.yaml, modules: [labels]}

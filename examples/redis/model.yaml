@@ -1,0 +1,1331 @@
+types:
+  Key: {type: string}
+  Text: {type: string}
+  Flag: {type: boolean}
+  Seconds: {type: integer, minimum: 1}
+  Count: {type: integer, minimum: 0}
+  TTL: {type: integer, minimum: -2}
+  Value: {type: [string, 'null']}
+  OK: {const: OK}
+  SetReply: {enum: [OK, null]}
+  Queued: {const: QUEUED}
+  ExecReply:
+    oneOf:
+      - {type: 'null'}
+      - type: array
+        items:
+          oneOf:
+            - {type: integer}
+            - {const: OK}
+            - type: object
+              required: [error]
+              properties:
+                error: {type: string}
+  Connection:
+    type: object
+    required: [mode]
+    properties:
+      mode: {enum: [normal, queuing]}
+  EntryId: {type: string, pattern: '^[0-9]+-[0-9]+$'}
+  Fields: {type: object, minProperties: 1, additionalProperties: {type: string}}
+  Entry:
+    type: object
+    required: [id, fields]
+    properties:
+      id: {$ref: '#/$defs/EntryId'}
+      fields: {$ref: '#/$defs/Fields'}
+  Delivery:
+    type: object
+    required: [stream, group, id, pending]
+    properties:
+      stream: {$ref: '#/$defs/Key'}
+      group: {$ref: '#/$defs/Text'}
+      id: {$ref: '#/$defs/EntryId'}
+      pending: {$ref: '#/$defs/Flag'}
+  Number:
+    type: number
+  Signed:
+    type: integer
+  Bit:
+    enum:
+      - 0
+      - 1
+  Side:
+    enum:
+      - LEFT
+      - RIGHT
+  Score:
+    type:
+      - number
+      - 'null'
+  Cursor:
+    type: string
+    pattern: ^[0-9]+$
+  MaybeList:
+    type:
+      - array
+      - 'null'
+    items:
+      type: string
+  Digest:
+    type: string
+    pattern: ^[0-9a-f]{40}$
+  Slot:
+    type: integer
+    minimum: 0
+    maximum: 16383
+  FieldTTL:
+    enum:
+      - -2
+      - 0
+      - 1
+      - 2
+  AckStatus:
+    enum:
+      - -1
+      - 1
+      - 2
+  SubscriptionMode:
+    enum:
+      - listening
+      - idle
+  SnapshotState:
+    enum:
+      - writing
+      - saved
+      - failed
+  Page:
+    type: object
+    required: [next, keys]
+    properties:
+      next: {$ref: '#/$defs/Cursor'}
+      keys: {type: array, items: {$ref: '#/$defs/Key'}}
+  Scored:
+    type: object
+    required: [member, score]
+    properties:
+      member: {$ref: '#/$defs/Text'}
+      score: {$ref: '#/$defs/Number'}
+  Site:
+    type: object
+    required: [name, longitude, latitude]
+    properties:
+      name: {$ref: '#/$defs/Text'}
+      longitude: {$ref: '#/$defs/Number'}
+      latitude: {$ref: '#/$defs/Number'}
+  Claim:
+    type: object
+    required: [next, messages, stale]
+    properties:
+      next: {$ref: '#/$defs/EntryId'}
+      messages: {type: array, items: {$ref: '#/$defs/Entry'}}
+      stale: {type: array, items: {$ref: '#/$defs/EntryId'}}
+  Notification:
+    type: object
+    required: [channel, payload]
+    properties:
+      channel: {$ref: '#/$defs/Text'}
+      payload: {$ref: '#/$defs/Text'}
+  Subscription:
+    type: object
+    required: [channel, client, state]
+    properties:
+      channel: {$ref: '#/$defs/Text'}
+      client: {$ref: '#/$defs/Text'}
+      state: {$ref: '#/$defs/SubscriptionMode'}
+  Snapshot:
+    type: object
+    required: [server, state]
+    properties:
+      server: {$ref: '#/$defs/Text'}
+      state: {$ref: '#/$defs/SnapshotState'}
+  Endpoint:
+    type: object
+    required: [host, port]
+    properties:
+      host: {$ref: '#/$defs/Text'}
+      port: {$ref: '#/$defs/Count'}
+  Shard:
+    type: object
+    required: [slots, primary, replicas]
+    properties:
+      slots: {type: array, items: {$ref: '#/$defs/Slot'}}
+      primary: {$ref: '#/$defs/Endpoint'}
+      replicas: {type: array, items: {$ref: '#/$defs/Endpoint'}}
+  Request:
+    type: object
+    required: [key, value]
+    properties:
+      key: {$ref: '#/$defs/Key'}
+      value: {$ref: '#/$defs/Text'}
+  SlowRequest:
+    type: object
+    required: [id, durationMicros, arguments]
+    properties:
+      id: {$ref: '#/$defs/Count'}
+      durationMicros: {$ref: '#/$defs/Count'}
+      arguments: {type: array, items: {$ref: '#/$defs/Text'}}
+  Lifetime:
+    enum:
+      - absent
+      - volatile
+      - persistent
+  StringKey:
+    type: object
+    required: [name, lifetime]
+    properties:
+      name: {$ref: '#/$defs/Key'}
+      lifetime: {$ref: '#/$defs/Lifetime'}
+  Payload:
+    type: object
+    required: [stream, id, present]
+    properties:
+      stream: {$ref: '#/$defs/Key'}
+      id: {$ref: '#/$defs/EntryId'}
+      present: {$ref: '#/$defs/Flag'}
+  Counter:
+    type: object
+    required: [name, watched]
+    properties:
+      name:
+        $ref: '#/$defs/Key'
+      watched:
+        $ref: '#/$defs/Flag'
+      balance: {$ref: '#/$defs/Signed'}
+  Membership:
+    type: object
+    required: [key, member, included]
+    properties:
+      key: {$ref: '#/$defs/Key'}
+      member: {$ref: '#/$defs/Text'}
+      included: {$ref: '#/$defs/Flag'}
+
+  HashCounter:
+    type: object
+    required: [key, field, value]
+    properties:
+      key: {$ref: '#/$defs/Key'}
+      field: {$ref: '#/$defs/Text'}
+      value: {$ref: '#/$defs/Signed'}
+  Audience:
+    type: object
+    required: [key, members]
+    properties:
+      key: {$ref: '#/$defs/Key'}
+      members: {type: array, items: {$ref: '#/$defs/Text'}}
+  OverflowMode: {enum: [WRAP, SAT, FAIL]}
+  BitReply: {type: [integer, 'null']}
+  BitWrite:
+    type: object
+    required: [key, offset, operand, overflow]
+    properties:
+      key: {$ref: '#/$defs/Key'}
+      offset: {$ref: '#/$defs/Count'}
+      operand: {$ref: '#/$defs/Signed'}
+      overflow: {$ref: '#/$defs/OverflowMode'}
+
+storage:
+  resources: [Connection, Delivery, Subscription, Snapshot, StringKey, Payload, Counter, Membership, HashCounter,
+    Audience]
+  keys:
+    Delivery: [stream, group, id]
+    Subscription: [client, channel]
+    Snapshot: [server]
+    StringKey: [name]
+    Payload: [stream, id]
+    Counter: [name]
+    Membership: [key, member]
+    HashCounter: [key, field]
+    Audience: [key]
+
+sources:
+  set:
+    title: Conditional writes and expiration
+    kind: product-doc
+    url: https://redis.io/docs/latest/commands/set/
+    supports: [claim, preserve-deadline]
+  get:
+    title: Reading string keys
+    kind: product-doc
+    url: https://redis.io/docs/latest/commands/get/
+    supports: [missing]
+  ttl:
+    title: Remaining key lifetime
+    kind: product-doc
+    url: https://redis.io/docs/latest/commands/ttl/
+    supports: [lifetime]
+  transactions:
+    title: Transactions and optimistic locking
+    kind: product-doc
+    url: https://redis.io/docs/latest/develop/using-commands/transactions/
+    supports: [deferred, expired, unchanged, invalid-queue, runtime-error]
+  discard:
+    title: Discard queued writes and clear watches
+    kind: product-doc
+    url: https://redis.io/docs/latest/commands/discard/
+    supports: [discarded]
+  exec:
+    title: How EXEC distinguishes a failed watch from a queue error
+    kind: code
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/multi.c#L139-L159
+    supports: [expired, invalid-queue]
+  expiry-test:
+    title: Expiry before and after WATCH
+    kind: test
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/tests/unit/multi.tcl#L134-L163
+    supports: [expired]
+  append:
+    title: Stream entry identifiers
+    kind: product-doc
+    url: https://redis.io/docs/latest/commands/xadd/
+    supports: [assigned]
+  read:
+    title: Reading new entries as a group
+    kind: product-doc
+    url: https://redis.io/docs/latest/commands/xreadgroup/
+    supports: [pending]
+  pending:
+    title: Inspect pending entries
+    kind: product-doc
+    url: https://redis.io/docs/latest/commands/xpending/
+    supports: [pending]
+  ack:
+    title: Acknowledge pending IDs
+    kind: product-doc
+    url: https://redis.io/docs/latest/commands/xack/
+    supports: [acknowledged]
+  ack-test:
+    title: Acknowledge the same ID twice
+    kind: test
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/tests/unit/type/stream-cgroups.tcl#L358-L374
+    supports: [acknowledged]
+  set-ref:
+    title: SET
+    kind: product-doc
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/commands/set.json
+    supports: [claim, preserve-deadline, rotate-token]
+  get-ref:
+    title: GET
+    kind: product-doc
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/commands/get.json
+    supports: [missing, lifetime]
+  ttl-ref:
+    title: TTL
+    kind: product-doc
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/commands/ttl.json
+    supports:
+      - missing
+      - lifetime
+      - preserve-deadline
+      - later
+      - persistent
+      - cancel-expiry
+      - rotate-token
+  watch:
+    title: WATCH
+    kind: product-doc
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/commands/watch.json
+    supports: [expired, unchanged, abandon-watch]
+  exec-ref:
+    title: EXEC
+    kind: product-doc
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/commands/exec.json
+    supports:
+      - expired
+      - unchanged
+      - invalid-queue
+      - runtime-error
+      - abandon-watch
+  multi:
+    title: MULTI
+    kind: product-doc
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/commands/multi.json
+    supports: [deferred]
+  incr:
+    title: INCR
+    kind: product-doc
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/commands/incr.json
+    supports: [deferred]
+  discard-ref:
+    title: DISCARD
+    kind: product-doc
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/commands/discard.json
+    supports: [discarded]
+  xadd:
+    title: XADD
+    kind: product-doc
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/commands/xadd.json
+    supports: [assigned]
+  xreadgroup:
+    title: XREADGROUP
+    kind: product-doc
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/commands/xreadgroup.json
+    supports: [pending]
+  xpending:
+    title: XPENDING
+    kind: product-doc
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/commands/xpending.json
+    supports: [pending, inspect-pending, ack-deleted-payload]
+  xack:
+    title: XACK
+    kind: product-doc
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/commands/xack.json
+    supports: [acknowledged]
+  watch-will-consider-touched-expired-keys:
+    title: WATCH will consider touched expired keys
+    kind: test
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/tests/unit/multi.tcl#L362
+    supports: [expired, unchanged]
+  getex:
+    title: GETEX
+    kind: product-doc
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/commands/getex.json
+    supports: [renew-on-read]
+  pttl:
+    title: PTTL
+    kind: product-doc
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/commands/pttl.json
+    supports: [renew-on-read, serialize-record]
+  getex-ex-option:
+    title: GETEX EX option
+    kind: test
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/tests/unit/type/string.tcl#L105
+    supports: [renew-on-read]
+  getdel:
+    title: GETDEL
+    kind: product-doc
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/commands/getdel.json
+    supports: [consume-value, consume-value-wrongtype]
+  expire:
+    title: EXPIRE
+    kind: product-doc
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/commands/expire.json
+    supports: [later, persistent]
+  conditional-expiry:
+    title: Conditional expiry
+    kind: code
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/expire.c#L742
+    supports: [later, persistent]
+  persist:
+    title: PERSIST
+    kind: product-doc
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/commands/persist.json
+    supports: [cancel-expiry]
+  msetnx:
+    title: MSETNX
+    kind: product-doc
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/commands/msetnx.json
+    supports: [reserve-pair]
+  mget:
+    title: MGET
+    kind: product-doc
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/commands/mget.json
+    supports: [reserve-pair, read-batch]
+  multi-key-conditional-write:
+    title: Multi-key conditional write
+    kind: code
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/t_string.c#L751
+    supports: [reserve-pair]
+  incrby:
+    title: INCRBY
+    kind: product-doc
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/commands/incrby.json
+    supports:
+      - increment-balance
+      - increment-balance-overflow
+      - increment-balance-not-integer
+  decrby:
+    title: DECRBY
+    kind: product-doc
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/commands/decrby.json
+    supports:
+      - increment-balance
+      - increment-balance-overflow
+      - increment-balance-not-integer
+  integer-range-checks:
+    title: Integer range checks
+    kind: code
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/t_string.c#L908
+    supports:
+      - increment-balance
+      - increment-balance-overflow
+      - increment-balance-not-integer
+  scan:
+    title: SCAN
+    kind: product-doc
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/commands/scan.json
+    supports: [cursor-end, scan-size]
+  type:
+    title: TYPE
+    kind: product-doc
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/commands/type.json
+    supports: [cursor-end, scan-size]
+  scan-filtering-and-cursor:
+    title: SCAN filtering and cursor
+    kind: code
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/db.c#L1916
+    supports: [cursor-end, scan-size]
+  renamenx:
+    title: RENAMENX
+    kind: product-doc
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/commands/renamenx.json
+    supports: [rename-without-replacement, rename-without-replacement-missing]
+  copy:
+    title: COPY
+    kind: product-doc
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/commands/copy.json
+    supports: [copy-record]
+  unlink:
+    title: UNLINK
+    kind: product-doc
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/commands/unlink.json
+    supports: [retire-keys]
+  exists:
+    title: EXISTS
+    kind: product-doc
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/commands/exists.json
+    supports: [retire-keys]
+  dump:
+    title: DUMP
+    kind: product-doc
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/commands/dump.json
+    supports: [serialize-record]
+  dump-restore-are-able-to-serialize-unserialize-a-simple-key:
+    title: DUMP / RESTORE are able to serialize / unserialize a simple key
+    kind: test
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/tests/unit/dump.tcl#L2
+    supports: [serialize-record]
+  restore:
+    title: RESTORE
+    kind: product-doc
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/commands/restore.json
+    supports: [restore-record, restore-record-busykey]
+  restoring-a-serialized-value:
+    title: Restoring a serialized value
+    kind: code
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/cluster.c#L216
+    supports: [restore-record, restore-record-busykey]
+  hset:
+    title: HSET
+    kind: product-doc
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/commands/hset.json
+    supports: [store-fields]
+  hsetnx:
+    title: HSETNX
+    kind: product-doc
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/commands/hsetnx.json
+    supports: [initialize-field]
+  hsetnx-target-key-exists-small-hash:
+    title: HSETNX target key exists - small hash
+    kind: test
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/tests/unit/type/hash.tcl#L417
+    supports: [initialize-field]
+  hincrby:
+    title: HINCRBY
+    kind: product-doc
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/commands/hincrby.json
+    supports: [add-to-field, add-to-field-invalid]
+  hmget:
+    title: HMGET
+    kind: product-doc
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/commands/hmget.json
+    supports: [read-fields]
+  hgetall:
+    title: HGETALL
+    kind: product-doc
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/commands/hgetall.json
+    supports: [read-fields]
+  hexpire:
+    title: HEXPIRE
+    kind: product-doc
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/commands/hexpire.json
+    supports: [expire-field]
+  httl:
+    title: HTTL
+    kind: product-doc
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/commands/httl.json
+    supports: [expire-field]
+  httl-hpttl-verify-ttl-progress-until-expiration:
+    title: HTTL/HPTTL - Verify TTL progress until expiration
+    kind: test
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/tests/unit/type/hash-field-expire.tcl#L448
+    supports: [expire-field]
+  hdel:
+    title: HDEL
+    kind: product-doc
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/commands/hdel.json
+    supports: [remove-fields]
+  hlen:
+    title: HLEN
+    kind: product-doc
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/commands/hlen.json
+    supports: [remove-fields]
+  arset:
+    title: ARSET
+    kind: product-doc
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/commands/arset.json
+    supports: [write-sparse]
+  arget:
+    title: ARGET
+    kind: product-doc
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/commands/arget.json
+    supports: [write-sparse, measure-sparse]
+  arset-overwrites-existing-value:
+    title: ARSET overwrites existing value
+    kind: test
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/tests/unit/type/array.tcl#L12
+    supports: [write-sparse]
+  arlen:
+    title: ARLEN
+    kind: product-doc
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/commands/arlen.json
+    supports: [measure-sparse]
+  arcount:
+    title: ARCOUNT
+    kind: product-doc
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/commands/arcount.json
+    supports: [measure-sparse]
+  arlen-and-arcount-basics:
+    title: ARLEN and ARCOUNT basics
+    kind: test
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/tests/unit/type/array.tcl#L61
+    supports: [measure-sparse]
+  rpush:
+    title: RPUSH
+    kind: product-doc
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/commands/rpush.json
+    supports: [push-jobs]
+  llen:
+    title: LLEN
+    kind: product-doc
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/commands/llen.json
+    supports: [push-jobs]
+  lmove:
+    title: LMOVE
+    kind: product-doc
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/commands/lmove.json
+    supports: [move-job]
+  linked-lmoves:
+    title: Linked LMOVEs
+    kind: test
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/tests/unit/type/list.tcl#L1025
+    supports: [move-job]
+  blpop:
+    title: BLPOP
+    kind: product-doc
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/commands/blpop.json
+    supports: [wait-for-job]
+  blocking-pop-order:
+    title: Blocking pop order
+    kind: code
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/t_list.c#L1306
+    supports: [wait-for-job]
+  lrange:
+    title: LRANGE
+    kind: product-doc
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/commands/lrange.json
+    supports: [inspect-queue]
+  lindex:
+    title: LINDEX
+    kind: product-doc
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/commands/lindex.json
+    supports: [inspect-queue]
+  lrem:
+    title: LREM
+    kind: product-doc
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/commands/lrem.json
+    supports: [finish-item]
+  sadd:
+    title: SADD
+    kind: product-doc
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/commands/sadd.json
+    supports: [register-members]
+  sismember:
+    title: SISMEMBER
+    kind: product-doc
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/commands/sismember.json
+    supports: [register-members]
+  sinter:
+    title: SINTER
+    kind: product-doc
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/commands/sinter.json
+    supports: [compare-audiences]
+  sunion:
+    title: SUNION
+    kind: product-doc
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/commands/sunion.json
+    supports: [compare-audiences]
+  sdiff:
+    title: SDIFF
+    kind: product-doc
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/commands/sdiff.json
+    supports: [compare-audiences]
+  smove:
+    title: SMOVE
+    kind: product-doc
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/commands/smove.json
+    supports: [move-member]
+  zadd:
+    title: ZADD
+    kind: product-doc
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/commands/zadd.json
+    supports: [count-added, count-changed, raise-score-conflict]
+  zscore:
+    title: ZSCORE
+    kind: product-doc
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/commands/zscore.json
+    supports: [count-added, count-changed, raise-score-conflict, read-score]
+  zadd-gt-updates-existing-elements:
+    title: ZADD GT updates existing elements
+    kind: test
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/tests/unit/type/zset.tcl#L211
+    supports: [count-added, count-changed, raise-score-conflict]
+  zrange:
+    title: ZRANGE
+    kind: product-doc
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/commands/zrange.json
+    supports: [read-rankings]
+  range-selection:
+    title: Range selection
+    kind: code
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/t_zset.c#L4172
+    supports: [read-rankings]
+  zrevrank:
+    title: ZREVRANK
+    kind: product-doc
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/commands/zrevrank.json
+    supports: [find-place]
+  zpopmin:
+    title: ZPOPMIN
+    kind: product-doc
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/commands/zpopmin.json
+    supports: [take-next]
+  geoadd:
+    title: GEOADD
+    kind: product-doc
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/commands/geoadd.json
+    supports: [register-sites, register-sites-coordinates]
+  geosearch:
+    title: GEOSEARCH
+    kind: product-doc
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/commands/geosearch.json
+    supports: [nearby-sites, nearby-sites-shape]
+  geosearch-simple-sorted:
+    title: GEOSEARCH simple (sorted)
+    kind: test
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/tests/unit/geo.tcl#L250
+    supports: [nearby-sites, nearby-sites-shape]
+  setbit:
+    title: SETBIT
+    kind: product-doc
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/commands/setbit.json
+    supports: [record-day]
+  getbit:
+    title: GETBIT
+    kind: product-doc
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/commands/getbit.json
+    supports: [record-day]
+  bitcount:
+    title: BITCOUNT
+    kind: product-doc
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/commands/bitcount.json
+    supports: [count-days]
+  bitcount-returns-0-against-non-existing-key:
+    title: BITCOUNT returns 0 against non existing key
+    kind: test
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/tests/unit/bitops.tcl#L78
+    supports: [count-days]
+  bitop:
+    title: BITOP
+    kind: product-doc
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/commands/bitop.json
+    supports: [combine-days]
+  pfadd:
+    title: PFADD
+    kind: product-doc
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/commands/pfadd.json
+    supports: [track-visitors]
+  pfcount:
+    title: PFCOUNT
+    kind: product-doc
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/commands/pfcount.json
+    supports: [track-visitors, weekly-reach, estimate-reach]
+  pfmerge:
+    title: PFMERGE
+    kind: product-doc
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/commands/pfmerge.json
+    supports: [weekly-reach]
+  pfmerge-results-on-the-cardinality-of-union-of-sets:
+    title: PFMERGE results on the cardinality of union of sets
+    kind: test
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/tests/unit/hyperloglog.tcl#L244
+    supports: [weekly-reach]
+  xgroup-create:
+    title: XGROUP CREATE
+    kind: product-doc
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/commands/xgroup-create.json
+    supports: [open-group, open-group-busygroup]
+  xgroup-create-automatic-stream-creation-works-with-mkstream:
+    title: 'XGROUP CREATE: automatic stream creation works with MKSTREAM'
+    kind: test
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/tests/unit/type/stream-cgroups.tcl#L44
+    supports: [open-group, open-group-busygroup]
+  xautoclaim:
+    title: XAUTOCLAIM
+    kind: product-doc
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/commands/xautoclaim.json
+    supports: [claim-page, deleted-pending]
+  xautoclaim-as-an-iterator:
+    title: XAUTOCLAIM as an iterator
+    kind: test
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/tests/unit/type/stream-cgroups.tcl#L1037
+    supports: [claim-page, deleted-pending]
+  xautoclaim-with-xdel:
+    title: XAUTOCLAIM with XDEL
+    kind: test
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/tests/unit/type/stream-cgroups.tcl#L1110
+    supports: [claim-page, deleted-pending, delete-payload]
+  xackdel:
+    title: XACKDEL
+    kind: product-doc
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/commands/xackdel.json
+    supports: [retain-until-acked, ack-deleted-payload]
+  xrange:
+    title: XRANGE
+    kind: product-doc
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/commands/xrange.json
+    supports: [retain-until-acked, read-history]
+  xackdel-with-acked-option-only-deletes-messages-acknowledged-by-all-groups:
+    title: XACKDEL with ACKED option only deletes messages acknowledged by all groups
+    kind: test
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/tests/unit/type/stream-cgroups.tcl#L2065
+    supports: [retain-until-acked]
+  xtrim:
+    title: XTRIM
+    kind: product-doc
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/commands/xtrim.json
+    supports: [trim-history]
+  xtrim-with-minid-option:
+    title: XTRIM with MINID option
+    kind: test
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/tests/unit/type/stream.tcl#L2827
+    supports: [trim-history]
+  subscribe:
+    title: SUBSCRIBE
+    kind: product-doc
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/commands/subscribe.json
+    supports: [subscribe-channel]
+  publish:
+    title: PUBLISH
+    kind: product-doc
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/commands/publish.json
+    supports: [send-message]
+  publish-subscribe-after-unsubscribe-without-arguments:
+    title: PUBLISH/SUBSCRIBE after UNSUBSCRIBE without arguments
+    kind: test
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/tests/unit/pubsub.tcl#L84
+    supports: [send-message]
+  unsubscribe:
+    title: UNSUBSCRIBE
+    kind: product-doc
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/commands/unsubscribe.json
+    supports: [leave-channel]
+  client-tracking:
+    title: CLIENT TRACKING
+    kind: product-doc
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/commands/client-tracking.json
+    supports: [watch-prefix]
+  client-trackinginfo:
+    title: CLIENT TRACKINGINFO
+    kind: product-doc
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/commands/client-trackinginfo.json
+    supports: [watch-prefix]
+  clients-can-enable-the-bcast-mode-with-prefixes:
+    title: Clients can enable the BCAST mode with prefixes
+    kind: test
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/tests/unit/tracking.tcl#L71
+    supports: [watch-prefix]
+  unwatch:
+    title: UNWATCH
+    kind: product-doc
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/commands/unwatch.json
+    supports: [abandon-watch]
+  clearing-watched-keys:
+    title: Clearing watched keys
+    kind: code
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/multi.c#L531
+    supports: [abandon-watch]
+  script-load:
+    title: SCRIPT LOAD
+    kind: product-doc
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/commands/script-load.json
+    supports: [prepare-script]
+  script-exists:
+    title: SCRIPT EXISTS
+    kind: product-doc
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/commands/script-exists.json
+    supports: [prepare-script]
+  evalsha:
+    title: EVALSHA
+    kind: product-doc
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/commands/evalsha.json
+    supports: [run-cached-script, run-cached-script-noscript]
+  script-invocation:
+    title: Script invocation
+    kind: code
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/eval.c#L694
+    supports: [run-cached-script, run-cached-script-noscript]
+  function-load:
+    title: FUNCTION LOAD
+    kind: product-doc
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/commands/function-load.json
+    supports: [load-library, load-library-duplicate]
+  function-list:
+    title: FUNCTION LIST
+    kind: product-doc
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/commands/function-list.json
+    supports: [load-library, load-library-duplicate]
+  fcall-ro:
+    title: FCALL_RO
+    kind: product-doc
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/commands/fcall_ro.json
+    supports: [call-library, call-library-writes]
+  wait:
+    title: WAIT
+    kind: product-doc
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/commands/wait.json
+    supports: [await-replicas]
+  wait-should-acknowledge-1-additional-copy-of-the-data:
+    title: WAIT should acknowledge 1 additional copy of the data
+    kind: test
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/tests/unit/wait.tcl#L35
+    supports: [await-replicas]
+  waitaof:
+    title: WAITAOF
+    kind: product-doc
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/commands/waitaof.json
+    supports: [await-fsync]
+  bgsave:
+    title: BGSAVE
+    kind: product-doc
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/commands/bgsave.json
+    supports: [start-snapshot]
+  lastsave:
+    title: LASTSAVE
+    kind: product-doc
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/commands/lastsave.json
+    supports: [check-snapshot]
+  info:
+    title: INFO
+    kind: product-doc
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/commands/info.json
+    supports: [check-snapshot, verify-role]
+  memory-usage:
+    title: MEMORY USAGE
+    kind: product-doc
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/commands/memory-usage.json
+    supports: [inspect-memory]
+  dbsize:
+    title: DBSIZE
+    kind: product-doc
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/commands/dbsize.json
+    supports: [inspect-memory]
+  config-get:
+    title: CONFIG GET
+    kind: product-doc
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/commands/config-get.json
+    supports: [choose-eviction]
+  config-set:
+    title: CONFIG SET
+    kind: product-doc
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/commands/config-set.json
+    supports: [choose-eviction]
+  volatile-and-allkeys-candidate-sets:
+    title: Volatile and allkeys candidate sets
+    kind: code
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/evict.c#L585-L657
+    supports: [choose-eviction]
+  slowlog-get:
+    title: SLOWLOG GET
+    kind: product-doc
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/commands/slowlog-get.json
+    supports: [diagnose-latency]
+  slowlog-len:
+    title: SLOWLOG LEN
+    kind: product-doc
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/commands/slowlog-len.json
+    supports: [diagnose-latency]
+  cluster-keyslot:
+    title: CLUSTER KEYSLOT
+    kind: product-doc
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/commands/cluster-keyslot.json
+    supports: [locate-slot]
+  key-slot-selection:
+    title: Key slot selection
+    kind: code
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/cluster.c#L1136
+    supports: [locate-slot]
+  cluster-shards:
+    title: CLUSTER SHARDS
+    kind: product-doc
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/commands/cluster-shards.json
+    supports: [discover-shards]
+  sentinel-get-master-addr-by-name:
+    title: SENTINEL GET-MASTER-ADDR-BY-NAME
+    kind: product-doc
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/commands/sentinel-get-master-addr-by-name.json
+    supports: [discover-primary]
+  sentinel-replicas:
+    title: SENTINEL REPLICAS
+    kind: product-doc
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/commands/sentinel-replicas.json
+    supports: [discover-primary]
+  role:
+    title: ROLE
+    kind: product-doc
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/commands/role.json
+    supports: [verify-role]
+  extended-set-get-option:
+    title: Extended SET GET option
+    kind: test
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/tests/unit/type/string.tcl#L705
+    supports: [rotate-token]
+  xdel:
+    title: XDEL
+    kind: product-doc
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/commands/xdel.json
+    supports: [delete-payload]
+  xackdel-with-acked-option-replies-1-for-acked-entries-that-are-no-longer-in-the-stream:
+    title: XACKDEL with ACKED option replies 1 for acked entries that are no longer in the stream
+    kind: test
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/tests/unit/type/stream-cgroups.tcl#L2115
+    supports: [ack-deleted-payload]
+
+  signed-decrement:
+    title: Signed subtraction and missing key tests
+    kind: code
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/tests/unit/type/incr.tcl#L55-L76
+    supports: [zero-origin, signed-negation]
+  overflow-string-growth:
+    title: Failed writes inside and outside the allocation
+    kind: code
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/tests/unit/bitfield.tcl#L168-L181
+    supports: [storage-grew, no-second-growth]
+  overflow-modes:
+    title: Unsigned byte overflow results
+    kind: code
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/tests/unit/bitfield.tcl#L76-L166
+    supports: [byte-overflow]
+  byte-length-command:
+    title: STRLEN metadata
+    kind: code
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/commands/strlen.json
+    supports: [byte-count]
+
+  clear-past-end:
+    title: bitops.c lines 819–825
+    kind: code
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/bitops.c#L819-L825
+    supports: [clear-past-end]
+    basis: proposed
+  clear-past-end-2:
+    title: bitops.c lines 829–836
+    kind: code
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/bitops.c#L829-L836
+    supports: [clear-past-end]
+    basis: proposed
+  clear-past-end-3:
+    title: bitops.c lines 1090–1107
+    kind: code
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/bitops.c#L1090-L1107
+    supports: [clear-past-end]
+    basis: proposed
+  clear-past-end-4:
+    title: bitops.c lines 1145–1161
+    kind: code
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/bitops.c#L1145-L1161
+    supports: [clear-past-end]
+    basis: proposed
+  amount-before-key:
+    title: t_string.c lines 959–960
+    kind: code
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/t_string.c#L959-L960
+    supports: [amount-before-key]
+    basis: proposed
+  amount-before-key-2:
+    title: t_string.c lines 966–972
+    kind: code
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/t_string.c#L966-L972
+    supports: [amount-before-key]
+    basis: proposed
+  amount-before-key-3:
+    title: object.c lines 1269–1275
+    kind: code
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/object.c#L1269-L1275
+    supports: [amount-before-key]
+    basis: proposed
+  amount-before-key-4:
+    title: t_string.c lines 912–921
+    kind: code
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/t_string.c#L912-L921
+    supports: [amount-before-key]
+    basis: proposed
+  queue-error-before-expiry:
+    title: multi.c lines 140–141
+    kind: code
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/multi.c#L140-L141
+    supports: [queue-error-before-expiry]
+    basis: proposed
+  queue-error-before-expiry-2:
+    title: multi.c lines 150–155
+    kind: code
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/multi.c#L150-L155
+    supports: [queue-error-before-expiry]
+    basis: proposed
+  queue-error-before-expiry-3:
+    title: multi.c lines 157–158
+    kind: code
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/multi.c#L157-L158
+    supports: [queue-error-before-expiry]
+    basis: proposed
+  queue-error-before-expiry-4:
+    title: multi.c lines 77–81
+    kind: code
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/multi.c#L77-L81
+    supports: [queue-error-before-expiry]
+    basis: proposed
+  shorten-lease:
+    title: expire.c lines 779–780
+    kind: code
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/expire.c#L779-L780
+    supports: [shorten-lease]
+    basis: proposed
+  shorten-lease-2:
+    title: expire.c lines 811–819
+    kind: code
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/expire.c#L811-L819
+    supports: [shorten-lease, elapsed-lease]
+    basis: proposed
+  shorten-lease-3:
+    title: expire.c lines 837–839
+    kind: code
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/expire.c#L837-L839
+    supports: [shorten-lease]
+    basis: proposed
+  shorten-lease-4:
+    title: object.c lines 263–268
+    kind: code
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/object.c#L263-L268
+    supports: [shorten-lease]
+    basis: proposed
+  elapsed-lease:
+    title: expire.c lines 823–828
+    kind: code
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/expire.c#L823-L828
+    supports: [elapsed-lease]
+    basis: proposed
+  elapsed-lease-2:
+    title: expire.c lines 835
+    kind: code
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/expire.c#L835
+    supports: [elapsed-lease]
+    basis: proposed
+  elapsed-lease-3:
+    title: expire.c lines 675–676
+    kind: code
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/expire.c#L675-L676
+    supports: [elapsed-lease]
+    basis: proposed
+  scan-validation-order:
+    title: t_hash.c lines 5783–5789
+    kind: code
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/t_hash.c#L5783-L5789
+    supports: [scan-validation-order]
+    basis: proposed
+  scan-validation-order-2:
+    title: t_set.c lines 3794–3799
+    kind: code
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/t_set.c#L3794-L3799
+    supports: [scan-validation-order]
+    basis: proposed
+  scan-validation-order-3:
+    title: t_zset.c lines 4956–4961
+    kind: code
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/t_zset.c#L4956-L4961
+    supports: [scan-validation-order]
+    basis: proposed
+  scan-validation-order-4:
+    title: db.c lines 1975–1977
+    kind: code
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/db.c#L1975-L1977
+    supports: [scan-validation-order, scan-options]
+    basis: proposed
+  scan-options:
+    title: db.c lines 2288–2290
+    kind: code
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/db.c#L2288-L2290
+    supports: [scan-options]
+    basis: proposed
+  scan-options-2:
+    title: t_hash.c lines 5784–5789
+    kind: code
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/t_hash.c#L5784-L5789
+    supports: [scan-options]
+    basis: proposed
+  scan-options-3:
+    title: db.c lines 1968–1972
+    kind: code
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/db.c#L1968-L1972
+    supports: [scan-options]
+    basis: proposed
+  scan-options-4:
+    title: db.c lines 1958–1961
+    kind: code
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/db.c#L1958-L1961
+    supports: [scan-options]
+    basis: proposed
+  queue-type-order:
+    title: t_list.c lines 1375–1376
+    kind: code
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/t_list.c#L1375-L1376
+    supports: [queue-type-order]
+    basis: proposed
+  queue-type-order-2:
+    title: t_list.c lines 1380–1381
+    kind: code
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/t_list.c#L1380-L1381
+    supports: [queue-type-order]
+    basis: proposed
+  queue-type-order-3:
+    title: object.c lines 914–920
+    kind: code
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/object.c#L914-L920
+    supports: [queue-type-order]
+    basis: proposed
+  queue-type-order-4:
+    title: t_list.c lines 1316–1329
+    kind: code
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/t_list.c#L1316-L1329
+    supports: [queue-type-order, one-queue-per-pop]
+    basis: proposed
+  queue-type-order-5:
+    title: t_list.c lines 1347–1360
+    kind: code
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/t_list.c#L1347-L1360
+    supports: [queue-type-order]
+    basis: proposed
+  queue-type-order-6:
+    title: t_list.c lines 1466–1471
+    kind: code
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/t_list.c#L1466-L1471
+    supports: [queue-type-order, one-queue-per-pop]
+    basis: proposed
+  one-queue-per-pop:
+    title: t_list.c lines 1329–1340
+    kind: code
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/t_list.c#L1329-L1340
+    supports: [one-queue-per-pop]
+    basis: proposed
+  one-queue-per-pop-2:
+    title: t_list.c lines 1455–1459
+    kind: code
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/t_list.c#L1455-L1459
+    supports: [one-queue-per-pop]
+    basis: proposed
+  one-queue-per-pop-3:
+    title: t_list.c lines 693–698
+    kind: code
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/t_list.c#L693-L698
+    supports: [one-queue-per-pop]
+    basis: proposed
+  digest-before-count:
+    title: eval.c lines 605–613
+    kind: code
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/eval.c#L605-L613
+    supports: [digest-before-count]
+    basis: proposed
+  digest-before-count-2:
+    title: eval.c lines 626–627
+    kind: code
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/eval.c#L626-L627
+    supports: [digest-before-count]
+    basis: proposed
+  digest-before-count-3:
+    title: eval.c lines 632–635
+    kind: code
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/eval.c#L632-L635
+    supports: [digest-before-count]
+    basis: proposed
+  digest-before-count-4:
+    title: eval.c lines 698–707
+    kind: code
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/eval.c#L698-L707
+    supports: [digest-before-count]
+    basis: proposed
+  debug-script-body:
+    title: eval.c lines 706–710
+    kind: code
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/eval.c#L706-L710
+    supports: [debug-script-body]
+    basis: proposed
+  debug-script-body-2:
+    title: eval.c lines 698–704
+    kind: code
+    url: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/eval.c#L698-L704
+    supports: [debug-script-body]
+    basis: proposed
+
+notes:
+  issue: https://github.com/redis/redis/issues/9068
+  question: What if the key expires logically but Redis has not yet deleted it when the client calls EXEC?
+  scope: Cases use the command set at the pinned revision, including arrays. Responses are logical client
+    values. Standalone cases assume one database. Cluster and Sentinel cases identify their separate deployment
+    modes. The client role can act through more than one connection. Each WATCH sequence stays on its original
+    connection.
+  history:
+    - flow: grow-on-overflow
+      url: https://github.com/redis/redis/pull/15699
+      question: Can a failed bitfield assignment grow storage?
+      finding: The change accounts for string growth, including an overflow that returns a null element. The
+        paired probe distinguishes extending a key from writing inside it.
+    - flow: increment-watched-counter
+      url: https://github.com/redis/redis/issues/9068
+      question: Should expiry invalidate WATCH even before the expired key is physically removed?
+      discussion: https://github.com/redis/redis/issues/9068#issuecomment-1172860368
+      finding: A transaction can abort on logical expiry before the key is physically removed. A command error
+        during execution has different consequences.
+    - flow: raise-score
+      url: https://github.com/redis/redis/issues/14340
+      question: Does GT change the meaning of the returned count?
+      discussion: https://github.com/redis/redis/issues/14340#issuecomment-3266166017
+      finding: GT qualifies the update. CH changes the count, including a changed existing score.
+    - flow: retain-until-acked
+      url: https://github.com/redis/redis/issues/6399
+      question: When can an acknowledgement remove the underlying entry?
+      discussion: https://github.com/redis/redis/issues/6399#issuecomment-3043748802
+      finding: XACK clears pending state. XACKDEL can also remove the payload, with policy-dependent results
+        for other groups.
+    - flow: change-lease
+      url: https://github.com/redis/redis/issues/6842
+      question: How does expiry interact with replica visibility? The local lease case covers only the primary.
+      discussion: https://github.com/redis/redis/issues/6842#issuecomment-951222749
+      finding: The primary lease example does not establish consistency for independent writes on replicas.
+    - flow: choose-eviction
+      url: https://github.com/redis/redis/issues/9045
+      question: Can only some keys participate in eviction?
+      discussion: https://github.com/redis/redis/issues/9045#issuecomment-855586208
+      finding: Volatile eviction uses expiry on a key. Do not infer hash-field expiry behavior from older
+        discussion of key expiry.
+    - flow: rotate-token
+      url: https://github.com/redis/redis/issues/2349
+      question: Does replacing a value also replace its deadline?
+      discussion: https://github.com/redis/redis/issues/2349#issuecomment-696788575
+      finding: SET with GET and expiry options allows a replacement to return the preceding value and specify
+        its own lifetime.
+  limits: Representative replies use decoded values, including selected projections of compound replies. The
+    model omits protocol frame encoding, arbitrary script results, module APIs, failover election and replication
+    internals.
+  identity: A Delivery is keyed by stream, group and ID. A Payload is keyed by stream and ID. A deleted payload
+    can have several outstanding deliveries. Each Membership change applies to either the source or destination
+    key, as described in its condition.
+  revision: 3265c9f52ca35a0a8c8198073be947fb81a01b2a

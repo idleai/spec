@@ -1,0 +1,31 @@
+format: spec/product
+product:
+  name: kube-apiserver
+  purpose: Supply request attributes to an authorizer.
+  roles:
+    client: A caller requesting Kubernetes resources.
+features:
+  request-authorization:
+    goal: Let the authorizer inspect the label constraints on a request.
+    flows:
+      authorize-selection:
+        as: client
+        story: Request resources with a valid selector containing at least one requirement.
+        inputs: {selector: SelectorText}
+        steps:
+          - select: {use: parse-label-selector, inputs: {text: {input: selector}}}
+          - supply: Attach the requirements to the authorization attributes.
+        links:
+          - code: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/staging/src/k8s.io/apiserver/pkg/endpoints/filters/authorization.go#L267-L271
+      invalid-selector:
+        as: client
+        story: Request resources with a malformed label selector.
+        inputs: {selector: SelectorText}
+        steps:
+          - select: {perform: parseLabels, inputs: {text: {input: selector}}, expect: {error: invalid}}
+        checks:
+          parse-failure:
+            expect: Return authorization attributes with the parse error and no label requirements.
+            links:
+              - code: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/staging/src/k8s.io/apiserver/pkg/endpoints/filters/authorization.go#L263-L266
+              - code: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/staging/src/k8s.io/apiserver/pkg/endpoints/filters/authorization.go#L274

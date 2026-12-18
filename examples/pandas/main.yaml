@@ -1,0 +1,2959 @@
+format: spec/product
+
+product:
+  name: pandas
+  purpose: Prepare tabular data, combine related records and summarize the results.
+  roles:
+    analyst: Selects, aligns and aggregates data to answer reporting questions.
+    engineer: Builds repeatable imports, validates schemas and exchanges data with other systems.
+
+contracts:
+  nullableLogic: {kind: query, inputs: {mask: 'Truth[]', other: Truth}, result: 'Truth[]'}
+  frameTransform:
+    kind: query
+    allow: [analyst]
+    inputs: {frame: Frame}
+    result: Frame
+
+features:
+  prepare-orders:
+    goal: Read order records and keep one version of each order.
+    flows:
+      read-orders:
+        as: analyst
+        story: Load the order ID, customer ID, order date and amount from a wider CSV file.
+        inputs: {csv: Text, usecols: 'Column[]'}
+        returns: load
+        steps:
+          - select: Supply those four column names in usecols.
+          - load:
+              perform: readCSV
+              inputs: {csv: {input: csv}, usecols: {input: usecols}}
+              expect: {check: columns}
+        checks:
+          columns:
+            expect: Only the selected columns are loaded. Reordering the usecols list alone does not reorder them.
+            basis: documented
+        actions:
+          readCSV:
+            kind: query
+            allow: [analyst]
+            inputs: {csv: Text, usecols: 'Column[]'}
+            result: RawOrder[]
+
+      parse-dates:
+        as: analyst
+        story: Keep an order even when its date cannot be parsed.
+        inputs: {orders: 'RawOrder[]'}
+        returns: convert
+        steps:
+          - convert:
+              perform: parseOrderDates
+              intent: Apply to_datetime with errors set to coerce.
+              inputs: {orders: {input: orders}}
+              expect: {check: invalid-date}
+        checks:
+          invalid-date:
+            expect: An invalid date becomes NaT in its original row. A valid date is converted to a timestamp.
+            basis: documented
+        actions:
+          parseOrderDates:
+            kind: query
+            allow: [analyst]
+            inputs: {orders: 'RawOrder[]'}
+            result: Order[]
+
+      keep-last-order:
+        as: analyst
+        story: Resolve repeated order IDs in a file whose corrections appear after the originals.
+        inputs: {orders: 'Order[]'}
+        returns: deduplicate
+        steps:
+          - deduplicate:
+              perform: dropDuplicates
+              intent: Use the order ID as the subset and keep the last row.
+              inputs: {orders: {input: orders}}
+              expect: {check: last-occurrence}
+        checks:
+          last-occurrence:
+            expect: Each ID retains its last occurrence in input order, regardless of row index or order date.
+            basis: documented
+        actions:
+          dropDuplicates:
+            kind: query
+            allow: [analyst]
+            inputs: {orders: 'Order[]'}
+            result: Order[]
+
+  merge-tables:
+    goal: Associate each order with a customer region and detect ambiguous matches.
+    flows:
+      enrich-records:
+        as: analyst
+        story: Left-join orders to customers on a nullable numeric customer ID.
+        inputs: {orders: 'Order[]', customers: 'Customer[]', validate: Validation}
+        returns: merge
+        steps:
+          - choose: Decide whether the right side must have unique IDs.
+          - merge:
+              perform: leftMerge
+              inputs:
+                orders: {input: orders}
+                customers: {input: customers}
+                validate: {input: validate}
+        checks:
+          missing-key:
+            when: Both sides of a left merge have missing IDs and validation is off.
+            expect: Pair each order with every customer whose ID is missing. Two such orders and two
+              such customers produce four rows.
+            basis: documented
+          duplicate:
+            when: The caller requests many_to_one validation and a customer ID is duplicated on the right.
+            expect: Raise MergeError before returning a joined table.
+            basis: documented
+          unmatched:
+            when: An order has no matching customer.
+            expect: Keep the order with a missing region.
+            basis: documented
+          merge-cardinality:
+            when: The caller sets validate to constrain duplicate keys.
+            expect: one_to_many (1:m) requires unique left keys, many_to_one (m:1) unique right keys
+              and one_to_one (1:1) both. A violation raises MergeError. many_to_many (m:m) skips this
+              check.
+            basis: proposed
+        actions:
+          leftMerge:
+            kind: query
+            allow: [analyst]
+            inputs: {orders: 'Order[]', customers: 'Customer[]', validate: Validation}
+            result: JoinedOrder[]
+            errors: {MergeError: duplicate}
+
+      audit-matches:
+        as: analyst
+        story: Find orders with no customer and customers with no orders.
+        inputs: {orders: 'Order[]', customers: 'Customer[]'}
+        returns: compare
+        steps:
+          - compare:
+              perform: outerMerge
+              intent: Perform an outer merge with indicator enabled.
+              inputs: {orders: {input: orders}, customers: {input: customers}}
+              expect: {check: origin}
+          - review: Inspect the rows whose _merge value is left_only or right_only.
+        checks:
+          origin:
+            expect: The indicator distinguishes rows from the left table alone, the right alone and both.
+            basis: documented
+        actions:
+          outerMerge:
+            kind: query
+            allow: [analyst]
+            inputs: {orders: 'Order[]', customers: 'Customer[]'}
+            result: AuditedRow[]
+
+      label-unknown-regions:
+        as: analyst
+        story: Keep orders with unknown regions visible in a report.
+        inputs: {rows: 'JoinedOrder[]', label: Text}
+        returns: label
+        steps:
+          - label:
+              perform: fillRegions
+              intent: Pass a replacement for the region column alone to fillna.
+              inputs: {rows: {input: rows}, label: {input: label}}
+              expect: {check: targeted-fill}
+        checks:
+          targeted-fill:
+            expect: Replace missing regions with the supplied label while leaving missing amounts untouched.
+            basis: documented
+        actions:
+          fillRegions:
+            kind: query
+            allow: [analyst]
+            inputs: {rows: 'JoinedOrder[]', label: Text}
+            result: JoinedOrder[]
+
+      enrich-records-on-MergeError:
+        as: analyst
+        story: Raise MergeError before returning a joined table.
+        when: The caller requests many_to_one validation and a customer ID is duplicated on the right.
+        inputs: {orders: 'Order[]', customers: 'Customer[]', validate: Validation}
+        steps:
+          - attempt:
+              perform: leftMerge
+              inputs:
+                orders: {input: orders}
+                customers: {input: customers}
+                validate: {input: validate}
+              expect: {error: MergeError}
+
+  regional-report:
+    goal: Count orders by region and publish a table with one row per group.
+    flows:
+      report-orders:
+        as: analyst
+        story: Produce a CSV report from a corrected order file and a unique customer lookup.
+        inputs: {csv: Text, usecols: 'Column[]', customers: 'Customer[]', validate: Validation, dropna: Flag}
+        returns: export
+        steps:
+          - load:
+              use: read-orders
+              inputs: {csv: {input: csv}, usecols: {input: usecols}}
+          - dates:
+              use: parse-dates
+              inputs: {orders: {step: load}}
+          - deduplicate:
+              use: keep-last-order
+              inputs: {orders: {step: dates}}
+          - enrich:
+              use: enrich-records
+              intent: Require many_to_one validation.
+              inputs:
+                orders:
+                  step: deduplicate
+                customers:
+                  input: customers
+                validate:
+                  input: validate
+          - count:
+              use: count-orders
+              intent: Retain the missing-region group.
+              inputs: {rows: {step: enrich}, dropna: {input: dropna}}
+          - sort:
+              use: sort-report
+              inputs: {report: {step: count}}
+          - export:
+              use: render-csv
+              inputs: {report: {step: sort}}
+              expect: {success: true}
+
+      count-orders:
+        as: analyst
+        story: Compare the number of orders with the number that have a recorded amount.
+        inputs: {rows: 'JoinedOrder[]', dropna: Flag}
+        returns: aggregate
+        steps:
+          - group: Group by region and choose whether to drop missing keys.
+          - aggregate:
+              perform: countByRegion
+              inputs: {rows: {input: rows}, dropna: {input: dropna}}
+        checks:
+          missing-region:
+            expect: Grouping drops missing region keys by default. With dropna false they form one group.
+            basis: documented
+          count-vs-size:
+            when: A region has three orders and one missing amount.
+            expect: Group size is three and the amount count is two.
+            basis: documented
+        actions:
+          countByRegion:
+            kind: query
+            allow: [analyst]
+            inputs: {rows: 'JoinedOrder[]', dropna: Flag}
+            result: RegionCounts[]
+
+      sort-report:
+        as: analyst
+        story: Put named regions in ascending order and the unknown region last.
+        inputs: {report: 'RegionCounts[]'}
+        returns: sort
+        steps:
+          - sort:
+              perform: sortRegions
+              inputs: {report: {input: report}}
+              expect: {check: null-last}
+        checks:
+          null-last:
+            expect: With na_position set to last, the missing region follows every named region.
+            basis: documented
+        actions:
+          sortRegions:
+            kind: query
+            allow: [analyst]
+            inputs: {report: 'RegionCounts[]'}
+            result: RegionCounts[]
+
+      render-csv:
+        as: analyst
+        story: Produce CSV text that a downstream application can import.
+        inputs: {report: 'RegionCounts[]'}
+        returns: render
+        steps:
+          - render:
+              perform: renderCSV
+              intent: Call to_csv without a destination and with index disabled.
+              inputs: {report: {input: report}}
+              expect: {check: no-index}
+        checks:
+          no-index:
+            expect: Return CSV text with column headers and no extra row index column.
+            basis: documented
+        actions:
+          renderCSV:
+            kind: query
+            allow: [analyst]
+            inputs: {report: 'RegionCounts[]'}
+            result: Text
+
+  exchange-tables:
+    goal: Read messy data in bounded batches and preserve the agreed representation on export.
+    flows:
+      import-ledger:
+        as: engineer
+        story: Import a ledger, reconcile chunk boundaries, enforce unique labels and export a portable snapshot.
+        inputs: {csv: Text, chunkSize: Size, ignoreIndex: Flag, verifyIntegrity: Flag, columns: 'Label[]', integrity: Flag}
+        returns: json
+        steps:
+          - chunks:
+              use: read-chunks
+              inputs: {csv: {input: csv}, chunkSize: {input: chunkSize}}
+          - combine:
+              use: stack-batches
+              as: analyst
+              inputs:
+                frames: {step: chunks}
+                ignoreIndex: {input: ignoreIndex}
+                verifyIntegrity: {input: verifyIntegrity}
+          - keys:
+              as: analyst
+              use: build-index
+              inputs:
+                frame: {step: combine}
+                columns: {input: columns}
+                integrity: {input: integrity}
+          - validate:
+              as: analyst
+              use: require-unique-labels
+              inputs: {frame: {step: keys}}
+          - json:
+              use: write-table-json
+              inputs: {frame: {step: validate}}
+
+      select-index-column:
+        as: engineer
+        story: Give one selected column the role of row label.
+        inputs: {csv: Text, columns: 'Text[]', index: Text}
+        returns: read-csv
+        steps:
+          - read-csv:
+              perform: selectCSV
+              intent: Use read_csv.
+              inputs:
+                csv: {input: csv}
+                columns: {input: columns}
+                index: {input: index}
+              expect: {check: select-index-column}
+        checks:
+          select-index-column:
+            expect: Reading a,b,c,d with values 1,2,3,4, usecols b,c,d and index_col c yields index [3] named
+              c and columns b,d containing 2,4.
+            basis: documented
+          select-index-column-unknown:
+            when: A requested column name is absent from the header.
+            expect: Raise ValueError identifying the unavailable selection.
+            basis: documented
+        actions:
+          selectCSV:
+            kind: query
+            allow: [engineer]
+            inputs: {csv: Text, columns: 'Text[]', index: Text}
+            result: Frame
+            errors: {unknown: select-index-column-unknown}
+
+      read-chunks:
+        as: engineer
+        story: Read a five-row CSV with chunksize 2.
+        inputs: {csv: Text, chunkSize: Size}
+        returns: read-csv
+        steps:
+          - read-csv:
+              perform: chunkCSV
+              intent: Collect the frames from the TextFileReader.
+              inputs: {csv: {input: csv}, chunkSize: {input: chunkSize}}
+              expect: {check: read-chunks}
+        checks:
+          read-chunks:
+            expect: Iterating the reader yields batches of 2, 2 and 1 rows in source order. The header does not
+              consume a data row.
+            basis: documented
+        actions:
+          chunkCSV:
+            kind: query
+            allow: [engineer]
+            inputs: {csv: Text, chunkSize: Size}
+            result: Frame[]
+
+      control-missing-tokens:
+        as: engineer
+        story: Keep the literal region code NA while treating a dash as missing.
+        inputs: {csv: Text, naValues: 'Text[]', keepDefault: Flag}
+        returns: read-csv
+        steps:
+          - read-csv:
+              perform: readTokens
+              intent: Use read_csv.
+              inputs:
+                csv: {input: csv}
+                naValues: {input: naValues}
+                keepDefault: {input: keepDefault}
+              expect: {check: control-missing-tokens}
+        checks:
+          control-missing-tokens:
+            expect: With keep_default_na=False and na_values=["-"], the dash becomes missing and the string NA
+              survives.
+            basis: documented
+        actions:
+          readTokens:
+            kind: query
+            allow: [engineer]
+            inputs: {csv: Text, naValues: 'Text[]', keepDefault: Flag}
+            result: Frame
+
+      skip-malformed-lines:
+        as: engineer
+        story: Handle an extra field after valid records.
+        inputs: {csv: Text, skipBad: Flag}
+        returns: read-csv
+        steps:
+          - read-csv:
+              perform: readRagged
+              intent: Use read_csv.
+              inputs: {csv: {input: csv}, skipBad: {input: skipBad}}
+              expect: {check: skip-malformed-lines}
+        checks:
+          skip-malformed-lines:
+            expect: With on_bad_lines set to skip, a later row with excess fields is excluded and subsequent valid
+              rows survive.
+            basis: documented
+          skip-malformed-lines-parsererror:
+            when: The same input uses the default error policy with the C engine.
+            expect: Parsing stops on the excess fields.
+            basis: documented
+        actions:
+          readRagged:
+            kind: query
+            allow: [engineer]
+            inputs: {csv: Text, skipBad: Flag}
+            result: Frame
+            errors: {ParserError: skip-malformed-lines-parsererror}
+
+      flatten-records:
+        as: engineer
+        story: Flatten nested line items and copy parent metadata to each item.
+        inputs: {records: Text, path: 'Text[]', meta: 'Text[]'}
+        returns: json-normalize
+        steps:
+          - json-normalize:
+              perform: normalizeJSON
+              intent: Use json_normalize.
+              inputs:
+                records: {input: records}
+                path: {input: path}
+                meta: {input: meta}
+              expect: {check: flatten-records}
+        checks:
+          flatten-records:
+            expect: record_path selects the item list. A parent with two items contributes two rows with the same
+              selected metadata.
+            basis: documented
+          flatten-records-keyerror:
+            when: A metadata path is missing and errors is raise.
+            expect: Report the missing metadata key.
+            basis: documented
+        actions:
+          normalizeJSON:
+            kind: query
+            allow: [engineer]
+            inputs: {records: Text, path: 'Text[]', meta: 'Text[]'}
+            result: Frame
+            errors: {KeyError: flatten-records-keyerror}
+
+      write-table-json:
+        as: engineer
+        story: Serialize an indexed frame with its schema.
+        inputs: {frame: Frame}
+        returns: to-json
+        steps:
+          - to-json:
+              perform: toTableJSON
+              intent: Return the JSON string without opening a destination file.
+              inputs: {frame: {input: frame}}
+              expect: {check: write-table-json}
+          - check:
+              use: read-table-json
+              inputs: {document: {step: to-json}}
+        checks:
+          write-table-json:
+            expect: With orient=table the JSON contains a schema and data. A named unique index is represented
+              in the primary key.
+            basis: documented
+        actions:
+          toTableJSON:
+            kind: query
+            allow: [engineer]
+            inputs: {frame: Frame}
+            result: Text
+
+      read-table-json:
+        as: engineer
+        story: Restore a table with a unique named integer index.
+        inputs: {document: Text}
+        returns: read-json
+        steps:
+          - read-json:
+              perform: fromTableJSON
+              intent: Read the table JSON through an in-memory text buffer.
+              inputs: {document: {input: document}}
+              expect: {check: read-table-json}
+        checks:
+          read-table-json:
+            expect: For a table-oriented document with a primary key, the key is restored as the row index.
+            basis: documented
+        actions:
+          fromTableJSON:
+            kind: query
+            allow: [engineer]
+            inputs: {document: Text}
+            result: Frame
+
+      encode-records:
+        as: engineer
+        story: Send row dictionaries to a consumer that ignores row labels.
+        when: Column labels are unique strings.
+        inputs: {frame: Frame}
+        returns: to-dict
+        steps:
+          - to-dict:
+              perform: asRecords
+              intent: Use DataFrame.to_dict.
+              inputs: {frame: {input: frame}}
+              expect: {check: encode-records}
+        checks:
+          encode-records:
+            expect: With orient=records each input row produces a dictionary keyed by column name. The index is
+              omitted.
+            basis: documented
+        actions:
+          asRecords:
+            kind: query
+            allow: [engineer]
+            inputs: {frame: Frame}
+            result: Fields[]
+
+      select-index-column-on-unknown:
+        as: engineer
+        story: Raise ValueError identifying the unavailable selection.
+        when: A requested column name is absent from the header.
+        inputs: {csv: Text, columns: 'Text[]', index: Text}
+        steps:
+          - attempt:
+              perform: selectCSV
+              inputs:
+                csv: {input: csv}
+                columns: {input: columns}
+                index: {input: index}
+              expect: {error: unknown}
+
+      skip-malformed-lines-on-ParserError:
+        as: engineer
+        story: Parsing stops on the excess fields.
+        when: The same input uses the default error policy with the C engine.
+        inputs: {csv: Text, skipBad: Flag}
+        steps:
+          - attempt:
+              perform: readRagged
+              inputs:
+                csv: {input: csv}
+                skipBad: {input: skipBad}
+              expect: {error: ParserError}
+
+      flatten-records-on-KeyError:
+        as: engineer
+        story: Report the missing metadata key.
+        when: A metadata path is missing and errors is raise.
+        inputs: {records: Text, path: 'Text[]', meta: 'Text[]'}
+        steps:
+          - attempt:
+              perform: normalizeJSON
+              inputs:
+                records: {input: records}
+                path: {input: path}
+                meta: {input: meta}
+              expect: {error: KeyError}
+
+  select-and-align:
+    goal: Preserve the meaning of labels through slicing, alignment and assignment.
+    flows:
+      audit-indexed-series:
+        as: analyst
+        story: Select a labelled range and compare it with a second, partially overlapping sample.
+        inputs: {frame: Frame, columns: 'Label[]', integrity: Flag, first: Label, last: Label, other: Frame, join: Match}
+        returns: compare
+        steps:
+          - keys:
+              use: build-index
+              inputs:
+                frame: {input: frame}
+                columns: {input: columns}
+                integrity: {input: integrity}
+          - range:
+              use: slice-labels
+              inputs:
+                frame: {step: keys}
+                first: {input: first}
+                last: {input: last}
+          - align:
+              use: align-frames
+              intent: Use outer alignment for partially overlapping observations.
+              inputs:
+                left: {step: range}
+                right: {input: other}
+                join: {input: join}
+          - missing:
+              use: detect-missing
+              inputs: {frame: {step: align, path: /left}}
+          - compare:
+              use: compare-frames
+              inputs: {left: {step: align, path: /left}, right: {step: align, path: /right}}
+
+      build-index:
+        as: analyst
+        story: Turn a business key into the row axis before joining.
+        inputs: {frame: Frame, columns: 'Label[]', integrity: Flag}
+        returns: set-index
+        steps:
+          - set-index:
+              perform: setKey
+              intent: Use DataFrame.set_index.
+              inputs:
+                frame: {input: frame}
+                columns: {input: columns}
+                integrity: {input: integrity}
+              expect: {check: build-index}
+          - compare:
+              perform: disallowDuplicates
+              intent: Check that both result axes are unique when the caller requires it.
+              inputs: {frame: {step: set-index}}
+        checks:
+          build-index:
+            expect: With drop=True the selected columns supply index levels and disappear from the data columns.
+            basis: documented
+          build-index-valueerror:
+            when: verify_integrity is enabled and two rows have the same resulting key.
+            expect: Raise a duplicate-key error.
+            basis: documented
+        actions:
+          setKey:
+            kind: query
+            allow: [analyst]
+            inputs: {frame: Frame, columns: 'Label[]', integrity: Flag}
+            result: Frame
+            errors: {ValueError: build-index-valueerror}
+
+      restore-columns:
+        as: analyst
+        story: Restore a named index as ordinary columns.
+        inputs: {frame: Frame, drop: Flag}
+        returns: reset-index
+        steps:
+          - reset-index:
+              perform: resetKey
+              intent: Use DataFrame.reset_index.
+              inputs: {frame: {input: frame}, drop: {input: drop}}
+              expect: {check: restore-columns}
+        checks:
+          restore-columns:
+            expect: With drop=False the old index becomes a column and the new index counts rows from zero. With
+              drop=True the old labels are discarded.
+            basis: documented
+        actions:
+          resetKey:
+            kind: query
+            allow: [analyst]
+            inputs: {frame: Frame, drop: Flag}
+            result: Frame
+
+      slice-labels:
+        as: analyst
+        story: Include both dates bounding a report.
+        when: Both endpoints exist in a sorted index.
+        inputs: {frame: Frame, first: Label, last: Label}
+        returns: loc
+        steps:
+          - loc:
+              perform: labelRange
+              intent: Use DataFrame.loc.
+              inputs:
+                frame: {input: frame}
+                first: {input: first}
+                last: {input: last}
+              expect: {check: slice-labels}
+          - compare:
+              perform: positionRange
+              intent: Compare the same numeric bounds as positions on this short axis.
+              inputs: {frame: {input: frame}}
+        checks:
+          slice-labels:
+            expect: On an ordered unique index [10,20,30], loc[10:20] includes both 10 and 20.
+            basis: documented
+        actions:
+          labelRange:
+            kind: query
+            allow: [analyst]
+            inputs: {frame: Frame, first: Label, last: Label}
+            result: Frame
+
+      slice-positions:
+        as: analyst
+        story: Take the first two positions regardless of row labels.
+        inputs: {frame: Frame, start: Offset, stop: Offset}
+        returns: iloc
+        steps:
+          - iloc:
+              perform: positionRange
+              intent: Use DataFrame.iloc.
+              inputs:
+                frame:
+                  input: frame
+                start:
+                  input: start
+                stop:
+                  input: stop
+              expect: {check: slice-positions}
+          - compare:
+              perform: positionRange
+              intent: Try a stop beyond the last row.
+              inputs: {frame: {input: frame}, start: {input: start}}
+        checks:
+          slice-positions:
+            expect: iloc[0:2] returns positions 0 and 1. Slices beyond the end are clipped, while a single missing
+              position raises IndexError.
+            basis: documented
+        actions:
+          positionRange:
+            kind: query
+            allow: [analyst]
+            inputs: {frame: Frame, start: Offset, stop: Offset}
+            result: Frame
+
+      pick-label:
+        as: analyst
+        story: Select a row whose label may be repeated.
+        inputs: {frame: Frame, label: Label}
+        returns: loc
+        steps:
+          - loc:
+              perform: selectLabel
+              intent: Use DataFrame.loc.
+              inputs: {frame: {input: frame}, label: {input: label}}
+              expect: {check: pick-label}
+        checks:
+          pick-label:
+            expect: A unique label on a simple index selects a Series. Repeated matches for the same label return
+              a DataFrame.
+            basis: documented
+          pick-label-keyerror:
+            when: The requested scalar label is absent.
+            expect: The lookup fails instead of adding a missing row.
+            basis: documented
+        actions:
+          selectLabel:
+            kind: query
+            allow: [analyst]
+            inputs: {frame: Frame, label: Label}
+            result: Selection
+            errors: {KeyError: pick-label-keyerror}
+
+      filter-with-mask:
+        as: analyst
+        story: Apply a nullable Boolean Series created on a differently ordered frame.
+        inputs: {frame: Frame, mask: Series, reorderedMask: Series}
+        returns: loc
+        steps:
+          - loc:
+              perform: selectMask
+              intent: Use DataFrame.loc.
+              inputs: {frame: {input: frame}, mask: {input: mask}}
+              expect: {check: filter-with-mask}
+          - compare:
+              perform: selectMask
+              intent: Reorder the mask with its labels and repeat the selection.
+              inputs: {frame: {input: frame}, mask: {input: reorderedMask}}
+        checks:
+          filter-with-mask:
+            expect: Align the Boolean Series by label, preserve the frame’s row order, and treat missing Boolean
+              values as false.
+            basis: documented
+          filter-with-mask-indexingerror:
+            when: A frame label is absent from the Boolean Series index.
+            expect: Reject the unalignable mask.
+            basis: documented
+        actions:
+          selectMask:
+            kind: query
+            allow: [analyst]
+            inputs: {frame: Frame, mask: Series}
+            result: Frame
+            errors: {IndexingError: filter-with-mask-indexingerror}
+
+      conform-index:
+        as: analyst
+        story: Insert dates missing from the source and put them in reporting order.
+        inputs: {frame: Frame, labels: 'Label[]', fill: Cell}
+        returns: reindex
+        steps:
+          - reindex:
+              perform: reindexRows
+              intent: Use DataFrame.reindex.
+              inputs:
+                frame: {input: frame}
+                labels: {input: labels}
+                fill: {input: fill}
+              expect: {check: conform-index}
+          - compare:
+              perform: missingCells
+              intent: Locate any original missing values that survived.
+              inputs: {frame: {step: reindex}}
+        checks:
+          conform-index:
+            expect: The output follows the requested labels. fill_value fills new positions and leaves missing
+              cells already in the source unchanged.
+            basis: documented
+          conform-index-valueerror:
+            when: The source axis is non-unique and a different target requires reindexing.
+            expect: Reject the ambiguous reindex.
+            basis: documented
+        actions:
+          reindexRows:
+            kind: query
+            allow: [analyst]
+            inputs: {frame: Frame, labels: 'Label[]', fill: Cell}
+            result: Frame
+            errors: {ValueError: conform-index-valueerror}
+
+      align-frames:
+        as: analyst
+        story: Place two reports on the same axes.
+        inputs: {left: Frame, right: Frame, join: Match, intersection: Match}
+        returns: align
+        steps:
+          - align:
+              perform: alignFrames
+              intent: Use DataFrame.align.
+              inputs:
+                left: {input: left}
+                right: {input: right}
+                join: {input: join}
+              expect: {check: align-frames}
+          - inner:
+              perform: alignFrames
+              intent: Limit both axes to their intersection.
+              inputs:
+                left: {input: left}
+                right: {input: right}
+                join: {input: intersection}
+        checks:
+          align-frames:
+            expect: Outer alignment produces a pair on the union of axes. Inner alignment keeps their intersection
+              in left order.
+            basis: documented
+        actions:
+          alignFrames:
+            kind: query
+            allow: [analyst]
+            inputs: {left: Frame, right: Frame, join: Match}
+            result: FramePair
+
+      add-by-label:
+        as: analyst
+        story: Add estimates while retaining one-sided observations.
+        inputs: {left: Series, right: Series, fill: Number}
+        returns: add
+        steps:
+          - add:
+              perform: addSeries
+              intent: Use Series.add.
+              inputs:
+                left: {input: left}
+                right: {input: right}
+                fill: {input: fill}
+              expect: {check: add-by-label}
+        checks:
+          add-by-label:
+            expect: With fill_value=0, one missing operand contributes zero. A position missing on both sides
+              remains missing.
+            basis: documented
+        actions:
+          addSeries:
+            kind: query
+            allow: [analyst]
+            inputs: {left: Series, right: Series, fill: Number}
+            result: Series
+
+      compare-frames:
+        as: analyst
+        story: Display changed values from two versions.
+        inputs: {left: Frame, right: Frame}
+        returns: compare
+        steps:
+          - axes: Confirm that both inputs have the same row and column labels in identical order.
+          - compare:
+              perform: compareFrames
+              intent: Use DataFrame.compare.
+              inputs: {left: {input: left}, right: {input: right}}
+              expect: {check: compare-frames}
+        checks:
+          compare-frames:
+            expect: By default only differing positions appear in self and other columns. Matching missing cells
+              compare as equal.
+            basis: documented
+          compare-frames-valueerror:
+            when: The frames have different row or column labels.
+            expect: Require identically labelled inputs before comparison.
+            basis: documented
+        actions:
+          compareFrames:
+            kind: query
+            allow: [analyst]
+            inputs: {left: Frame, right: Frame}
+            result: Frame
+            errors: {ValueError: compare-frames-valueerror}
+
+      require-unique-labels:
+        as: analyst
+        story: Refuse ambiguous column or row labels.
+        inputs: {frame: Frame}
+        returns: set-flags
+        steps:
+          - set-flags:
+              perform: disallowDuplicates
+              intent: Use DataFrame.set_flags.
+              inputs: {frame: {input: frame}}
+              expect: {check: require-unique-labels}
+        checks:
+          require-unique-labels:
+            expect: On unique axes, set_flags(allows_duplicate_labels=False) returns an object that disallows
+              duplicates.
+            basis: documented
+          require-unique-labels-duplicatelabelerror:
+            when: An axis already contains duplicates.
+            expect: Report the duplicated labels and their positions.
+            basis: documented
+        actions:
+          disallowDuplicates:
+            extends: frameTransform
+            errors: {DuplicateLabelError: require-unique-labels-duplicatelabelerror}
+
+      update-customer-balances:
+        as: analyst
+        story: Apply a labelled adjustment to two partially overlapping account ledgers.
+        inputs: {frame: Frame, columns: 'Label[]', integrity: Flag, adjustments: Frame}
+        returns: assign
+        steps:
+          - index:
+              use: build-index
+              inputs:
+                frame: {input: frame}
+                columns: {input: columns}
+                integrity: {input: integrity}
+          - unique:
+              use: require-unique-labels
+              inputs: {frame: {step: index}}
+          - align:
+              use: align-frames
+              inputs: {left: {step: unique}, right: {input: adjustments}}
+          - sum:
+              use: add-by-label
+          - assign:
+              use: edit-owner
+              inputs: {owner: {step: unique}}
+          - audit:
+              use: compare-frames
+              inputs: {left: {step: unique}, right: {step: assign}}
+
+      reject-duplicate-account:
+        as: analyst
+        story: Find the offending customer before retrying a many-to-one enrichment.
+        inputs: {orders: 'Order[]', customers: 'Customer[]', validate: Validation, corrected: 'Customer[]'}
+        returns: missing
+        steps:
+          - join:
+              use: enrich-records
+              inputs:
+                orders: {input: orders}
+                customers: {input: customers}
+                validate: {input: validate}
+              expect: {check: duplicate}
+          - inspect:
+              as: engineer
+              when: A MergeError identifies duplicate right keys.
+              use: detect-duplicates
+          - audit: Mark all conflicting customers, including repeated missing keys.
+          - retry:
+              when: The customer table has been corrected.
+              use: enrich-records
+              inputs:
+                orders: {input: orders}
+                customers: {input: corrected}
+                validate: {input: validate}
+          - missing:
+              use: audit-matches
+              inputs: {orders: {input: orders}, customers: {input: customers}}
+
+      build-index-on-ValueError:
+        as: analyst
+        story: Raise a duplicate-key error.
+        when: verify_integrity is enabled and two rows have the same resulting key.
+        inputs: {frame: Frame, columns: 'Label[]', integrity: Flag}
+        steps:
+          - attempt:
+              perform: setKey
+              inputs:
+                frame: {input: frame}
+                columns: {input: columns}
+                integrity: {input: integrity}
+              expect: {error: ValueError}
+
+      pick-label-on-KeyError:
+        as: analyst
+        story: The lookup fails instead of adding a missing row.
+        when: The requested scalar label is absent.
+        inputs: {frame: Frame, label: Label}
+        steps:
+          - attempt:
+              perform: selectLabel
+              inputs:
+                frame: {input: frame}
+                label: {input: label}
+              expect: {error: KeyError}
+
+      filter-with-mask-on-IndexingError:
+        as: analyst
+        story: Reject the unalignable mask.
+        when: A frame label is absent from the Boolean Series index.
+        inputs: {frame: Frame, mask: Series}
+        steps:
+          - attempt:
+              perform: selectMask
+              inputs:
+                frame: {input: frame}
+                mask: {input: mask}
+              expect: {error: IndexingError}
+
+      conform-index-on-ValueError:
+        as: analyst
+        story: Reject the ambiguous reindex.
+        when: The source axis is non-unique and a different target requires reindexing.
+        inputs: {frame: Frame, labels: 'Label[]', fill: Cell}
+        steps:
+          - attempt:
+              perform: reindexRows
+              inputs:
+                frame: {input: frame}
+                labels: {input: labels}
+                fill: {input: fill}
+              expect: {error: ValueError}
+
+      compare-frames-on-ValueError:
+        as: analyst
+        story: Require identically labelled inputs before comparison.
+        when: The frames have different row or column labels.
+        inputs: {left: Frame, right: Frame}
+        steps:
+          - attempt:
+              perform: compareFrames
+              inputs:
+                left: {input: left}
+                right: {input: right}
+              expect: {error: ValueError}
+
+      require-unique-labels-on-DuplicateLabelError:
+        as: analyst
+        story: Report the duplicated labels and their positions.
+        when: An axis already contains duplicates.
+        inputs: {frame: Frame}
+        steps:
+          - attempt:
+              perform: disallowDuplicates
+              inputs:
+                frame: {input: frame}
+              expect: {error: DuplicateLabelError}
+
+  control-mutation:
+    goal: Distinguish independent derived objects from an intentional edit to the owner.
+    flows:
+      correct-prices:
+        as: analyst
+        story: Edit selected prices on the owning frame and verify a prior extract remains stable.
+        inputs: {frame: Frame, deep: Flag, column: Label, mask: Series, value: Cell, handle: Text}
+        returns: correct
+        steps:
+          - extract:
+              use: copy-subset
+              inputs: {frame: {input: frame}, deep: {input: deep}}
+          - attempt:
+              use: chained-assignment
+              inputs:
+                frame: {step: extract}
+                column: {input: column}
+                mask: {input: mask}
+                value: {input: value}
+          - correct:
+              use: edit-owner
+              inputs:
+                owner: {input: frame}
+                mask: {input: mask}
+                column: {input: column}
+                value: {input: value}
+                handle: {input: handle}
+          - verify:
+              use: compare-frames
+              intent: Compare the edited owner to the same axes in the original extract.
+              inputs: {left: {step: correct}, right: {step: extract}}
+
+      copy-subset:
+        as: analyst
+        story: Keep a shallow extract while the source is edited.
+        inputs: {frame: Frame, deep: Flag}
+        returns: copy
+        steps:
+          - copy:
+              perform: deriveFrame
+              intent: Use DataFrame.copy.
+              inputs: {frame: {input: frame}, deep: {input: deep}}
+              expect: {check: copy-subset}
+        checks:
+          copy-subset:
+            expect: With Copy-on-Write, a subsequent pandas assignment to either object is isolated even for a
+              shallow copy.
+            basis: documented
+        actions:
+          deriveFrame:
+            kind: query
+            allow: [analyst]
+            inputs: {frame: Frame, deep: Flag}
+            result: Frame
+
+      chained-assignment:
+        as: analyst
+        story: Detect an assignment applied to a temporary column selection.
+        inputs: {frame: Frame, column: Label, mask: Series, value: Cell}
+        returns: loc
+        steps:
+          - loc:
+              perform: attemptChained
+              intent: Attempt the assignment through the temporary Series.
+              inputs:
+                frame: {input: frame}
+                column: {input: column}
+                mask: {input: mask}
+                value: {input: value}
+              expect: {check: chained-assignment}
+        checks:
+          chained-assignment:
+            expect: Assigning through frame[column][mask] leaves the parent unchanged and emits a ChainedAssignmentError
+              warning under the default warning policy.
+            basis: documented
+        actions:
+          attemptChained:
+            kind: command
+            allow: [analyst]
+            inputs: {frame: Frame, column: Label, mask: Series, value: Cell}
+            result: Frame
+
+      edit-owner:
+        as: analyst
+        story: Change the chosen rows of the original column.
+        inputs: {owner: Frame, mask: Series, column: Label, value: Cell, handle: Text}
+        returns: loc
+        steps:
+          - loc:
+              perform: setValues
+              intent: Use DataFrame.loc.
+              inputs:
+                owner: {input: owner}
+                mask: {input: mask}
+                column: {input: column}
+                value: {input: value}
+                handle: {input: handle}
+              expect: {check: edit-owner}
+        checks:
+          edit-owner:
+            expect: One assignment through owner.loc[mask, column] updates the selected owner cells and preserves
+              an existing derived frame.
+            basis: documented
+        actions:
+          setValues:
+            kind: command
+            allow: [analyst]
+            inputs: {owner: Frame, mask: Series, column: Label, value: Cell, handle: Text}
+            result: Frame
+            changes:
+              - entity: ColumnState
+                field: state
+                from: original
+                to: edited
+                when: A selected value differs and the assignment is valid.
+                target: {keys: {owner: {input: handle}, column: {input: column}}}
+              - entity: ColumnState
+                field: replacement
+                set: {input: value}
+                when: The mask selects at least one cell on the owner.
+                target: {keys: {owner: {input: handle}, column: {input: column}}}
+
+      derive-columns:
+        as: analyst
+        story: Calculate gross and discounted totals in one operation.
+        inputs: {frame: Frame, discount: Number}
+        returns: assign
+        steps:
+          - assign:
+              perform: deriveColumns
+              intent: Use DataFrame.assign.
+              inputs: {frame: {input: frame}, discount: {input: discount}}
+              expect: {check: derive-columns}
+        checks:
+          derive-columns:
+            expect: A later callable can reference a column created by an earlier keyword. The input remains unchanged.
+            basis: documented
+        actions:
+          deriveColumns:
+            kind: query
+            allow: [analyst]
+            inputs: {frame: Frame, discount: Number}
+            result: Frame
+
+  clean-values:
+    goal: Make dtype, missingness and categorical ordering explicit before aggregation.
+    flows:
+      detect-missing:
+        as: analyst
+        story: Separate missing observations from empty text and zero.
+        inputs: {frame: Frame}
+        returns: isna
+        steps:
+          - isna:
+              perform: missingCells
+              intent: Use DataFrame.isna.
+              inputs: {frame: {input: frame}}
+              expect: {check: detect-missing}
+        checks:
+          detect-missing:
+            expect: A Boolean frame of the same shape marks None, NaT and NaN. Zero and empty strings remain unmarked.
+            basis: documented
+        actions:
+          missingCells:
+            extends: frameTransform
+
+      stack-batches:
+        as: analyst
+        story: Combine independently imported batches whose columns differ.
+        inputs: {frames: 'Frame[]', ignoreIndex: Flag, verifyIntegrity: Flag}
+        returns: concat
+        steps:
+          - concat:
+              perform: stackBatches
+              intent: Use concat.
+              inputs:
+                frames: {input: frames}
+                ignoreIndex: {input: ignoreIndex}
+                verifyIntegrity: {input: verifyIntegrity}
+              expect: {check: stack-batches}
+        checks:
+          stack-batches:
+            expect: Concatenating rows with the default outer join retains the union of columns. ignore_index=True
+              assigns new consecutive labels.
+            basis: documented
+          stack-batches-valueerror:
+            when: verify_integrity=True and overlapping labels would be preserved.
+            expect: Reject the overlapping concatenation axis.
+            basis: documented
+        actions:
+          stackBatches:
+            kind: query
+            allow: [analyst]
+            inputs: {frames: 'Frame[]', ignoreIndex: Flag, verifyIntegrity: Flag}
+            result: Frame
+            errors: {ValueError: stack-batches-valueerror}
+
+      parse-amounts:
+        as: analyst
+        story: Convert amounts while identifying malformed records.
+        inputs: {source: Series, errors: Policy}
+        returns: to-numeric
+        steps:
+          - to-numeric:
+              perform: convertAmounts
+              intent: Use to_numeric.
+              inputs: {source: {input: source}, errors: {input: errors}}
+              expect: {check: parse-amounts}
+        checks:
+          parse-amounts:
+            expect: Coerce produces a missing value at each invalid token and preserves the other numeric values.
+            basis: documented
+          parse-amounts-valueerror:
+            when: The same malformed token is parsed with errors=raise.
+            expect: Report a conversion failure.
+            basis: documented
+        actions:
+          convertAmounts:
+            kind: query
+            allow: [analyst]
+            inputs: {source: Series, errors: Policy}
+            result: Series
+            errors: {ValueError: parse-amounts-valueerror}
+
+      preserve-integers:
+        as: analyst
+        story: Keep integral measurements and missingness in one column.
+        inputs: {frame: Frame}
+        returns: convert-dtypes
+        steps:
+          - convert-dtypes:
+              perform: convertDtypes
+              intent: Use DataFrame.convert_dtypes.
+              inputs: {frame: {input: frame}}
+              expect: {check: preserve-integers}
+          - verify:
+              use: detect-missing
+              inputs: {frame: {step: convert-dtypes}}
+        checks:
+          preserve-integers:
+            expect: With the NumPy nullable backend, [1.0, missing, 3.0] becomes Int64 with a nullable middle
+              position.
+            basis: documented
+        actions:
+          convertDtypes:
+            extends: frameTransform
+
+      cast-columns:
+        as: analyst
+        story: Change a selected column to an agreed dtype.
+        inputs: {frame: Frame, column: Label, dtype: Text}
+        returns: astype
+        steps:
+          - astype:
+              perform: castColumn
+              intent: Use DataFrame.astype.
+              inputs:
+                frame: {input: frame}
+                column: {input: column}
+                dtype: {input: dtype}
+              expect: {check: cast-columns}
+        checks:
+          cast-columns:
+            expect: A column mapping leaves unselected columns alone.
+            basis: documented
+          cast-columns-valueerror:
+            when: A nonnumeric token is cast to an integer with errors=raise.
+            expect: Conversion fails.
+            basis: documented
+        actions:
+          castColumn:
+            kind: query
+            allow: [analyst]
+            inputs: {frame: Frame, column: Label, dtype: Text}
+            result: Frame
+            errors: {ValueError: cast-columns-valueerror}
+
+      fill-short-gaps:
+        as: analyst
+        story: Propagate a reading through a short outage.
+        inputs: {values: Series, limit: Size}
+        returns: ffill
+        steps:
+          - ffill:
+              perform: forwardFill
+              intent: Use Series.ffill.
+              inputs: {values: {input: values}, limit: {input: limit}}
+              expect: {check: fill-short-gaps}
+          - compare:
+              perform: missingCells
+              intent: Place the filled Series into a single-column frame to locate remaining gaps.
+        checks:
+          fill-short-gaps:
+            expect: With limit=1, [5, missing, missing, 8] becomes [5, 5, missing, 8].
+            basis: documented
+        actions:
+          forwardFill:
+            kind: query
+            allow: [analyst]
+            inputs: {values: Series, limit: Size}
+            result: Series
+
+      interpolate-time:
+        as: analyst
+        story: Estimate an intermediate reading from elapsed time.
+        when: A monotonic DatetimeIndex records the observation times.
+        inputs: {values: Series}
+        returns: interpolate
+        steps:
+          - observations: Keep one reading at each endpoint and one missing interior value.
+          - interpolate:
+              perform: interpolate
+              intent: Use Series.interpolate.
+              inputs: {values: {input: values}}
+              expect: {check: interpolate-time}
+        checks:
+          interpolate-time:
+            expect: At 00:00, 01:00 and 04:00, values [0, missing, 8] become [0, 2, 8] with method=time.
+            basis: documented
+        actions:
+          interpolate:
+            kind: query
+            allow: [analyst]
+            inputs: {values: Series}
+            result: Series
+
+      filter-incomplete:
+        as: analyst
+        story: Require enough usable fields to include a record.
+        inputs: {frame: Frame, columns: 'Label[]', minimum: Count}
+        returns: dropna
+        steps:
+          - dropna:
+              perform: keepComplete
+              intent: Use DataFrame.dropna.
+              inputs:
+                frame: {input: frame}
+                columns: {input: columns}
+                minimum: {input: minimum}
+              expect: {check: filter-incomplete}
+        checks:
+          filter-incomplete:
+            expect: With subset and thresh, only the specified columns contribute to the nonmissing count required
+              for a row.
+            basis: documented
+        actions:
+          keepComplete:
+            kind: query
+            allow: [analyst]
+            inputs: {frame: Frame, columns: 'Label[]', minimum: Count}
+            result: Frame
+
+      split-identifiers:
+        as: analyst
+        story: Split a compound identifier without losing a missing suffix.
+        inputs: {values: Series, separator: Text}
+        returns: split
+        steps:
+          - split:
+              perform: splitIds
+              intent: Use Series.str.split.
+              inputs: {values: {input: values}, separator: {input: separator}}
+              expect: {check: split-identifiers}
+        checks:
+          split-identifiers:
+            expect: With n=1 and expand=True the first separator creates two columns. Values without it receive
+              a missing second field when other rows split.
+            basis: documented
+        actions:
+          splitIds:
+            kind: query
+            allow: [analyst]
+            inputs: {values: Series, separator: Text}
+            result: Frame
+
+      classify-categories:
+        as: analyst
+        story: Impose a fixed business order on status values.
+        inputs: {values: 'Text[]', categories: 'Text[]', ordered: Flag}
+        returns: categorical
+        steps:
+          - vocabulary: Supply the category labels once in the intended business order.
+          - categorical:
+              perform: makeCategory
+              intent: Use Categorical.
+              inputs:
+                values: {input: values}
+                categories: {input: categories}
+                ordered: {input: ordered}
+              expect: {check: classify-categories}
+        checks:
+          classify-categories:
+            expect: The supplied category order controls the codes. At this revision an out-of-category input
+              gets code -1 and emits a Pandas4Warning about the coming change.
+            basis: documented
+          classify-categories-valueerror:
+            when: The categories contain duplicate values.
+            expect: Reject the category definition.
+            basis: documented
+        actions:
+          makeCategory:
+            kind: query
+            allow: [analyst]
+            inputs: {values: 'Text[]', categories: 'Text[]', ordered: Flag}
+            result: Category
+            errors: {ValueError: classify-categories-valueerror}
+
+      encode-categories:
+        as: analyst
+        story: Build indicator columns with an explicit missing group.
+        inputs: {values: Series, dummyNA: Flag}
+        returns: get-dummies
+        steps:
+          - get-dummies:
+              perform: encode
+              intent: Use get_dummies.
+              inputs: {values: {input: values}, dummyNA: {input: dummyNA}}
+              expect: {check: encode-categories}
+          - compare:
+              perform: encode
+              intent: Repeat with the missing indicator enabled.
+              inputs: {values: {input: values}}
+        checks:
+          encode-categories:
+            expect: With dummy_na=True a missing category has its own indicator. With the default it receives
+              zeros across the ordinary indicators.
+            basis: documented
+        actions:
+          encode:
+            kind: query
+            allow: [analyst]
+            inputs: {values: Series, dummyNA: Flag}
+            result: Frame
+
+      quantile-bands:
+        as: analyst
+        story: Split customers into groups with similar counts despite ties.
+        inputs: {values: Series, bins: Size, discardDuplicates: Flag, dropTies: Flag}
+        returns: qcut
+        steps:
+          - qcut:
+              perform: quantileBands
+              intent: Use qcut.
+              inputs:
+                values: {input: values}
+                bins: {input: bins}
+                discardDuplicates: {input: discardDuplicates}
+              expect: {check: quantile-bands}
+          - compare:
+              perform: quantileBands
+              intent: Repeat with duplicate edges dropped when the source values are tied.
+              inputs:
+                values: {input: values}
+                bins: {input: bins}
+                discardDuplicates: {input: dropTies}
+        checks:
+          quantile-bands:
+            expect: With duplicates=drop tied edges are removed, so fewer bins can be returned than requested.
+            basis: documented
+          quantile-bands-valueerror:
+            when: Ties produce duplicate edges under the default policy.
+            expect: Reject the non-unique bin edges.
+            basis: documented
+        actions:
+          quantileBands:
+            kind: query
+            allow: [analyst]
+            inputs: {values: Series, bins: Size, discardDuplicates: Flag}
+            result: Series
+            errors: {ValueError: quantile-bands-valueerror}
+
+      normalize-measurements:
+        as: analyst
+        story: Build a nullable measurement column and resolve only the shortest gaps.
+        inputs: {csv: Text, naValues: 'Text[]', keepDefault: Flag, columns: 'Label[]', minimum: Count, filled: Frame,
+          expected: Frame}
+        returns: dtype
+        steps:
+          - tokens:
+              as: engineer
+              use: control-missing-tokens
+              inputs:
+                csv: {input: csv}
+                naValues: {input: naValues}
+                keepDefault: {input: keepDefault}
+          - parse:
+              use: parse-amounts
+          - missing:
+              use: detect-missing
+              inputs: {frame: {step: tokens}}
+          - filter:
+              use: filter-incomplete
+              inputs:
+                frame: {step: tokens}
+                columns: {input: columns}
+                minimum: {input: minimum}
+          - fill:
+              use: fill-short-gaps
+          - dtype:
+              use: preserve-integers
+              inputs: {frame: {input: filled}}
+          - verify:
+              as: engineer
+              use: validate-result
+              inputs: {actual: {step: dtype}, expected: {input: expected}}
+
+      prepare-training-inputs:
+        as: analyst
+        story: Create reproducible category columns and reject unstable quantile boundaries.
+        inputs: {values: Series, bins: Size, discardDuplicates: Flag, dropTies: Flag, expected: Frame}
+        returns: encode
+        steps:
+          - split:
+              use: split-identifiers
+          - rank:
+              use: quantile-bands
+              inputs:
+                values: {input: values}
+                bins: {input: bins}
+                discardDuplicates: {input: discardDuplicates}
+                dropTies: {input: dropTies}
+          - ties:
+              when: Quantile edges coincide.
+              perform: quantileBands
+              intent: Drop duplicate edges and record the reduced number of bands.
+              inputs:
+                values: {input: values}
+                bins: {input: bins}
+                discardDuplicates: {input: dropTies}
+          - define:
+              use: classify-categories
+          - encode:
+              use: encode-categories
+          - compare:
+              as: engineer
+              use: validate-result
+              inputs: {actual: {step: encode}, expected: {input: expected}}
+
+      stack-batches-on-ValueError:
+        as: analyst
+        story: Reject the overlapping concatenation axis.
+        when: verify_integrity=True and overlapping labels would be preserved.
+        inputs: {frames: 'Frame[]', ignoreIndex: Flag, verifyIntegrity: Flag}
+        steps:
+          - attempt:
+              perform: stackBatches
+              inputs:
+                frames: {input: frames}
+                ignoreIndex: {input: ignoreIndex}
+                verifyIntegrity: {input: verifyIntegrity}
+              expect: {error: ValueError}
+
+      parse-amounts-on-ValueError:
+        as: analyst
+        story: Report a conversion failure.
+        when: The same malformed token is parsed with errors=raise.
+        inputs: {source: Series, errors: Policy}
+        steps:
+          - attempt:
+              perform: convertAmounts
+              inputs:
+                source: {input: source}
+                errors: {input: errors}
+              expect: {error: ValueError}
+
+      cast-columns-on-ValueError:
+        as: analyst
+        story: Conversion fails.
+        when: A nonnumeric token is cast to an integer with errors=raise.
+        inputs: {frame: Frame, column: Label, dtype: Text}
+        steps:
+          - attempt:
+              perform: castColumn
+              inputs:
+                frame: {input: frame}
+                column: {input: column}
+                dtype: {input: dtype}
+              expect: {error: ValueError}
+
+      classify-categories-on-ValueError:
+        as: analyst
+        story: Reject the category definition.
+        when: The categories contain duplicate values.
+        inputs: {values: 'Text[]', categories: 'Text[]', ordered: Flag}
+        steps:
+          - attempt:
+              perform: makeCategory
+              inputs:
+                values: {input: values}
+                categories: {input: categories}
+                ordered: {input: ordered}
+              expect: {error: ValueError}
+
+      quantile-bands-on-ValueError:
+        as: analyst
+        story: Reject the non-unique bin edges.
+        when: Ties produce duplicate edges under the default policy.
+        inputs: {values: Series, bins: Size, discardDuplicates: Flag}
+        steps:
+          - attempt:
+              perform: quantileBands
+              inputs:
+                values: {input: values}
+                bins: {input: bins}
+                discardDuplicates: {input: discardDuplicates}
+              expect: {error: ValueError}
+
+  reshape-tables:
+    goal: Change table shape while controlling row identity, multiplicity and aggregation.
+    flows:
+      reconcile-survey:
+        as: analyst
+        story: Normalize repeated answers, count collisions and rebuild a wide report.
+        inputs: {frame: Frame, columns: 'Label[]', ignoreIndex: Flag, resetIndex: Flag, identifiers: 'Label[]',
+          values: 'Label[]', index: Label, question: Label, answer: Label}
+        returns: long
+        steps:
+          - expand:
+              use: pair-lists
+              inputs:
+                frame: {input: frame}
+                columns: {input: columns}
+                ignoreIndex: {input: ignoreIndex}
+                resetIndex: {input: resetIndex}
+          - long:
+              use: unpivot-scores
+              inputs:
+                frame: {step: expand}
+                identifiers: {input: identifiers}
+                values: {input: values}
+          - inspect:
+              use: pivot-unique
+              inputs:
+                frame: {step: long}
+                index: {input: index}
+                columns: {input: question}
+                values: {input: answer}
+          - aggregate:
+              when: A participant has multiple answers to a question.
+              use: pivot-with-reducer
+              inputs:
+                frame: {step: long}
+                index: {input: index}
+                columns: {input: question}
+                values: {input: answer}
+          - columns:
+              use: restore-columns
+
+      pair-lists:
+        as: analyst
+        story: Expand paired products and quantities while preserving the source order ID.
+        inputs: {frame: Frame, columns: 'Label[]', ignoreIndex: Flag, resetIndex: Flag}
+        returns: explode
+        steps:
+          - explode:
+              perform: explodePairs
+              intent: Use DataFrame.explode.
+              inputs:
+                frame: {input: frame}
+                columns: {input: columns}
+                ignoreIndex: {input: ignoreIndex}
+              expect: {check: pair-lists}
+          - compare:
+              perform: explodePairs
+              intent: Repeat with ignore_index=True to replace the source labels.
+              inputs:
+                frame: {input: frame}
+                columns: {input: columns}
+                ignoreIndex: {input: resetIndex}
+        checks:
+          pair-lists:
+            expect: Two aligned lists of length two produce two rows with a repeated index by default. Empty lists
+              contribute a missing observation.
+            basis: documented
+          pair-lists-valueerror:
+            when: List lengths disagree within a row even though the column totals agree.
+            expect: Reject the expansion without pairing across rows.
+            basis: documented
+        actions:
+          explodePairs:
+            kind: query
+            allow: [analyst]
+            inputs: {frame: Frame, columns: 'Label[]', ignoreIndex: Flag}
+            result: Frame
+            errors: {ValueError: pair-lists-valueerror}
+
+      unpivot-scores:
+        as: analyst
+        story: Turn assessment columns into question and score rows.
+        inputs: {frame: Frame, identifiers: 'Label[]', values: 'Label[]'}
+        returns: melt
+        steps:
+          - melt:
+              perform: unpivot
+              intent: Use DataFrame.melt.
+              inputs:
+                frame: {input: frame}
+                identifiers: {input: identifiers}
+                values: {input: values}
+              expect: {check: unpivot-scores}
+        checks:
+          unpivot-scores:
+            expect: Two input rows and three selected value columns produce six rows. Identifier values repeat,
+              and ignore_index=False repeats source labels.
+            basis: documented
+        actions:
+          unpivot:
+            kind: query
+            allow: [analyst]
+            inputs: {frame: Frame, identifiers: 'Label[]', values: 'Label[]'}
+            result: Frame
+
+      pivot-unique:
+        as: analyst
+        story: Put one observed score in each participant and question cell.
+        inputs: {frame: Frame, index: Label, columns: Label, values: Label}
+        returns: pivot
+        steps:
+          - pivot:
+              perform: pivot
+              intent: Use DataFrame.pivot.
+              inputs:
+                frame: {input: frame}
+                index: {input: index}
+                columns: {input: columns}
+                values: {input: values}
+              expect: {check: pivot-unique}
+        checks:
+          pivot-unique:
+            expect: A pair absent from the input has a missing cell.
+            basis: documented
+          pivot-unique-valueerror:
+            when: Two rows have the same participant and question.
+            expect: Reject the reshape even if both scores are identical.
+            basis: documented
+        actions:
+          pivot:
+            kind: query
+            allow: [analyst]
+            inputs: {frame: Frame, index: Label, columns: Label, values: Label}
+            result: Frame
+            errors: {ValueError: pivot-unique-valueerror}
+
+      pivot-with-reducer:
+        as: analyst
+        story: Resolve duplicate scores by averaging observations.
+        inputs: {frame: Frame, index: Label, columns: Label, values: Label}
+        returns: pivot-table
+        steps:
+          - pivot-table:
+              perform: pivotMean
+              intent: Use DataFrame.pivot_table.
+              inputs:
+                frame: {input: frame}
+                index: {input: index}
+                columns: {input: columns}
+                values: {input: values}
+              expect: {check: pivot-with-reducer}
+        checks:
+          pivot-with-reducer:
+            expect: With aggfunc=mean the scores 2 and 4 at the same coordinate produce one cell containing 3.
+            basis: documented
+        actions:
+          pivotMean:
+            kind: query
+            allow: [analyst]
+            inputs: {frame: Frame, index: Label, columns: Label, values: Label}
+            result: Frame
+
+      move-index-level:
+        as: analyst
+        story: Move the innermost row index level to columns.
+        when: Each combination of levels identifies a unique observation.
+        inputs: {frame: Frame, level: Offset, fill: Cell}
+        returns: unstack
+        steps:
+          - unstack:
+              perform: unstack
+              intent: Use DataFrame.unstack.
+              inputs:
+                frame: {input: frame}
+                level: {input: level}
+                fill: {input: fill}
+              expect: {check: move-index-level}
+        checks:
+          move-index-level:
+            expect: The remaining index levels identify rows. fill_value fills newly absent combinations.
+            basis: documented
+        actions:
+          unstack:
+            kind: query
+            allow: [analyst]
+            inputs: {frame: Frame, level: Offset, fill: Cell}
+            result: Frame
+
+      audit-distribution:
+        as: analyst
+        story: Compare response proportions across cohorts of different sizes.
+        inputs: {cohort: Series, response: Series}
+        returns: crosstab
+        steps:
+          - crosstab:
+              perform: responseShare
+              intent: Use crosstab.
+              inputs: {cohort: {input: cohort}, response: {input: response}}
+              expect: {check: audit-distribution}
+        checks:
+          audit-distribution:
+            expect: normalize=index divides each cell by the row total. Each nonempty cohort sums to one.
+            basis: documented
+        actions:
+          responseShare:
+            kind: query
+            allow: [analyst]
+            inputs: {cohort: Series, response: Series}
+            result: Frame
+
+      match-prior-quote:
+        as: analyst
+        story: Associate trades with the most recent quote for the same symbol.
+        inputs: {trades: Frame, quotes: Frame, by: Label, tolerance: Size, exact: Flag, time: Label, allowEqualOnRepeat: Flag}
+        returns: merge-asof
+        steps:
+          - merge-asof:
+              perform: joinPrior
+              intent: Use merge_asof.
+              inputs:
+                trades: {input: trades}
+                quotes: {input: quotes}
+                by: {input: by}
+                tolerance: {input: tolerance}
+                exact: {input: exact}
+                time: {input: time}
+          - compare:
+              perform: joinPrior
+              intent: Exclude equal timestamps in the second match.
+              inputs:
+                trades: {input: trades}
+                quotes: {input: quotes}
+                by: {input: by}
+                tolerance: {input: tolerance}
+                exact: {input: allowEqualOnRepeat}
+                time: {input: time}
+        checks:
+          prior-only:
+            when: Use sorted integer timestamps and backward search.
+            expect: Choose the last quote at or before the trade in the same group, within tolerance. If none
+              qualifies the trade remains with missing quote values.
+            basis: documented
+          strict-prior:
+            when: allow_exact_matches=False.
+            expect: An equal timestamp is skipped in favor of an earlier eligible quote.
+            basis: documented
+          match-prior-quote-valueerror:
+            when: The left time key decreases.
+            expect: Reject unsorted keys before matching.
+            basis: documented
+        actions:
+          joinPrior:
+            kind: query
+            allow: [analyst]
+            inputs: {trades: Frame, quotes: Frame, by: Label, tolerance: Size, exact: Flag, time: Label}
+            result: Frame
+            errors: {ValueError: match-prior-quote-valueerror}
+
+      find-unmatched:
+        as: analyst
+        story: List invoices that have no account.
+        inputs: {invoices: Frame, accounts: Frame, key: Label}
+        returns: merge
+        steps:
+          - merge:
+              perform: leftAnti
+              intent: Use merge.
+              inputs:
+                invoices: {input: invoices}
+                accounts: {input: accounts}
+                key: {input: key}
+              expect: {check: find-unmatched}
+        checks:
+          find-unmatched:
+            expect: A left_anti merge keeps left keys missing on the right in left order. A matching null key
+              can remove a left row.
+            basis: documented
+        actions:
+          leftAnti:
+            kind: query
+            allow: [analyst]
+            inputs: {invoices: Frame, accounts: Frame, key: Label}
+            result: Frame
+
+      combine-observations:
+        as: analyst
+        story: Fill gaps in one measurement table from another.
+        inputs: {primary: Frame, backup: Frame}
+        returns: combine-first
+        steps:
+          - combine-first:
+              perform: preferFirst
+              intent: Use DataFrame.combine_first.
+              inputs: {primary: {input: primary}, backup: {input: backup}}
+              expect: {check: combine-observations}
+        checks:
+          combine-observations:
+            expect: Keep existing nonmissing values, fill missing cells from the backup by label and retain the
+              union of axes.
+            basis: documented
+        actions:
+          preferFirst:
+            kind: query
+            allow: [analyst]
+            inputs: {primary: Frame, backup: Frame}
+            result: Frame
+
+      attach-trade-prices:
+        as: analyst
+        story: Use the nearest eligible prior quote and identify which trades are still unpriced.
+        inputs: {csv: Text, chunkSize: Size, ignoreIndex: Flag, verifyIntegrity: Flag, quotes: Frame, by: Label,
+          tolerance: Size, exact: Flag, time: Label, allowEqualOnRepeat: Flag, fallback: Frame}
+        returns: match
+        steps:
+          - feed:
+              as: engineer
+              use: read-chunks
+              inputs: {csv: {input: csv}, chunkSize: {input: chunkSize}}
+          - stack:
+              use: stack-batches
+              inputs:
+                frames: {step: feed}
+                ignoreIndex: {input: ignoreIndex}
+                verifyIntegrity: {input: verifyIntegrity}
+          - sort: Order both tables by timestamp, preserving the symbol as a separate key.
+          - match:
+              use: match-prior-quote
+              inputs:
+                trades: {step: stack}
+                quotes: {input: quotes}
+                by: {input: by}
+                tolerance: {input: tolerance}
+                exact: {input: exact}
+                time: {input: time}
+                allowEqualOnRepeat: {input: allowEqualOnRepeat}
+          - audit:
+              use: detect-missing
+              inputs: {frame: {step: match}}
+          - backup:
+              when: Unmatched trades have a labelled fallback.
+              use: combine-observations
+              inputs: {primary: {step: match}, backup: {input: fallback}}
+
+      pair-lists-on-ValueError:
+        as: analyst
+        story: Reject the expansion without pairing across rows.
+        when: List lengths disagree within a row even though the column totals agree.
+        inputs: {frame: Frame, columns: 'Label[]', ignoreIndex: Flag}
+        steps:
+          - attempt:
+              perform: explodePairs
+              inputs:
+                frame: {input: frame}
+                columns: {input: columns}
+                ignoreIndex: {input: ignoreIndex}
+              expect: {error: ValueError}
+
+      pivot-unique-on-ValueError:
+        as: analyst
+        story: Reject the reshape even if both scores are identical.
+        when: Two rows have the same participant and question.
+        inputs: {frame: Frame, index: Label, columns: Label, values: Label}
+        steps:
+          - attempt:
+              perform: pivot
+              inputs:
+                frame: {input: frame}
+                index: {input: index}
+                columns: {input: columns}
+                values: {input: values}
+              expect: {error: ValueError}
+
+      match-prior-quote-on-ValueError:
+        as: analyst
+        story: Reject unsorted keys before matching.
+        when: The left time key decreases.
+        inputs: {trades: Frame, quotes: Frame, by: Label, tolerance: Size, exact: Flag, time: Label}
+        steps:
+          - attempt:
+              perform: joinPrior
+              inputs:
+                trades: {input: trades}
+                quotes: {input: quotes}
+                by: {input: by}
+                tolerance: {input: tolerance}
+                exact: {input: exact}
+                time: {input: time}
+              expect: {error: ValueError}
+    uses: [enrich-records, audit-matches, stack-batches]
+
+  grouped-analysis:
+    goal: Compare group membership, reductions and transformations without confusing their shapes.
+    flows:
+      profile-cohorts:
+        as: analyst
+        story: Keep unassigned participants visible and compare group summaries to per-row values.
+        inputs: {frame: Frame, keys: 'Label[]', dropna: Flag, observed: Flag, observedOnly: Flag, measure: Label,
+          ascending: Flag}
+        returns: rank
+        steps:
+          - define:
+              use: form-groups
+              inputs:
+                frame: {input: frame}
+                keys: {input: keys}
+                dropna: {input: dropna}
+                observed: {input: observed}
+                observedOnly: {input: observedOnly}
+          - counts:
+              use: size-and-count
+              inputs: {groups: {step: define}}
+          - summaries:
+              use: named-reductions
+              inputs: {groups: {step: define}, column: {input: measure}}
+          - rows:
+              use: broadcast-average
+              inputs: {groups: {step: define}, column: {input: measure}}
+          - rank:
+              use: rank-peers
+              inputs: {values: {step: rows}, ascending: {input: ascending}}
+
+      form-groups:
+        as: analyst
+        story: Include both missing and unused categories in an audit.
+        inputs: {frame: Frame, keys: 'Label[]', dropna: Flag, observed: Flag, observedOnly: Flag}
+        returns: groupby
+        steps:
+          - groupby:
+              perform: groupRows
+              intent: Use DataFrame.groupby.
+              inputs:
+                frame: {input: frame}
+                keys: {input: keys}
+                dropna: {input: dropna}
+                observed: {input: observed}
+              expect: {check: form-groups}
+          - compare:
+              perform: groupRows
+              intent: Repeat with observed=True and leave dropna unchanged.
+              inputs:
+                frame: {input: frame}
+                keys: {input: keys}
+                dropna: {input: dropna}
+                observed: {input: observedOnly}
+        checks:
+          form-groups:
+            expect: For a categorical key with values A and missing and categories A,B, dropna=False and observed=False
+              yield group sizes A=1, B=0 and missing=1. Setting observed=True excludes unused B.
+            basis: documented
+        actions:
+          groupRows:
+            kind: query
+            allow: [analyst]
+            inputs: {frame: Frame, keys: 'Label[]', dropna: Flag, observed: Flag}
+            result: Grouped
+
+      size-and-count:
+        as: analyst
+        story: Separate number of orders from number with a recorded price.
+        inputs: {groups: Grouped}
+        returns: size
+        steps:
+          - size:
+              perform: groupSizes
+              intent: Combine size and count by group label.
+              inputs: {groups: {input: groups}}
+              expect: {check: size-and-count}
+        checks:
+          size-and-count:
+            expect: A group of three rows with one missing price has size 3 and price count 2.
+            basis: documented
+        actions:
+          groupSizes:
+            kind: query
+            allow: [analyst]
+            inputs: {groups: Grouped}
+            result: Frame
+
+      named-reductions:
+        as: analyst
+        story: Give each group a total and a peak measurement.
+        inputs: {groups: Grouped, column: Label}
+        returns: agg
+        steps:
+          - agg:
+              perform: summarize
+              intent: Use DataFrameGroupBy.agg.
+              inputs: {groups: {input: groups}, column: {input: column}}
+              expect: {check: named-reductions}
+        checks:
+          named-reductions:
+            expect: Named aggregation assigns the output column names and returns one summary row per retained
+              group.
+            basis: documented
+        actions:
+          summarize:
+            kind: query
+            allow: [analyst]
+            inputs: {groups: Grouped, column: Label}
+            result: Frame
+
+      broadcast-average:
+        as: analyst
+        story: Attach the group mean to each original row.
+        inputs: {groups: Grouped, column: Label}
+        returns: transform
+        steps:
+          - transform:
+              perform: broadcastMean
+              intent: Use DataFrameGroupBy.transform.
+              inputs: {groups: {input: groups}, column: {input: column}}
+              expect: {check: broadcast-average}
+        checks:
+          broadcast-average:
+            expect: Transform preserves the input index and cardinality. Interleaved rows of the same group receive
+              the same mean.
+            basis: documented
+        actions:
+          broadcastMean:
+            kind: query
+            allow: [analyst]
+            inputs: {groups: Grouped, column: Label}
+            result: Series
+
+      avoid-empty-sum:
+        as: analyst
+        story: Keep an unknown total distinct from zero.
+        inputs: {groups: Grouped, column: Label, minimum: Count}
+        returns: sum
+        steps:
+          - sum:
+              perform: groupSum
+              intent: Use SeriesGroupBy.sum.
+              inputs:
+                groups: {input: groups}
+                column: {input: column}
+                minimum: {input: minimum}
+              expect: {check: avoid-empty-sum}
+        checks:
+          avoid-empty-sum:
+            expect: With min_count=1 a group with no valid values produces missing. An observed total of zero
+              remains zero.
+            basis: documented
+        actions:
+          groupSum:
+            kind: query
+            allow: [analyst]
+            inputs: {groups: Grouped, column: Label, minimum: Count}
+            result: Series
+
+      select-first-record:
+        as: analyst
+        story: Pick an actual first observation even when it contains gaps.
+        inputs: {groups: Grouped}
+        returns: nth
+        steps:
+          - nth:
+              perform: firstRow
+              intent: Use DataFrameGroupBy.nth.
+              inputs: {groups: {input: groups}}
+              expect: {check: select-first-record}
+          - contrast: Contrast the observed first row with the first nonmissing value in each column.
+        checks:
+          select-first-record:
+            expect: nth(0) retains the first row including missing cells. first() defaults to the first nonmissing
+              value per column and can combine different rows.
+            basis: documented
+        actions:
+          firstRow:
+            kind: query
+            allow: [analyst]
+            inputs: {groups: Grouped}
+            result: Frame
+
+      rank-peers:
+        as: analyst
+        story: Rank two tied measurements within a cohort.
+        inputs: {values: Series, ascending: Flag}
+        returns: rank
+        steps:
+          - rank:
+              perform: rank
+              intent: Use Series.rank.
+              inputs: {values: {input: values}, ascending: {input: ascending}}
+              expect: {check: rank-peers}
+        checks:
+          rank-peers:
+            expect: Default average ranking on [5, 5, 9] gives [1.5, 1.5, 3] in ascending order. Missing values
+              retain missing rank.
+            basis: documented
+        actions:
+          rank:
+            kind: query
+            allow: [analyst]
+            inputs: {values: Series, ascending: Flag}
+            result: Series
+
+      keep-large-groups:
+        as: analyst
+        story: Retain original records only from groups meeting a sample-size threshold.
+        inputs: {groups: Grouped, minimum: Size}
+        returns: filter
+        steps:
+          - filter:
+              perform: filterGroups
+              intent: Use DataFrameGroupBy.filter.
+              inputs: {groups: {input: groups}, minimum: {input: minimum}}
+              expect: {check: keep-large-groups}
+        checks:
+          keep-large-groups:
+            expect: A predicate on group length keeps or drops complete groups and preserves the original order
+              of retained rows.
+            basis: documented
+        actions:
+          filterGroups:
+            kind: query
+            allow: [analyst]
+            inputs: {groups: Grouped, minimum: Size}
+            result: Frame
+    uses: [count-orders]
+
+  calendar-and-windows:
+    goal: Distinguish clock time, calendar boundaries and row positions in ordered observations.
+    flows:
+      daily-meter:
+        as: analyst
+        story: Normalize a meter feed and report changes over time.
+        inputs: {labels: Axis, zone: Timezone, ambiguous: Text, nonexistent: Text, targetZone: Timezone, start: Text,
+          end: Text, frequency: Text, series: Series, bucketSize: Text, window: Text, minimum: Size, periods: Offset}
+        returns: delta
+        steps:
+          - local:
+              use: localize-times
+              inputs:
+                labels: {input: labels}
+                zone: {input: zone}
+                ambiguous: {input: ambiguous}
+                nonexistent: {input: nonexistent}
+                targetZone: {input: targetZone}
+          - utc:
+              use: convert-zone
+              inputs: {labels: {step: local}, zone: {input: targetZone}}
+          - grid:
+              use: generate-dates
+              inputs:
+                start: {input: start}
+                end: {input: end}
+                frequency: {input: frequency}
+          - fill:
+              use: fill-sampling-gaps
+              inputs: {series: {input: series}, frequency: {input: frequency}}
+          - daily:
+              use: bucket-readings
+              inputs: {readings: {step: fill}, frequency: {input: bucketSize}}
+          - average:
+              use: time-window
+              inputs:
+                readings: {step: daily}
+                span: {input: window}
+                minimum: {input: minimum}
+          - delta:
+              use: change-over-period
+              inputs: {values: {step: average}, periods: {input: periods}}
+
+      generate-dates:
+        as: analyst
+        story: Generate calendar boundaries without duplicating the next period’s start.
+        inputs: {start: Text, end: Text, frequency: Text}
+        returns: date-range
+        steps:
+          - date-range:
+              perform: calendar
+              intent: Use date_range.
+              inputs:
+                start: {input: start}
+                end: {input: end}
+                frequency: {input: frequency}
+              expect: {check: generate-dates}
+        checks:
+          generate-dates:
+            expect: With daily frequency and inclusive=left, January 1 through January 4 yields January 1, 2 and
+              3.
+            basis: documented
+        actions:
+          calendar:
+            kind: query
+            allow: [analyst]
+            inputs: {start: Text, end: Text, frequency: Text}
+            result: Axis
+
+      localize-times:
+        as: analyst
+        story: Attach a zone to local wall-clock readings around a clock change.
+        inputs: {labels: Axis, zone: Timezone, ambiguous: Text, nonexistent: Text, targetZone: Timezone}
+        returns: tz-localize
+        steps:
+          - tz-localize:
+              perform: localize
+              intent: Use DatetimeIndex.tz_localize.
+              inputs:
+                labels: {input: labels}
+                zone: {input: zone}
+                ambiguous: {input: ambiguous}
+                nonexistent: {input: nonexistent}
+          - convert:
+              when: All local times were resolved.
+              use: convert-zone
+              inputs: {labels: {step: tz-localize}, zone: {input: targetZone}}
+        checks:
+          spring-gap:
+            when: Choose nonexistent=shift_forward in America/New_York.
+            expect: Local 2024-03-10 02:30 moves to the valid instant 03:00.
+            basis: documented
+          autumn-repeat:
+            when: Choose ambiguous=NaT.
+            expect: Local 2024-11-03 01:30 becomes missing because it occurs twice.
+            basis: documented
+          localize-times-ambiguous:
+            when: The default raise policy encounters a repeated hour with no disambiguation.
+            expect: Report ambiguity to the caller.
+            basis: documented
+          round-wall-time:
+            when: Rounding a zoned time would create a skipped or repeated local time.
+            expect: Round on the local clock and apply nonexistent or ambiguous again. In New York,
+              rounding 01:45 to the hour on March 10, 2024 raises by default. With
+              nonexistent=shift_forward it gives 03:00.
+            basis: proposed
+        actions:
+          localize:
+            kind: query
+            allow: [analyst]
+            inputs: {labels: Axis, zone: Timezone, ambiguous: Text, nonexistent: Text}
+            result: Axis
+            errors: {ambiguous: localize-times-ambiguous}
+
+      convert-zone:
+        as: analyst
+        story: Compare the same instants across sites.
+        inputs: {labels: Axis, zone: Timezone}
+        returns: tz-convert
+        steps:
+          - tz-convert:
+              perform: convertZone
+              intent: Use DatetimeIndex.tz_convert.
+              inputs: {labels: {input: labels}, zone: {input: zone}}
+              expect: {check: convert-zone}
+        checks:
+          convert-zone:
+            expect: Converting aware readings to UTC changes their displayed offsets and preserves the underlying
+              instants.
+            basis: documented
+          convert-zone-typeerror:
+            when: The index is timezone-naive.
+            expect: Require localization first.
+            basis: documented
+        actions:
+          convertZone:
+            kind: query
+            allow: [analyst]
+            inputs: {labels: Axis, zone: Timezone}
+            result: Axis
+            errors: {TypeError: convert-zone-typeerror}
+
+      bucket-readings:
+        as: analyst
+        story: Align fixed-duration buckets to a measurement epoch.
+        inputs: {readings: Series, frequency: Text, origin: Text}
+        returns: resample
+        steps:
+          - resample:
+              perform: resampleSum
+              intent: Use Series.resample.
+              inputs:
+                readings:
+                  input: readings
+                frequency:
+                  input: frequency
+                origin:
+                  input: origin
+              expect: {check: bucket-readings}
+          - compare:
+              perform: resampleSum
+              intent: Change origin, retaining the same frequency and time zone.
+              inputs: {readings: {input: readings}, frequency: {input: frequency}}
+        checks:
+          bucket-readings:
+            expect: origin controls alignment for fixed tick frequencies. A nondefault origin on calendar month-end
+              bins has no effect and produces a RuntimeWarning.
+            basis: documented
+        actions:
+          resampleSum:
+            kind: query
+            allow: [analyst]
+            inputs: {readings: Series, frequency: Text, origin: Text}
+            result: Series
+
+      label-intervals:
+        as: analyst
+        story: Label a half-open bin with its upper boundary.
+        inputs: {source: Series, bin: Boundary}
+        returns: resample
+        steps:
+          - resample:
+              perform: sumIntervals
+              intent: Use Series.resample.
+              inputs: {source: {input: source}, bin: {input: bin}}
+              expect: {check: label-intervals}
+        checks:
+          label-intervals:
+            expect: For a ten-minute bin closed on the left and labelled on the right, 10:00 belongs to the result
+              marked 10:10 and 10:10 starts the next bin.
+            basis: documented
+        actions:
+          sumIntervals:
+            kind: query
+            allow: [analyst]
+            inputs: {source: Series, bin: Boundary}
+            result: Series
+
+      fill-sampling-gaps:
+        as: analyst
+        story: Complete the daily grid without overwriting observed missing values.
+        inputs: {series: Series, frequency: Text}
+        returns: asfreq
+        steps:
+          - asfreq:
+              perform: dailyGrid
+              intent: Use Series.asfreq.
+              inputs: {series: {input: series}, frequency: {input: frequency}}
+              expect: {check: fill-sampling-gaps}
+        checks:
+          fill-sampling-gaps:
+            expect: With method=ffill newly inserted dates inherit the previous observation. Missing observations
+              already present remain missing.
+            basis: documented
+        actions:
+          dailyGrid:
+            kind: query
+            allow: [analyst]
+            inputs: {series: Series, frequency: Text}
+            result: Series
+
+      count-window:
+        as: analyst
+        story: Require a complete three-reading window.
+        inputs: {series: Series, size: Size}
+        returns: rolling
+        steps:
+          - rolling:
+              perform: runningTotal
+              intent: Use Series.rolling.
+              inputs: {series: {input: series}, size: {input: size}}
+              expect: {check: count-window}
+        checks:
+          count-window:
+            expect: Without an explicit minimum the integer window needs three valid observations. On [1,2,3,4]
+              the result is [missing,missing,6,9].
+            basis: documented
+        actions:
+          runningTotal:
+            kind: query
+            allow: [analyst]
+            inputs: {series: Series, size: Size}
+            result: Series
+
+      time-window:
+        as: analyst
+        story: Average readings from the preceding two hours.
+        inputs: {readings: Series, span: Text, minimum: Size}
+        returns: rolling
+        steps:
+          - rolling:
+              perform: rollingMean
+              intent: Use Series.rolling.
+              inputs:
+                readings: {input: readings}
+                span: {input: span}
+                minimum: {input: minimum}
+              expect: {check: time-window}
+        checks:
+          time-window:
+            expect: For observations 1,2,8 at hours 0,1,3, a right-closed two-hour window with minimum 1 yields
+              1,1.5,8. The observation exactly two hours old is excluded.
+            basis: documented
+          time-window-valueerror:
+            when: A time-based window uses a nonmonotonic time index.
+            expect: Reject the unordered observations.
+            basis: documented
+        actions:
+          rollingMean:
+            kind: query
+            allow: [analyst]
+            inputs: {readings: Series, span: Text, minimum: Size}
+            result: Series
+            errors: {ValueError: time-window-valueerror}
+
+      expanding-total:
+        as: analyst
+        story: Report cumulative totals once two valid observations exist.
+        inputs: {series: Series, minimum: Size}
+        returns: expanding
+        steps:
+          - expanding:
+              perform: expandingTotal
+              intent: Use Series.expanding.
+              inputs: {series: {input: series}, minimum: {input: minimum}}
+              expect: {check: expanding-total}
+        checks:
+          expanding-total:
+            expect: With min_periods=2 the values [2,missing,3,4] yield [missing,missing,5,9].
+            basis: documented
+        actions:
+          expandingTotal:
+            kind: query
+            allow: [analyst]
+            inputs: {series: Series, minimum: Size}
+            result: Series
+
+      weight-recent:
+        as: analyst
+        story: Give recent observations more weight.
+        inputs: {series: Series, alpha: Number}
+        returns: ewm
+        steps:
+          - ewm:
+              perform: smooth
+              intent: Use Series.ewm.
+              inputs: {series: {input: series}, alpha: {input: alpha}}
+              expect: {check: weight-recent}
+        checks:
+          weight-recent:
+            expect: With adjust=False and alpha=0.5, [2,4,8] produces [2,3,5.5] by recursive weighting.
+            basis: documented
+          window-callables:
+            when: The caller passes a custom function directly to aggregate.
+            expect: Rolling and expanding windows accept a callable. An exponentially weighted window
+              raises NotImplementedError. Use a supported name such as mean for that window.
+            basis: proposed
+        actions:
+          smooth:
+            kind: query
+            allow: [analyst]
+            inputs: {series: Series, alpha: Number}
+            result: Series
+
+      change-over-period:
+        as: analyst
+        story: Compute fractional change across observations.
+        inputs: {values: Series, periods: Offset}
+        returns: pct-change
+        steps:
+          - pct-change:
+              perform: fractionalChange
+              intent: Use Series.pct_change.
+              inputs: {values: {input: values}, periods: {input: periods}}
+              expect: {check: change-over-period}
+        checks:
+          change-over-period:
+            expect: A change from 100 to 125 yields 0.25. With one period and no fill method the first observation
+              is missing.
+            basis: documented
+        actions:
+          fractionalChange:
+            kind: query
+            allow: [analyst]
+            inputs: {values: Series, periods: Offset}
+            result: Series
+
+      shift-dates:
+        as: analyst
+        story: Compare shifting observations with moving their labels.
+        inputs: {values: Series, periods: Offset, frequency: Text}
+        returns: shift
+        steps:
+          - shift:
+              perform: shift
+              intent: Use Series.shift.
+              inputs:
+                values: {input: values}
+                periods: {input: periods}
+                frequency: {input: frequency}
+              expect: {check: shift-dates}
+        checks:
+          shift-dates:
+            expect: Supplying a frequency shifts the index while keeping the values together. Without a frequency
+              the data moves relative to the fixed index and exposes missing positions.
+            basis: documented
+        actions:
+          shift:
+            kind: query
+            allow: [analyst]
+            inputs: {values: Series, periods: Offset, frequency: Text}
+            result: Series
+
+      check-window-boundaries:
+        as: analyst
+        story: Compare observations near the edges of a moving window.
+        inputs: {series: Series, size: Size, span: Text, required: Size}
+        steps:
+          - positions:
+              use: count-window
+              inputs: {series: {input: series}, size: {input: size}}
+          - elapsed:
+              use: time-window
+              inputs:
+                readings: {input: series}
+                span: {input: span}
+                minimum: {input: required}
+          - minimum:
+              use: minimum-window
+              inputs:
+                readings: {input: series}
+                window: {input: span}
+                minimum: {input: required}
+          - verify:
+              as: engineer
+              use: validate-result
+
+      minimum-window:
+        as: analyst
+        story: Ignore a missing reading only when enough valid values remain.
+        inputs: {readings: Series, window: Text, minimum: Size, strictMinimum: Size}
+        returns: rolling
+        steps:
+          - rolling:
+              perform: minimumReading
+              intent: Use Series.rolling.
+              inputs:
+                readings: {input: readings}
+                window: {input: window}
+                minimum: {input: minimum}
+              expect: {check: minimum-window}
+          - strict:
+              perform: minimumReading
+              intent: Raise the required number of observations to two.
+              inputs:
+                readings: {input: readings}
+                window: {input: window}
+                minimum: {input: strictMinimum}
+        checks:
+          minimum-window:
+            expect: For values 4, missing and 2 at consecutive minutes, the trailing three-minute minima are 4,
+              4, 2 with min_periods=1 and missing, missing, 2 with min_periods=2.
+            basis: documented
+        actions:
+          minimumReading:
+            kind: query
+            allow: [analyst]
+            inputs: {readings: Series, window: Text, minimum: Size}
+            result: Series
+
+      localize-times-on-ambiguous:
+        as: analyst
+        story: Report ambiguity to the caller.
+        when: The default raise policy encounters a repeated hour with no disambiguation.
+        inputs: {labels: Axis, zone: Timezone, ambiguous: Text, nonexistent: Text}
+        steps:
+          - attempt:
+              perform: localize
+              inputs:
+                labels: {input: labels}
+                zone: {input: zone}
+                ambiguous: {input: ambiguous}
+                nonexistent: {input: nonexistent}
+              expect: {error: ambiguous}
+
+      convert-zone-on-TypeError:
+        as: analyst
+        story: Require localization first.
+        when: The index is timezone-naive.
+        inputs: {labels: Axis, zone: Timezone}
+        steps:
+          - attempt:
+              perform: convertZone
+              inputs:
+                labels: {input: labels}
+                zone: {input: zone}
+              expect: {error: TypeError}
+
+      time-window-on-ValueError:
+        as: analyst
+        story: Reject the unordered observations.
+        when: A time-based window uses a nonmonotonic time index.
+        inputs: {readings: Series, span: Text, minimum: Size}
+        steps:
+          - attempt:
+              perform: rollingMean
+              inputs:
+                readings: {input: readings}
+                span: {input: span}
+                minimum: {input: minimum}
+              expect: {error: ValueError}
+
+  index-contracts:
+    goal: Construct, inspect and validate the axes used for reusable analytical results.
+    flows:
+      combine-axes:
+        as: engineer
+        story: Generate every store by day combination for a completeness audit.
+        inputs: {stores: 'Label[]', days: 'Label[]'}
+        returns: from-product
+        steps:
+          - from-product:
+              perform: cartesianIndex
+              intent: Use MultiIndex.from_product.
+              inputs: {stores: {input: stores}, days: {input: days}}
+              expect: {check: combine-axes}
+        checks:
+          combine-axes:
+            expect: A two-store by three-day product contains six ordered tuples. The first level changes more
+              slowly.
+            basis: documented
+        actions:
+          cartesianIndex:
+            kind: query
+            allow: [engineer]
+            inputs: {stores: 'Label[]', days: 'Label[]'}
+            result: Axis
+
+      look-up-index:
+        as: engineer
+        story: Plan label-based lookup before taking positions from an array.
+        inputs: {source: Axis, target: Axis}
+        returns: get-indexer
+        steps:
+          - get-indexer:
+              perform: positions
+              intent: Use Index.get_indexer.
+              inputs: {source: {input: source}, target: {input: target}}
+              expect: {check: look-up-index}
+        checks:
+          look-up-index:
+            expect: For unique source [a,b] and target [b,x,a], get_indexer returns [1,-1,0]. Treat -1 as missing
+              before using positional indexing.
+            basis: documented
+        actions:
+          positions:
+            kind: query
+            allow: [engineer]
+            inputs: {source: Axis, target: Axis}
+            result: Offset[]
+
+      detect-duplicates:
+        as: engineer
+        story: Mark every occurrence of a duplicated business identifier.
+        inputs: {index: Axis}
+        returns: duplicated
+        steps:
+          - duplicated:
+              perform: duplicateMask
+              intent: Use Index.duplicated.
+              inputs: {index: {input: index}}
+              expect: {check: detect-duplicates}
+          - compare:
+              perform: duplicateMask
+              intent: Repeat after removing every conflicting business key.
+        checks:
+          detect-duplicates:
+            expect: With keep=False on [a,b,a], the mask is [true,false,true].
+            basis: documented
+        actions:
+          duplicateMask:
+            kind: query
+            allow: [engineer]
+            inputs: {index: Axis}
+            result: MaskValue[]
+
+      validate-result:
+        as: engineer
+        story: Make a dtype regression visible when displayed values look identical.
+        inputs: {actual: Frame, expected: Frame, checkDtype: Flag}
+        returns: assert-frame-equal
+        steps:
+          - assert-frame-equal:
+              perform: framesEqual
+              intent: Use testing.assert_frame_equal.
+              inputs:
+                actual: {input: actual}
+                expected: {input: expected}
+                checkDtype: {input: checkDtype}
+              expect: {result: null}
+        checks:
+          validate-result:
+            expect: The assertion returns None for equal frames.
+            basis: documented
+          validate-result-assertionerror:
+            when: Values agree but an integer column became floating point and dtype checking is enabled.
+            expect: Report the differing dtype.
+            basis: documented
+        actions:
+          framesEqual:
+            kind: query
+            allow: [engineer]
+            inputs: {actual: Frame, expected: Frame, checkDtype: Flag}
+            result: Equal
+            errors: {AssertionError: validate-result-assertionerror}
+
+      validate-result-on-AssertionError:
+        as: engineer
+        story: Report the differing dtype.
+        when: Values agree but an integer column became floating point and dtype checking is enabled.
+        inputs: {actual: Frame, expected: Frame, checkDtype: Flag}
+        steps:
+          - attempt:
+              perform: framesEqual
+              inputs:
+                actual: {input: actual}
+                expected: {input: expected}
+                checkDtype: {input: checkDtype}
+              expect: {error: AssertionError}
+
+  nullable-logic:
+    goal: Keep unknown truth values distinct from false and reject incompatible date operands.
+    flows:
+      compare-unknown-masks:
+        as: analyst
+        story: Combine the same BooleanArray with a missing scalar under three different operators.
+        when: The array holds true, false and a missing Boolean in that order. The scalar is pd.NA.
+        inputs: {mask: 'Truth[]', other: Truth}
+        steps:
+          - conjunction: {perform: nullableAnd, inputs: {mask: {input: mask}, other: {input: other}}, expect: {result: [null, false, null]}}
+          - disjunction: {perform: nullableOr, inputs: {mask: {input: mask}, other: {input: other}}, expect: {result: [true, null, null]}}
+          - difference: {perform: nullableXor, inputs: {mask: {input: mask}, other: {input: other}}, expect: {result: [null, null, null]}}
+        checks:
+          unknown-and: {basis: documented, expect: False AND a missing value is false. With any other operand the result stays missing.}
+          unknown-or: {basis: documented, expect: True OR a missing value is true. With any other operand the result stays missing.}
+          unknown-xor: {basis: documented, expect: XOR is missing at each position where either operand is missing.}
+        actions:
+          nullableAnd: {extends: nullableLogic, checks: [unknown-and]}
+          nullableOr: {extends: nullableLogic, checks: [unknown-or]}
+          nullableXor: {extends: nullableLogic, checks: [unknown-xor]}
+
+      combine-optional-filters:
+        as: analyst
+        story: Apply a required condition to a mask, then allow an explicit override.
+        inputs: {mask: 'Truth[]', required: Truth, override: Truth}
+        returns: allow
+        steps:
+          - require: {perform: nullableAnd, inputs: {mask: {input: mask}, other: {input: required}}, expect: {check: unknown-and}}
+          - allow: {perform: nullableOr, inputs: {mask: {step: require}, other: {input: override}}, expect: {check: unknown-or}}
+
+      reject-date-mask:
+        as: analyst
+        story: Attempt a logical operator in both operand orders with datetime64 values including NaT.
+        inputs: {mask: 'Truth[]', dates: DateOperand}
+        steps:
+          - left: {perform: maskWithDates, inputs: {mask: {input: mask}, dates: {input: dates}}, expect: {error: TypeError}}
+          - right: {perform: datesWithMask, inputs: {dates: {input: dates}, mask: {input: mask}}, expect: {error: TypeError}}
+        checks:
+          incompatible-date-mask:
+            expect: AND, OR and XOR raise TypeError in either order. No datetime value is converted to a Boolean.
+            basis: documented
+          date-error-first:
+            when: A nullable Boolean array and a datetime array have different lengths.
+            expect: AND, OR and XOR raise TypeError before checking lengths. Reversing the operands or
+              storing the dates as a categorical still raises TypeError.
+            basis: proposed
+        actions:
+          maskWithDates:
+            kind: query
+            inputs: {mask: 'Truth[]', dates: DateOperand}
+            result: Truth[]
+            errors: {TypeError: incompatible-date-mask}
+          datesWithMask:
+            kind: query
+            inputs: {dates: DateOperand, mask: 'Truth[]'}
+            result: Truth[]
+            errors: {TypeError: incompatible-date-mask}
+
+model: {file: model.yaml}

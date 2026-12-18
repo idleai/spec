@@ -95,6 +95,7 @@ types:
     additionalProperties: false
 
 storage:
+  keys: {Transfer: [id]}
   resources: [Transfer, AccountDetails]
 services:
   bank:

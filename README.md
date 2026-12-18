@@ -2,7 +2,7 @@
 
 `spec` is a format for **spec-driven development**. Our goal is to build a library of static product blueprints that humans and AI agents can read, refine and use as a shared source of truth for what to build.
 
-Each blueprint should capture as much product behavior as possible in files you can review without running the application. In `main.yaml`, flows describe what each role does and define the actions that read or change state. An optional `model.yaml` supplies shared types, storage, services, context and sources.
+Each blueprint should capture as much product behavior as possible in files you can review without running the application. In `main.yaml`, flows describe what each role does and define the actions that read or change state. An optional [shared model](FORMAT.md#shared-model) defines types, storage, services, context and sources. Write these fields under `model` or point to a separate file with `model: {file: model.yaml}`.
 
 The CLI validates blueprints. The [Rust library](src/lib.rs) also supports dependency analysis and self-contained exports.
 
@@ -35,26 +35,31 @@ features:
             allow: [attendee]
             inputs: {order: Id}
             result: Ticket
-includes:
-  model:
-    document:
-      types:
-        Id: {type: string, minLength: 1}
-        Ticket: {type: object, required: [id, order, used]}
+model:
+  types:
+    Id: {type: string, minLength: 1}
+    Ticket: {type: object, required: [id, order, used]}
 ```
 
 ## Check a specification
 
-`spec check <path>` takes one YAML entry or directory. For a directory it looks for `main.yaml` files recursively. Each valid package gets a summary of its features, flows and actions.
+`spec check <path>` takes one YAML entry or directory. For a directory it looks for `workspace.yaml` and `main.yaml` recursively. Each workspace member is checked once with the modules selected by its manifest. Each valid package gets a summary of its features, flows and actions.
 
-Use stable Rust 1.89 or later and a native linker. From the repository root, check [Eventbrite](examples/eventbrite/main.yaml) or [all ten products](examples/README.md).
+Use stable Rust 1.89 or later and a native linker. The [15 examples](examples/README.md) include ten visual products with web and iOS screens and [five non-visual products](examples/README.md#non-visual-products) with flows and a shared model. From the repository root, check a single product or the whole collection.
 
 ```sh
 cargo run --locked -- check examples/eventbrite/main.yaml
+cargo run --locked -- check examples/docker-compose
 cargo run --locked -- check examples
 ```
 
 In Eventbrite’s [`check-in-ticket` flow](examples/eventbrite/main.yaml), `scanTicket` allows staff to admit a ticket holder. The action connects a second scan’s `already_used` error to the check that prevents a second admission.
+
+In Docker Compose’s [`wait-for-database` flow](examples/docker-compose/main.yaml), Compose reads the database health and decides whether to wait, proceed or fail startup. The [model](examples/docker-compose/model.yaml) links those checks to the implementation and its tests.
+
+A [typed call](FORMAT.md#typed-calls) can pass part of a result to the next step, specify a local outcome and identify the record a command changes. These annotations are optional.
+
+The [Phase 1–3 comparison](examples/PHASES.md) follows five open-source products through 524 reviewed flows and 3,535 interface entries. It includes the [baseline review](examples/ANALYSIS.md), repeated compiler experiments and instructions for generating the expanded YAML packages from pinned source.
 
 ## Author a product
 
@@ -87,12 +92,10 @@ features:
             allow: [barista]
             inputs: {order: OrderId}
             result: StampCount
-includes:
-  model:
-    document:
-      types:
-        OrderId: {type: string}
-        StampCount: {type: integer, minimum: 0}
+model:
+  types:
+    OrderId: {type: string}
+    StampCount: {type: integer, minimum: 0}
 ```
 
 Check the package from the repository root.
@@ -103,9 +106,26 @@ cargo run --locked -- check coffee
 
 The summary should report one feature, one flow and one action. See the [format guide](FORMAT.md) for separate model files and platform mappings.
 
+When actions in different flows follow a common rule, [share an action contract](FORMAT.md#shared-action-contracts) with `extends` and `with`. The [Redis example](tools/reuse/redis/main.yaml) distinguishes an absent key from an empty position.
+
+## Products in a monorepo
+
+The [Kubernetes workspace](workspaces/kubernetes/workspace.yaml) shares one [label selector module](workspaces/kubernetes/modules/labels.yaml) between [kubectl](workspaces/kubernetes/kubectl/main.yaml) and the [API server](workspaces/kubernetes/apiserver/main.yaml). Their responses to a malformed selector differ. Each product defines its own response and can reuse the same local check ID.
+
+```sh
+cargo run --locked -- check workspaces/kubernetes
+cargo run --locked -- check workspaces/kubernetes --product kubectl
+```
+
+See [workspaces and modules](FORMAT.md#workspaces-and-modules) for file layout, scope and collision rules. The [example guide](workspaces/kubernetes/README.md) shows how to count overlapping source links once.
+
 ## Capture from Mobbin
 
 The separate [spec-mobbin crate](crates/mobbin/README.md) turns authorized Mobbin releases into editable product packages.
+
+## Reconcile from source
+
+The [spec-reconciler crate](crates/reconciler/README.md) reads pinned Git checkouts and can replay a run offline. For each product in the [open-source workspace](examples/open-source.yaml), it starts with a user goal, proposes a rule across declarations and searches for counterexamples before adding a check. See the [Docker Compose walkthrough](examples/docker-compose/README.md) or [replay the five-product review](examples/reconciliation/README.md). Source links measure how much production code a reader can reach from a spec.
 
 ## Change the grammar
 
@@ -128,7 +148,7 @@ The generator supports the CDDL constructs used here, including named group choi
 
 ## Tests
 
-`cargo test --locked` checks the [ten product packages](examples/README.md), compiles each YAML example in this README and compares the [format guide](FORMAT.md) excerpts with Eventbrite. Use `--workspace` to include Mobbin capture.
+`cargo test --locked` checks the [15 product packages](examples/README.md), compiles each YAML example in this README and compares the [format guide](FORMAT.md) excerpts with Eventbrite. Use `--workspace` to include Mobbin capture and source reconciliation.
 
 ```sh
 cargo test --locked --workspace

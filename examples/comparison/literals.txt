@@ -1,0 +1,42 @@
+abandon-watch.watch "OK"
+ack-deleted-payload.release [1]
+ack-deleted-payload.xackdel [1]
+acknowledge-entry.acknowledge 1
+acknowledge-entry.repeat 0
+check-hugepage-bound.allowed true
+compare-overflow-policies.refuse [null]
+compare-overflow-policies.saturate [255]
+compare-overflow-policies.wrap [0]
+compare-unknown-masks.conjunction [null, false, null]
+compare-unknown-masks.difference [null, null, null]
+compare-unknown-masks.disjunction [true, null, null]
+consume-value.again null
+delay-retry.later 0
+delay-retry.remaining-delay 25
+discard-writes.cancel "OK"
+finish-migration.result 0
+grow-on-overflow.extend [null]
+grow-on-overflow.length 8
+grow-on-overflow.repeat [null]
+grow-on-overflow.verify 8
+handle-transaction-errors.begin "OK"
+handoff-idle-work.verify 0
+increment-watched-counter.watch "OK"
+initialize-field.repeat 0
+inspect-image-volumes.inspect ["web:1", "svcdata:1", "job:1", "jobdata:1"]
+open-group.xgroup-create "OK"
+queue-increment.begin "OK"
+queue-increment.queue "QUEUED"
+reject-minimum-debit.read "0"
+renew-session.absent null
+replace-value.replace "OK"
+restore-record.restore "OK"
+retain-until-acked.last []
+retain-until-acked.second [1]
+retain-until-acked.xackdel [2]
+return-test-status.fast 42
+return-test-status.run-test-stack 42
+validate-project.validate true
+validate-result.assert-frame-equal null
+weekly-reach.pfmerge "OK"
+Matched 41 literal outcomes.

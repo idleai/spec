@@ -69,14 +69,22 @@ features:
       buy-ticket:
         as: attendee
         story: Register and retrieve an issued ticket.
+        inputs: {admission: Id, order: Id, price: Count}
+        returns: retrieve
         when: Tickets are on sale for an event in the attendee app.
         steps:
           - choose: Select the ticket and enter registration details.
           - order:
               intent: Place the order and check the resulting order confirmation.
               perform: issueOrder
+              inputs:
+                admission: {input: admission}
+                order: {input: order}
+                price: {input: price}
+              expect: {check: buy}
           - retrieve:
               use: retrieve-ticket
+              inputs: {order: {step: order, path: /id}}
         checks:
           buy:
             expect: The completed order's ticket can be retrieved from the attendee's Tickets area.
@@ -98,6 +106,7 @@ features:
             changes:
               - entity: Order
                 field: status
+                target: {input: order}
                 from: null
                 to: issued
 
@@ -216,11 +225,14 @@ features:
       retrieve-ticket:
         as: attendee
         story: Find an upcoming order and open the admission code for its ticket.
+        inputs: {order: Id}
+        returns: finish
         steps:
           - start: Open the upcoming tickets list.
           - finish:
               intent: Read the ticket with its admission code.
               perform: retrieveTicket
+              inputs: {order: {input: order}}
         actions:
           retrieveTicket:
             kind: query
@@ -243,25 +255,38 @@ features:
       run-admission:
         as: organizer
         story: Publish an event, let an attendee order and retrieve the ticket, then check it at the door.
+        inputs: {admission: Id, order: Id, price: Count}
+        returns: check-in-ticket
         steps:
           - publish-event:
               use: publish-event
           - buy-ticket:
               use: buy-ticket
               as: attendee
+              inputs:
+                admission: {input: admission}
+                order: {input: order}
+                price: {input: price}
           - check-in-ticket:
               use: check-in-ticket
               as: staff
+              inputs: {ticket: {step: buy-ticket, path: /id}}
       check-in-ticket:
         as: staff
         story: Check in the ticket holder once and reject a repeated admission.
+        inputs: {ticket: Id}
+        returns: admit
         steps:
           - admit:
               perform: scanTicket
+              inputs: {ticket: {input: ticket}}
+              expect: {success: true}
               intent: Record the first scan of the issued ticket.
           - scan:
               intent: Scan the same ticket a second time.
               perform: scanTicket
+              inputs: {ticket: {step: admit, path: /id}}
+              expect: {error: already_used}
               when: Someone presents the same ticket a second time.
         checks:
           admit:
@@ -282,6 +307,7 @@ features:
               already_used: scanTicket-already-used
             changes:
               - entity: Ticket
+                target: {input: ticket}
                 field: used
                 from: false
                 to: true
@@ -320,6 +346,4 @@ platforms:
     file: ios.yaml
     view_format: swiftui
 
-includes:
-  model:
-    file: model.yaml
+model: {file: model.yaml}

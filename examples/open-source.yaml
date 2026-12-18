@@ -1,0 +1,7 @@
+format: spec/workspace
+products:
+  docker-compose: {file: docker-compose/main.yaml}
+  redis: {file: redis/main.yaml}
+  pandas: {file: pandas/main.yaml}
+  kubernetes: {file: kubernetes/main.yaml}
+  github-actions-runner: {file: github-actions-runner/main.yaml}

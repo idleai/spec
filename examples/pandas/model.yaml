@@ -1,0 +1,861 @@
+types:
+  Text: {type: string}
+  Flag: {type: boolean}
+  Column: {enum: [orderId, customerId, date, amount]}
+  CustomerId: {type: [integer, 'null']}
+  Region: {type: [string, 'null']}
+  Validation:
+    enum: [null, one_to_one, '1:1', one_to_many, '1:m', many_to_one, 'm:1', many_to_many, 'm:m']
+  OrderFields:
+    type: object
+    required: [orderId, customerId, amount]
+    properties:
+      orderId: {type: integer}
+      customerId: {$ref: '#/$defs/CustomerId'}
+      amount: {type: [number, 'null']}
+  RawOrder:
+    allOf:
+      - {$ref: '#/$defs/OrderFields'}
+      - required: [date]
+        properties:
+          date: {type: [string, 'null']}
+  Order:
+    allOf:
+      - {$ref: '#/$defs/OrderFields'}
+      - required: [date]
+        properties:
+          date: {type: [string, 'null'], format: date-time}
+  Customer:
+    type: object
+    required: [customerId, region]
+    properties:
+      customerId: {$ref: '#/$defs/CustomerId'}
+      region: {$ref: '#/$defs/Region'}
+  JoinedOrder:
+    allOf:
+      - {$ref: '#/$defs/Order'}
+      - {$ref: '#/$defs/Customer'}
+  AuditedRow:
+    type: object
+    required: [customerId, _merge]
+    properties:
+      customerId: {$ref: '#/$defs/CustomerId'}
+      _merge: {enum: [left_only, right_only, both]}
+  RegionCounts:
+    type: object
+    required: [region, orders, recordedAmounts]
+    properties:
+      region: {$ref: '#/$defs/Region'}
+      orders: {type: integer, minimum: 1}
+      recordedAmounts: {type: integer, minimum: 0}
+  Count:
+    type: integer
+    minimum: 0
+  Size:
+    type: integer
+    minimum: 1
+  Number:
+    type: number
+  Offset:
+    type: integer
+  Label:
+    type:
+      - string
+      - integer
+  Cell:
+    anyOf:
+      - type:
+          - number
+          - string
+          - boolean
+          - 'null'
+      - type: array
+        items:
+          type:
+            - number
+            - string
+            - boolean
+            - 'null'
+  MaskValue:
+    enum:
+      - true
+      - false
+      - null
+  Match:
+    enum:
+      - inner
+      - outer
+      - left
+      - right
+  Policy:
+    enum:
+      - coerce
+      - raise
+  DataRow:
+    type: array
+    items:
+      $ref: '#/$defs/Cell'
+  Timezone:
+    type: string
+    minLength: 1
+  Change:
+    enum:
+      - original
+      - edited
+  Axis:
+    type: object
+    required: [name, labels]
+    properties:
+      name: {$ref: '#/$defs/Cell'}
+      labels: {type: array, items: {$ref: '#/$defs/Cell'}}
+  Frame:
+    type: object
+    required: [index, columns, dtypes, rows]
+    properties:
+      index: {$ref: '#/$defs/Axis'}
+      columns: {$ref: '#/$defs/Axis'}
+      dtypes: {type: array, items: {$ref: '#/$defs/Text'}}
+      rows: {type: array, items: {$ref: '#/$defs/DataRow'}}
+  Series:
+    type: object
+    required: [index, name, dtype, values]
+    properties:
+      index: {$ref: '#/$defs/Axis'}
+      name: {$ref: '#/$defs/Cell'}
+      dtype: {$ref: '#/$defs/Text'}
+      values: {type: array, items: {$ref: '#/$defs/Cell'}}
+  FramePair:
+    type: object
+    required: [left, right]
+    properties:
+      left: {$ref: '#/$defs/Frame'}
+      right: {$ref: '#/$defs/Frame'}
+  ColumnState:
+    type: object
+    required: [owner, column, state]
+    properties:
+      owner:
+        $ref: '#/$defs/Text'
+      column:
+        $ref: '#/$defs/Label'
+      state:
+        $ref: '#/$defs/Change'
+      replacement: {$ref: '#/$defs/Cell'}
+  Category:
+    type: object
+    required: [labels, codes, ordered]
+    properties:
+      labels: {type: array, items: {$ref: '#/$defs/Text'}}
+      codes: {type: array, items: {$ref: '#/$defs/Offset'}}
+      ordered: {$ref: '#/$defs/Flag'}
+  Boundary:
+    type: object
+    required: [start, end, closed]
+    properties:
+      start: {$ref: '#/$defs/Text'}
+      end: {$ref: '#/$defs/Text'}
+      closed: {$ref: '#/$defs/Text'}
+  Grouped:
+    type: object
+    required: [frame, by, dropna, observed]
+    properties:
+      frame: {$ref: '#/$defs/Frame'}
+      by: {type: array, items: {$ref: '#/$defs/Label'}}
+      dropna: {$ref: '#/$defs/Flag'}
+      observed: {$ref: '#/$defs/Flag'}
+  Fields:
+    type: object
+    additionalProperties:
+      $ref: '#/$defs/Cell'
+  Selection:
+    oneOf:
+      - $ref: '#/$defs/Frame'
+      - $ref: '#/$defs/Series'
+  Equal:
+    type: 'null'
+
+  Truth: {type: [boolean, 'null']}
+  DateOperand: {type: array, items: {type: [string, 'null']}}
+
+storage:
+  resources: [ColumnState]
+  keys:
+    ColumnState: [owner, column]
+
+sources:
+  read:
+    title: CSV column selection
+    kind: product-doc
+    url: https://pandas.pydata.org/docs/reference/api/pandas.read_csv.html
+    supports: [columns]
+  dates:
+    title: Coercion during date conversion
+    kind: product-doc
+    url: https://pandas.pydata.org/docs/reference/api/pandas.to_datetime.html
+    supports: [invalid-date]
+  duplicates:
+    title: Duplicate rows and keep modes
+    kind: product-doc
+    url: https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.drop_duplicates.html
+    supports: [last-occurrence]
+  merge:
+    title: Join keys, validation and row origin
+    kind: product-doc
+    url: https://pandas.pydata.org/docs/reference/api/pandas.merge.html
+    supports: [missing-key, duplicate, unmatched, origin]
+  keys:
+    title: Group missing keys from both tables
+    kind: code
+    url: https://github.com/pandas-dev/pandas/blob/d83b825eb8320af0bc7a7ba65df299a89f34ff87/pandas/core/reshape/merge.py#L3086-L3099
+    supports: [missing-key]
+  unique:
+    title: Validate right-side uniqueness
+    kind: code
+    url: https://github.com/pandas-dev/pandas/blob/d83b825eb8320af0bc7a7ba65df299a89f34ff87/pandas/core/reshape/merge.py#L2026-L2032
+    supports: [duplicate]
+  missing-test:
+    title: Merge using a key with missing values
+    kind: test
+    url: https://github.com/pandas-dev/pandas/blob/d83b825eb8320af0bc7a7ba65df299a89f34ff87/pandas/tests/reshape/merge/test_merge.py#L3395-L3406
+    supports: [missing-key]
+  duplicate-test:
+    title: Reject repeated right keys
+    kind: test
+    url: https://github.com/pandas-dev/pandas/blob/d83b825eb8320af0bc7a7ba65df299a89f34ff87/pandas/tests/reshape/merge/test_merge.py#L1268-L1280
+    supports: [duplicate]
+  fill:
+    title: Replace missing values in selected columns
+    kind: product-doc
+    url: https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.fillna.html
+    supports: [targeted-fill]
+  group:
+    title: Group by missing keys
+    kind: product-doc
+    url: https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.groupby.html
+    supports: [missing-region]
+  size:
+    title: Rows in each group
+    kind: product-doc
+    url: https://pandas.pydata.org/docs/reference/api/pandas.api.typing.DataFrameGroupBy.size.html
+    supports: [count-vs-size]
+  count:
+    title: Nonmissing values in each group
+    kind: product-doc
+    url: https://pandas.pydata.org/docs/reference/api/pandas.api.typing.DataFrameGroupBy.count.html
+    supports: [count-vs-size]
+  sort:
+    title: Place missing values when sorting
+    kind: product-doc
+    url: https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.sort_values.html
+    supports: [null-last]
+  csv:
+    title: Render a table as CSV
+    kind: product-doc
+    url: https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.to_csv.html
+    supports: [no-index]
+  pandas-read-csv:
+    title: pandas.read_csv
+    kind: code
+    url: https://github.com/pandas-dev/pandas/blob/d83b825eb8320af0bc7a7ba65df299a89f34ff87/pandas/io/parsers/readers.py#L1402
+    supports:
+      - columns
+      - select-index-column
+      - select-index-column-unknown
+      - read-chunks
+      - control-missing-tokens
+      - skip-malformed-lines
+      - skip-malformed-lines-parsererror
+  pandas-to-datetime:
+    title: pandas.to_datetime
+    kind: code
+    url: https://github.com/pandas-dev/pandas/blob/d83b825eb8320af0bc7a7ba65df299a89f34ff87/pandas/core/tools/datetimes.py#L873
+    supports: [invalid-date]
+  pandas-dataframe-drop-duplicates:
+    title: pandas.DataFrame.drop_duplicates
+    kind: code
+    url: https://github.com/pandas-dev/pandas/blob/d83b825eb8320af0bc7a7ba65df299a89f34ff87/pandas/core/frame.py#L9001
+    supports: [last-occurrence]
+  pandas-merge:
+    title: pandas.merge
+    kind: code
+    url: https://github.com/pandas-dev/pandas/blob/d83b825eb8320af0bc7a7ba65df299a89f34ff87/pandas/core/reshape/merge.py#L154
+    supports: [missing-key, duplicate, unmatched, origin, find-unmatched]
+  pandas-series-fillna:
+    title: pandas.Series.fillna
+    kind: code
+    url: https://github.com/pandas-dev/pandas/blob/d83b825eb8320af0bc7a7ba65df299a89f34ff87/pandas/core/generic.py#L7559
+    supports: [targeted-fill]
+  pandas-dataframe-groupby:
+    title: pandas.DataFrame.groupby
+    kind: code
+    url: https://github.com/pandas-dev/pandas/blob/d83b825eb8320af0bc7a7ba65df299a89f34ff87/pandas/core/frame.py#L13819
+    supports: [missing-region, count-vs-size, form-groups]
+  pandas-api-typing-dataframegroupby-size:
+    title: pandas.api.typing.DataFrameGroupBy.size
+    kind: code
+    url: https://github.com/pandas-dev/pandas/blob/d83b825eb8320af0bc7a7ba65df299a89f34ff87/pandas/core/groupby/groupby.py#L2747
+    supports: [missing-region, count-vs-size, size-and-count]
+  pandas-api-typing-dataframegroupby-count:
+    title: pandas.api.typing.DataFrameGroupBy.count
+    kind: code
+    url: https://github.com/pandas-dev/pandas/blob/d83b825eb8320af0bc7a7ba65df299a89f34ff87/pandas/core/groupby/groupby.py#L1965
+    supports: [missing-region, count-vs-size, size-and-count]
+  pandas-dataframe-sort-values:
+    title: pandas.DataFrame.sort_values
+    kind: code
+    url: https://github.com/pandas-dev/pandas/blob/d83b825eb8320af0bc7a7ba65df299a89f34ff87/pandas/core/frame.py#L9298
+    supports: [null-last]
+  pandas-dataframe-to-csv:
+    title: pandas.DataFrame.to_csv
+    kind: code
+    url: https://github.com/pandas-dev/pandas/blob/d83b825eb8320af0bc7a7ba65df299a89f34ff87/pandas/core/generic.py#L3991
+    supports: [no-index]
+  usecols-index-col-middle:
+    title: usecols_index_col_middle
+    kind: test
+    url: https://github.com/pandas-dev/pandas/blob/d83b825eb8320af0bc7a7ba65df299a89f34ff87/pandas/tests/io/parser/usecols/test_usecols_basic.py#L207
+    supports: [select-index-column, select-index-column-unknown]
+  pandas-json-normalize:
+    title: pandas.json_normalize
+    kind: code
+    url: https://github.com/pandas-dev/pandas/blob/d83b825eb8320af0bc7a7ba65df299a89f34ff87/pandas/io/json/_normalize.py#L373
+    supports: [flatten-records, flatten-records-keyerror]
+  pandas-dataframe-to-json:
+    title: pandas.DataFrame.to_json
+    kind: code
+    url: https://github.com/pandas-dev/pandas/blob/d83b825eb8320af0bc7a7ba65df299a89f34ff87/pandas/core/generic.py#L2366
+    supports: [write-table-json]
+  pandas-read-json:
+    title: pandas.read_json
+    kind: code
+    url: https://github.com/pandas-dev/pandas/blob/d83b825eb8320af0bc7a7ba65df299a89f34ff87/pandas/io/json/_json.py#L649
+    supports: [read-table-json]
+  pandas-dataframe-to-dict:
+    title: pandas.DataFrame.to_dict
+    kind: code
+    url: https://github.com/pandas-dev/pandas/blob/d83b825eb8320af0bc7a7ba65df299a89f34ff87/pandas/core/frame.py#L2026
+    supports: [encode-records]
+  pandas-dataframe-set-index:
+    title: pandas.DataFrame.set_index
+    kind: code
+    url: https://github.com/pandas-dev/pandas/blob/d83b825eb8320af0bc7a7ba65df299a89f34ff87/pandas/core/frame.py#L7905
+    supports: [build-index, build-index-valueerror]
+  pandas-dataframe-reset-index:
+    title: pandas.DataFrame.reset_index
+    kind: code
+    url: https://github.com/pandas-dev/pandas/blob/d83b825eb8320af0bc7a7ba65df299a89f34ff87/pandas/core/frame.py#L8207
+    supports: [restore-columns]
+  pandas-dataframe-loc:
+    title: pandas.DataFrame.loc
+    kind: code
+    url: https://github.com/pandas-dev/pandas/blob/d83b825eb8320af0bc7a7ba65df299a89f34ff87/pandas/core/indexing.py#L371
+    supports:
+      - slice-labels
+      - pick-label
+      - pick-label-keyerror
+      - filter-with-mask
+      - filter-with-mask-indexingerror
+      - chained-assignment
+      - edit-owner
+  pandas-dataframe-iloc:
+    title: pandas.DataFrame.iloc
+    kind: code
+    url: https://github.com/pandas-dev/pandas/blob/d83b825eb8320af0bc7a7ba65df299a89f34ff87/pandas/core/indexing.py#L207
+    supports: [slice-positions]
+  pandas-dataframe-reindex:
+    title: pandas.DataFrame.reindex
+    kind: code
+    url: https://github.com/pandas-dev/pandas/blob/d83b825eb8320af0bc7a7ba65df299a89f34ff87/pandas/core/frame.py#L6710
+    supports: [conform-index, conform-index-valueerror]
+  pandas-dataframe-align:
+    title: pandas.DataFrame.align
+    kind: code
+    url: https://github.com/pandas-dev/pandas/blob/d83b825eb8320af0bc7a7ba65df299a89f34ff87/pandas/core/generic.py#L10384
+    supports: [align-frames]
+  pandas-series-add:
+    title: pandas.Series.add
+    kind: code
+    url: https://github.com/pandas-dev/pandas/blob/d83b825eb8320af0bc7a7ba65df299a89f34ff87/pandas/core/series.py#L8138
+    supports: [add-by-label]
+  pandas-dataframe-compare:
+    title: pandas.DataFrame.compare
+    kind: code
+    url: https://github.com/pandas-dev/pandas/blob/d83b825eb8320af0bc7a7ba65df299a89f34ff87/pandas/core/frame.py#L13217
+    supports: [compare-frames, compare-frames-valueerror]
+  pandas-dataframe-set-flags:
+    title: pandas.DataFrame.set_flags
+    kind: code
+    url: https://github.com/pandas-dev/pandas/blob/d83b825eb8320af0bc7a7ba65df299a89f34ff87/pandas/core/generic.py#L471
+    supports: [require-unique-labels, require-unique-labels-duplicatelabelerror]
+  pandas-dataframe-copy:
+    title: pandas.DataFrame.copy
+    kind: code
+    url: https://github.com/pandas-dev/pandas/blob/d83b825eb8320af0bc7a7ba65df299a89f34ff87/pandas/core/generic.py#L7127
+    supports: [copy-subset]
+  subset-column-selection:
+    title: subset_column_selection
+    kind: test
+    url: https://github.com/pandas-dev/pandas/blob/d83b825eb8320af0bc7a7ba65df299a89f34ff87/pandas/tests/copy_view/test_indexing.py#L47
+    supports: [copy-subset]
+  frame-setitem:
+    title: frame_setitem
+    kind: test
+    url: https://github.com/pandas-dev/pandas/blob/d83b825eb8320af0bc7a7ba65df299a89f34ff87/pandas/tests/copy_view/test_chained_assignment_deprecation.py#L35
+    supports: [chained-assignment]
+  subset-column-selection-modify-parent:
+    title: subset_column_selection_modify_parent
+    kind: test
+    url: https://github.com/pandas-dev/pandas/blob/d83b825eb8320af0bc7a7ba65df299a89f34ff87/pandas/tests/copy_view/test_indexing.py#L70
+    supports: [edit-owner]
+  pandas-dataframe-assign:
+    title: pandas.DataFrame.assign
+    kind: code
+    url: https://github.com/pandas-dev/pandas/blob/d83b825eb8320af0bc7a7ba65df299a89f34ff87/pandas/core/frame.py#L6476
+    supports: [derive-columns]
+  pandas-dataframe-isna:
+    title: pandas.DataFrame.isna
+    kind: code
+    url: https://github.com/pandas-dev/pandas/blob/d83b825eb8320af0bc7a7ba65df299a89f34ff87/pandas/core/frame.py#L8472
+    supports: [detect-missing]
+  pandas-concat:
+    title: pandas.concat
+    kind: code
+    url: https://github.com/pandas-dev/pandas/blob/d83b825eb8320af0bc7a7ba65df299a89f34ff87/pandas/core/reshape/concat.py#L162
+    supports: [stack-batches, stack-batches-valueerror]
+  pandas-to-numeric:
+    title: pandas.to_numeric
+    kind: code
+    url: https://github.com/pandas-dev/pandas/blob/d83b825eb8320af0bc7a7ba65df299a89f34ff87/pandas/core/tools/numeric.py#L51
+    supports: [parse-amounts, parse-amounts-valueerror]
+  pandas-dataframe-convert-dtypes:
+    title: pandas.DataFrame.convert_dtypes
+    kind: code
+    url: https://github.com/pandas-dev/pandas/blob/d83b825eb8320af0bc7a7ba65df299a89f34ff87/pandas/core/generic.py#L7308
+    supports: [preserve-integers]
+  pandas-dataframe-astype:
+    title: pandas.DataFrame.astype
+    kind: code
+    url: https://github.com/pandas-dev/pandas/blob/d83b825eb8320af0bc7a7ba65df299a89f34ff87/pandas/core/generic.py#L6844
+    supports: [cast-columns, cast-columns-valueerror]
+  pandas-series-ffill:
+    title: pandas.Series.ffill
+    kind: code
+    url: https://github.com/pandas-dev/pandas/blob/d83b825eb8320af0bc7a7ba65df299a89f34ff87/pandas/core/generic.py#L7803
+    supports: [fill-short-gaps]
+  pandas-series-interpolate:
+    title: pandas.Series.interpolate
+    kind: code
+    url: https://github.com/pandas-dev/pandas/blob/d83b825eb8320af0bc7a7ba65df299a89f34ff87/pandas/core/generic.py#L8507
+    supports: [interpolate-time]
+  pandas-dataframe-dropna:
+    title: pandas.DataFrame.dropna
+    kind: code
+    url: https://github.com/pandas-dev/pandas/blob/d83b825eb8320af0bc7a7ba65df299a89f34ff87/pandas/core/frame.py#L8786
+    supports: [filter-incomplete]
+  pandas-series-str-split:
+    title: pandas.Series.str.split
+    kind: code
+    url: https://github.com/pandas-dev/pandas/blob/d83b825eb8320af0bc7a7ba65df299a89f34ff87/pandas/core/strings/accessor.py#L744
+    supports: [split-identifiers]
+  pandas-categorical:
+    title: pandas.Categorical
+    kind: code
+    url: https://github.com/pandas-dev/pandas/blob/d83b825eb8320af0bc7a7ba65df299a89f34ff87/pandas/core/arrays/categorical.py#L403
+    supports: [classify-categories, classify-categories-valueerror]
+  pandas-get-dummies:
+    title: pandas.get_dummies
+    kind: code
+    url: https://github.com/pandas-dev/pandas/blob/d83b825eb8320af0bc7a7ba65df299a89f34ff87/pandas/core/reshape/encoding.py#L43
+    supports: [encode-categories]
+  pandas-qcut:
+    title: pandas.qcut
+    kind: code
+    url: https://github.com/pandas-dev/pandas/blob/d83b825eb8320af0bc7a7ba65df299a89f34ff87/pandas/core/reshape/tile.py#L308
+    supports: [quantile-bands, quantile-bands-valueerror]
+  pandas-dataframe-explode:
+    title: pandas.DataFrame.explode
+    kind: code
+    url: https://github.com/pandas-dev/pandas/blob/d83b825eb8320af0bc7a7ba65df299a89f34ff87/pandas/core/frame.py#L14652
+    supports: [pair-lists, pair-lists-valueerror]
+  multi-columns-nan-empty:
+    title: multi_columns_nan_empty
+    kind: test
+    url: https://github.com/pandas-dev/pandas/blob/d83b825eb8320af0bc7a7ba65df299a89f34ff87/pandas/tests/frame/methods/test_explode.py#L281
+    supports: [pair-lists, pair-lists-valueerror]
+  multi-columns-same-total-different-lengths:
+    title: multi_columns_same_total_different_lengths
+    kind: test
+    url: https://github.com/pandas-dev/pandas/blob/d83b825eb8320af0bc7a7ba65df299a89f34ff87/pandas/tests/frame/methods/test_explode.py#L366
+    supports: [pair-lists, pair-lists-valueerror]
+  pandas-dataframe-melt:
+    title: pandas.DataFrame.melt
+    kind: code
+    url: https://github.com/pandas-dev/pandas/blob/d83b825eb8320af0bc7a7ba65df299a89f34ff87/pandas/core/frame.py#L14876
+    supports: [unpivot-scores]
+  pandas-dataframe-pivot:
+    title: pandas.DataFrame.pivot
+    kind: code
+    url: https://github.com/pandas-dev/pandas/blob/d83b825eb8320af0bc7a7ba65df299a89f34ff87/pandas/core/frame.py#L14057
+    supports: [pivot-unique, pivot-unique-valueerror]
+  pandas-dataframe-pivot-table:
+    title: pandas.DataFrame.pivot_table
+    kind: code
+    url: https://github.com/pandas-dev/pandas/blob/d83b825eb8320af0bc7a7ba65df299a89f34ff87/pandas/core/frame.py#L14208
+    supports: [pivot-with-reducer]
+  pandas-dataframe-unstack:
+    title: pandas.DataFrame.unstack
+    kind: code
+    url: https://github.com/pandas-dev/pandas/blob/d83b825eb8320af0bc7a7ba65df299a89f34ff87/pandas/core/frame.py#L14800
+    supports: [move-index-level]
+  pandas-crosstab:
+    title: pandas.crosstab
+    kind: code
+    url: https://github.com/pandas-dev/pandas/blob/d83b825eb8320af0bc7a7ba65df299a89f34ff87/pandas/core/reshape/pivot.py#L985
+    supports: [audit-distribution]
+  pandas-merge-asof:
+    title: pandas.merge_asof
+    kind: code
+    url: https://github.com/pandas-dev/pandas/blob/d83b825eb8320af0bc7a7ba65df299a89f34ff87/pandas/core/reshape/merge.py#L649
+    supports: [prior-only, strict-prior, match-prior-quote-valueerror]
+  non-sorted:
+    title: non_sorted
+    kind: test
+    url: https://github.com/pandas-dev/pandas/blob/d83b825eb8320af0bc7a7ba65df299a89f34ff87/pandas/tests/reshape/merge/test_merge_asof.py#L2063
+    supports: [prior-only, strict-prior, match-prior-quote-valueerror]
+  pandas-dataframe-combine-first:
+    title: pandas.DataFrame.combine_first
+    kind: code
+    url: https://github.com/pandas-dev/pandas/blob/d83b825eb8320af0bc7a7ba65df299a89f34ff87/pandas/core/frame.py#L13562
+    supports: [combine-observations]
+  groupby-dropna-normal-index-dataframe:
+    title: groupby_dropna_normal_index_dataframe
+    kind: test
+    url: https://github.com/pandas-dev/pandas/blob/d83b825eb8320af0bc7a7ba65df299a89f34ff87/pandas/tests/groupby/test_groupby_dropna.py#L116
+    supports: [form-groups]
+  pandas-api-typing-dataframegroupby-agg:
+    title: pandas.api.typing.DataFrameGroupBy.agg
+    kind: code
+    url: https://github.com/pandas-dev/pandas/blob/d83b825eb8320af0bc7a7ba65df299a89f34ff87/pandas/core/groupby/generic.py#L2124
+    supports: [named-reductions]
+  pandas-api-typing-dataframegroupby-transform:
+    title: pandas.api.typing.DataFrameGroupBy.transform
+    kind: code
+    url: https://github.com/pandas-dev/pandas/blob/d83b825eb8320af0bc7a7ba65df299a89f34ff87/pandas/core/groupby/generic.py#L2585
+    supports: [broadcast-average]
+  pandas-api-typing-seriesgroupby-sum:
+    title: pandas.api.typing.SeriesGroupBy.sum
+    kind: code
+    url: https://github.com/pandas-dev/pandas/blob/d83b825eb8320af0bc7a7ba65df299a89f34ff87/pandas/core/groupby/groupby.py#L2842
+    supports: [avoid-empty-sum]
+  pandas-api-typing-dataframegroupby-nth:
+    title: pandas.api.typing.DataFrameGroupBy.nth
+    kind: code
+    url: https://github.com/pandas-dev/pandas/blob/d83b825eb8320af0bc7a7ba65df299a89f34ff87/pandas/core/groupby/groupby.py#L4407
+    supports: [select-first-record]
+  pandas-api-typing-dataframegroupby-first:
+    title: pandas.api.typing.DataFrameGroupBy.first
+    kind: code
+    url: https://github.com/pandas-dev/pandas/blob/d83b825eb8320af0bc7a7ba65df299a89f34ff87/pandas/core/groupby/groupby.py#L3297
+    supports: [select-first-record]
+  pandas-series-rank:
+    title: pandas.Series.rank
+    kind: code
+    url: https://github.com/pandas-dev/pandas/blob/d83b825eb8320af0bc7a7ba65df299a89f34ff87/pandas/core/generic.py#L10105
+    supports: [rank-peers]
+  pandas-api-typing-dataframegroupby-filter:
+    title: pandas.api.typing.DataFrameGroupBy.filter
+    kind: code
+    url: https://github.com/pandas-dev/pandas/blob/d83b825eb8320af0bc7a7ba65df299a89f34ff87/pandas/core/groupby/generic.py#L3002
+    supports: [keep-large-groups]
+  pandas-date-range:
+    title: pandas.date_range
+    kind: code
+    url: https://github.com/pandas-dev/pandas/blob/d83b825eb8320af0bc7a7ba65df299a89f34ff87/pandas/core/indexes/datetimes.py#L2609
+    supports: [generate-dates]
+  pandas-datetimeindex-tz-localize:
+    title: pandas.DatetimeIndex.tz_localize
+    kind: code
+    url: https://github.com/pandas-dev/pandas/blob/d83b825eb8320af0bc7a7ba65df299a89f34ff87/pandas/core/indexes/datetimes.py#L1616
+    supports: [spring-gap, autumn-repeat, localize-times-ambiguous]
+  pandas-datetimeindex-tz-convert:
+    title: pandas.DatetimeIndex.tz_convert
+    kind: code
+    url: https://github.com/pandas-dev/pandas/blob/d83b825eb8320af0bc7a7ba65df299a89f34ff87/pandas/core/indexes/datetimes.py#L1539
+    supports: [convert-zone, convert-zone-typeerror]
+  pandas-series-resample:
+    title: pandas.Series.resample
+    kind: code
+    url: https://github.com/pandas-dev/pandas/blob/d83b825eb8320af0bc7a7ba65df299a89f34ff87/pandas/core/generic.py#L9718
+    supports: [bucket-readings, label-intervals]
+  pandas-api-typing-resampler-sum:
+    title: pandas.api.typing.Resampler.sum
+    kind: code
+    url: https://github.com/pandas-dev/pandas/blob/d83b825eb8320af0bc7a7ba65df299a89f34ff87/pandas/core/resample.py#L1121
+    supports: [bucket-readings, label-intervals]
+  resample-origin-prime-freq:
+    title: resample_origin_prime_freq
+    kind: test
+    url: https://github.com/pandas-dev/pandas/blob/d83b825eb8320af0bc7a7ba65df299a89f34ff87/pandas/tests/resample/test_datetime_index.py#L802
+    supports: [bucket-readings]
+  resample-origin-with-tz:
+    title: resample_origin_with_tz
+    kind: test
+    url: https://github.com/pandas-dev/pandas/blob/d83b825eb8320af0bc7a7ba65df299a89f34ff87/pandas/tests/resample/test_datetime_index.py#L839
+    supports: [bucket-readings]
+  pandas-series-asfreq:
+    title: pandas.Series.asfreq
+    kind: code
+    url: https://github.com/pandas-dev/pandas/blob/d83b825eb8320af0bc7a7ba65df299a89f34ff87/pandas/core/generic.py#L9455
+    supports: [fill-sampling-gaps]
+  pandas-series-rolling:
+    title: pandas.Series.rolling
+    kind: code
+    url: https://github.com/pandas-dev/pandas/blob/d83b825eb8320af0bc7a7ba65df299a89f34ff87/pandas/core/generic.py#L12484
+    supports:
+      - count-window
+      - time-window
+      - time-window-valueerror
+      - minimum-window
+  pandas-api-typing-rolling-sum:
+    title: pandas.api.typing.Rolling.sum
+    kind: code
+    url: https://github.com/pandas-dev/pandas/blob/d83b825eb8320af0bc7a7ba65df299a89f34ff87/pandas/core/window/rolling.py#L2426
+    supports: [count-window]
+  pandas-api-typing-rolling-mean:
+    title: pandas.api.typing.Rolling.mean
+    kind: code
+    url: https://github.com/pandas-dev/pandas/blob/d83b825eb8320af0bc7a7ba65df299a89f34ff87/pandas/core/window/rolling.py#L2659
+    supports: [time-window, time-window-valueerror]
+  pandas-series-expanding:
+    title: pandas.Series.expanding
+    kind: code
+    url: https://github.com/pandas-dev/pandas/blob/d83b825eb8320af0bc7a7ba65df299a89f34ff87/pandas/core/generic.py#L12801
+    supports: [expanding-total]
+  pandas-api-typing-expanding-sum:
+    title: pandas.api.typing.Expanding.sum
+    kind: code
+    url: https://github.com/pandas-dev/pandas/blob/d83b825eb8320af0bc7a7ba65df299a89f34ff87/pandas/core/window/expanding.py#L440
+    supports: [expanding-total]
+  pandas-series-ewm:
+    title: pandas.Series.ewm
+    kind: code
+    url: https://github.com/pandas-dev/pandas/blob/d83b825eb8320af0bc7a7ba65df299a89f34ff87/pandas/core/generic.py#L12874
+    supports: [weight-recent]
+  pandas-api-typing-exponentialmovingwindow-mean:
+    title: pandas.api.typing.ExponentialMovingWindow.mean
+    kind: code
+    url: https://github.com/pandas-dev/pandas/blob/d83b825eb8320af0bc7a7ba65df299a89f34ff87/pandas/core/window/ewm.py#L539
+    supports: [weight-recent]
+  pandas-series-pct-change:
+    title: pandas.Series.pct_change
+    kind: code
+    url: https://github.com/pandas-dev/pandas/blob/d83b825eb8320af0bc7a7ba65df299a89f34ff87/pandas/core/generic.py#L11963
+    supports: [change-over-period]
+  pandas-series-shift:
+    title: pandas.Series.shift
+    kind: code
+    url: https://github.com/pandas-dev/pandas/blob/d83b825eb8320af0bc7a7ba65df299a89f34ff87/pandas/core/generic.py#L11259
+    supports: [shift-dates]
+  pandas-multiindex-from-product:
+    title: pandas.MultiIndex.from_product
+    kind: code
+    url: https://github.com/pandas-dev/pandas/blob/d83b825eb8320af0bc7a7ba65df299a89f34ff87/pandas/core/indexes/multi.py#L638
+    supports: [combine-axes]
+  pandas-index-get-indexer:
+    title: pandas.Index.get_indexer
+    kind: code
+    url: https://github.com/pandas-dev/pandas/blob/d83b825eb8320af0bc7a7ba65df299a89f34ff87/pandas/core/indexes/base.py#L3934
+    supports: [look-up-index]
+  pandas-index-duplicated:
+    title: pandas.Index.duplicated
+    kind: code
+    url: https://github.com/pandas-dev/pandas/blob/d83b825eb8320af0bc7a7ba65df299a89f34ff87/pandas/core/indexes/base.py#L3120
+    supports: [detect-duplicates]
+  pandas-testing-assert-frame-equal:
+    title: pandas.testing.assert_frame_equal
+    kind: code
+    url: https://github.com/pandas-dev/pandas/blob/d83b825eb8320af0bc7a7ba65df299a89f34ff87/pandas/_testing/asserters.py#L1361
+    supports: [validate-result, validate-result-assertionerror]
+  pandas-api-typing-rolling-min:
+    title: pandas.api.typing.Rolling.min
+    kind: code
+    url: https://github.com/pandas-dev/pandas/blob/d83b825eb8320af0bc7a7ba65df299a89f34ff87/pandas/core/window/rolling.py#L2591
+    supports: [minimum-window]
+
+  logical-dispatch:
+    title: Operand validation and Kleene operator dispatch
+    kind: code
+    url: https://github.com/pandas-dev/pandas/blob/d83b825eb8320af0bc7a7ba65df299a89f34ff87/pandas/core/arrays/boolean.py#L390-L442
+    supports: [unknown-or, unknown-and, unknown-xor, incompatible-date-mask]
+  logical-tests:
+    title: BooleanArray truth tables
+    kind: code
+    url: https://github.com/pandas-dev/pandas/blob/d83b825eb8320af0bc7a7ba65df299a89f34ff87/pandas/tests/arrays/boolean/test_logical.py#L92-L225
+    supports: [unknown-or, unknown-and, unknown-xor]
+  date-mask-regression:
+    title: Datetime operands in both orders
+    kind: code
+    url: https://github.com/pandas-dev/pandas/blob/d83b825eb8320af0bc7a7ba65df299a89f34ff87/pandas/tests/arrays/boolean/test_logical.py#L259-L269
+    supports: [incompatible-date-mask]
+
+  missing-key:
+    title: merge.py lines 2200–2205
+    kind: code
+    url: https://github.com/pandas-dev/pandas/blob/d83b825eb8320af0bc7a7ba65df299a89f34ff87/pandas/core/reshape/merge.py#L2200-L2205
+    supports: [missing-key]
+    basis: proposed
+  merge-cardinality:
+    title: merge.py lines 2019–2024
+    kind: code
+    url: https://github.com/pandas-dev/pandas/blob/d83b825eb8320af0bc7a7ba65df299a89f34ff87/pandas/core/reshape/merge.py#L2019-L2024
+    supports: [merge-cardinality]
+    basis: proposed
+  merge-cardinality-2:
+    title: merge.py lines 2026–2031
+    kind: code
+    url: https://github.com/pandas-dev/pandas/blob/d83b825eb8320af0bc7a7ba65df299a89f34ff87/pandas/core/reshape/merge.py#L2026-L2031
+    supports: [merge-cardinality]
+    basis: proposed
+  merge-cardinality-3:
+    title: merge.py lines 2000–2017
+    kind: code
+    url: https://github.com/pandas-dev/pandas/blob/d83b825eb8320af0bc7a7ba65df299a89f34ff87/pandas/core/reshape/merge.py#L2000-L2017
+    supports: [merge-cardinality]
+    basis: proposed
+  merge-cardinality-4:
+    title: merge.py lines 2034–2035
+    kind: code
+    url: https://github.com/pandas-dev/pandas/blob/d83b825eb8320af0bc7a7ba65df299a89f34ff87/pandas/core/reshape/merge.py#L2034-L2035
+    supports: [merge-cardinality]
+    basis: proposed
+  window-callables:
+    title: ewm.py lines 527–534
+    kind: code
+    url: https://github.com/pandas-dev/pandas/blob/d83b825eb8320af0bc7a7ba65df299a89f34ff87/pandas/core/window/ewm.py#L527-L534
+    supports: [window-callables]
+    basis: proposed
+  window-callables-2:
+    title: rolling.py lines 2083–2093
+    kind: code
+    url: https://github.com/pandas-dev/pandas/blob/d83b825eb8320af0bc7a7ba65df299a89f34ff87/pandas/core/window/rolling.py#L2083-L2093
+    supports: [window-callables]
+    basis: proposed
+  window-callables-3:
+    title: expanding.py lines 142–151
+    kind: code
+    url: https://github.com/pandas-dev/pandas/blob/d83b825eb8320af0bc7a7ba65df299a89f34ff87/pandas/core/window/expanding.py#L142-L151
+    supports: [window-callables]
+    basis: proposed
+  unknown-or:
+    title: mask_ops.py lines 58–69
+    kind: code
+    url: https://github.com/pandas-dev/pandas/blob/d83b825eb8320af0bc7a7ba65df299a89f34ff87/pandas/core/ops/mask_ops.py#L58-L69
+    supports: [unknown-or]
+    basis: proposed
+  unknown-xor:
+    title: mask_ops.py lines 118–129
+    kind: code
+    url: https://github.com/pandas-dev/pandas/blob/d83b825eb8320af0bc7a7ba65df299a89f34ff87/pandas/core/ops/mask_ops.py#L118-L129
+    supports: [unknown-xor]
+    basis: proposed
+  unknown-and:
+    title: mask_ops.py lines 185–187
+    kind: code
+    url: https://github.com/pandas-dev/pandas/blob/d83b825eb8320af0bc7a7ba65df299a89f34ff87/pandas/core/ops/mask_ops.py#L185-L187
+    supports: [unknown-and]
+    basis: proposed
+  date-error-first:
+    title: invalid.py lines 186–190
+    kind: code
+    url: https://github.com/pandas-dev/pandas/blob/d83b825eb8320af0bc7a7ba65df299a89f34ff87/pandas/core/ops/invalid.py#L186-L190
+    supports: [date-error-first]
+    basis: proposed
+  date-error-first-2:
+    title: boolean.py lines 397–398
+    kind: code
+    url: https://github.com/pandas-dev/pandas/blob/d83b825eb8320af0bc7a7ba65df299a89f34ff87/pandas/core/arrays/boolean.py#L397-L398
+    supports: [date-error-first]
+    basis: proposed
+  date-error-first-3:
+    title: boolean.py lines 429–430
+    kind: code
+    url: https://github.com/pandas-dev/pandas/blob/d83b825eb8320af0bc7a7ba65df299a89f34ff87/pandas/core/arrays/boolean.py#L429-L430
+    supports: [date-error-first]
+    basis: proposed
+  round-wall-time:
+    title: datetimes.py lines 1639–1644
+    kind: code
+    url: https://github.com/pandas-dev/pandas/blob/d83b825eb8320af0bc7a7ba65df299a89f34ff87/pandas/core/indexes/datetimes.py#L1639-L1644
+    supports: [round-wall-time]
+    basis: proposed
+  round-wall-time-2:
+    title: datetimes.py lines 1652–1654
+    kind: code
+    url: https://github.com/pandas-dev/pandas/blob/d83b825eb8320af0bc7a7ba65df299a89f34ff87/pandas/core/indexes/datetimes.py#L1652-L1654
+    supports: [round-wall-time]
+    basis: proposed
+  round-wall-time-3:
+    title: datetimes.py lines 1656–1667
+    kind: code
+    url: https://github.com/pandas-dev/pandas/blob/d83b825eb8320af0bc7a7ba65df299a89f34ff87/pandas/core/indexes/datetimes.py#L1656-L1667
+    supports: [round-wall-time]
+    basis: proposed
+  round-wall-time-4:
+    title: datetimelike.py lines 2081–2086
+    kind: code
+    url: https://github.com/pandas-dev/pandas/blob/d83b825eb8320af0bc7a7ba65df299a89f34ff87/pandas/core/arrays/datetimelike.py#L2081-L2086
+    supports: [round-wall-time]
+    basis: proposed
+
+notes:
+  issue: https://github.com/pandas-dev/pandas/issues/22491
+  question: Do two missing join keys match, and what happens if several rows on the right share that key?
+  representation: Order reports use records. General frames use a row axis, a column axis, dtypes and arrays
+    of cells in physical order, so duplicate labels survive. Null stands for a missing cell. The dtype distinguishes
+    nullable integers from floating data. Dates use ISO strings. This projection cannot preserve arbitrary
+    Python objects or storage aliases.
+  history:
+    - flow: reject-date-mask
+      url: https://github.com/pandas-dev/pandas/pull/68452
+      question: Should a datetime array silently act as a Boolean mask?
+      finding: The correction rejects logical operations that would coerce datetime operands, including NaT,
+        to Boolean values. Both operand orders are covered.
+    - flow: enrich-records
+      url: https://github.com/pandas-dev/pandas/issues/22491
+      question: Do null keys match, and can they break many-to-one validation?
+      discussion: https://github.com/pandas-dev/pandas/issues/22491#issuecomment-883881641
+      finding: Null keys match. A many-to-one constraint catches repeated right keys before they multiply
+        left rows.
+    - flow: pair-lists
+      url: https://github.com/pandas-dev/pandas/issues/46084
+      question: How should paired lists behave on rows containing empty lists or missing scalars?
+      discussion: https://github.com/pandas-dev/pandas/issues/46084#issuecomment-1101943322
+      finding: Pair the elements within each row. Equal totals over a whole column cannot justify pairing
+        rows of different lengths.
+    - flow: bucket-readings
+      url: https://github.com/pandas-dev/pandas/issues/53662
+      question: Does origin affect calendar frequencies?
+      discussion: https://github.com/pandas-dev/pandas/issues/53662#issuecomment-1625759419
+      finding: An origin changes fixed tick bins. The pinned build warns for an ineffective nondefault origin
+        on month-end resampling.
+    - flow: form-groups
+      url: https://github.com/pandas-dev/pandas/issues/48492
+      question: Can an NA group and an unobserved category coexist?
+      discussion: https://github.com/pandas-dev/pandas/issues/48492#issuecomment-1408365705
+      finding: With dropna=False the missing key survives. observed independently controls the unused category.
+    - flow: select-index-column
+      url: https://github.com/pandas-dev/pandas/issues/9098
+      question: Does selecting a subset change which column becomes the index?
+      discussion: https://github.com/pandas-dev/pandas/issues/9098#issuecomment-334829711
+      finding: Selecting a subset and then naming c as the index leaves b and d as data columns.
+    - flow: minimum-window
+      url: https://github.com/pandas-dev/pandas/issues/15901
+      question: How many valid observations does a time-based window need?
+      discussion: https://github.com/pandas-dev/pandas/issues/15901#issuecomment-504702477
+      finding: Count the valid observations inside each time interval before emitting a minimum.
+  limits: Selected in-memory Python calls and logical results, including warnings. Readers are shown after
+    iteration. External engines, arbitrary user functions, complete extension arrays, plotting, display and
+    memory layout are outside this pass.
+  shape: The axes and rows of a Frame are ordered. Each row has one value per column label and the dtype list
+    has the same width. These cross-array length rules are prose constraints.
+  revision: d83b825eb8320af0bc7a7ba65df299a89f34ff87

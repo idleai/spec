@@ -1,0 +1,4 @@
+format: spec/workspace
+products:
+  docker-compose:
+    file: main.yaml

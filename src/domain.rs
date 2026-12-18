@@ -1,4 +1,5 @@
 //! Local JSON Schema types, storage and state changes.
+mod links;
 use crate::{Fields, validation_error, validator};
 use anyhow::{Context, Result, ensure};
 use serde_json::{Value, json};
@@ -19,8 +20,42 @@ fn local_refs(node: &Value, root: &Value) -> Result<()> {
             );
         }
     }
-    for item in node.obj().values().chain(node.items()) {
-        local_refs(item, root)?;
+    // Only traverse schema locations. Property names can themselves be
+    // "$ref" (Kubernetes JSONSchemaProps), and examples may contain data
+    // that resembles a reference.
+    for name in [
+        "$defs",
+        "definitions",
+        "properties",
+        "patternProperties",
+        "dependentSchemas",
+        "dependencies",
+    ] {
+        for schema in node[name].obj().values() {
+            local_refs(schema, root)?;
+        }
+    }
+    for name in ["allOf", "anyOf", "oneOf", "prefixItems"] {
+        for schema in node[name].items() {
+            local_refs(schema, root)?;
+        }
+    }
+    for name in [
+        "items",
+        "additionalProperties",
+        "unevaluatedProperties",
+        "propertyNames",
+        "contains",
+        "unevaluatedItems",
+        "not",
+        "if",
+        "then",
+        "else",
+        "contentSchema",
+    ] {
+        if let Some(schema) = node.get(name) {
+            local_refs(schema, root)?;
+        }
     }
     Ok(())
 }
@@ -28,7 +63,7 @@ fn local_refs(node: &Value, root: &Value) -> Result<()> {
 impl Types {
     fn new(defs: &Value) -> Result<Self> {
         let root = json!({"$defs":defs});
-        local_refs(defs, &root)?;
+        local_refs(&root, &root)?;
         jsonschema::draft202012::meta::validate(&root)
             .map_err(|err| anyhow::anyhow!("Invalid domain schema: {err}"))?;
         Ok(Self { root })
@@ -64,7 +99,7 @@ impl Types {
         Ok(found)
     }
 
-    fn storage(&self, view: &Value) -> Result<()> {
+    fn storage(&self, view: &Value, actions: &Value) -> Result<()> {
         let storage = &view["storage"];
         let resources = &storage["resources"];
         for name in storage["keys"].obj().keys() {
@@ -101,6 +136,14 @@ impl Types {
         for change in view["changes"].items() {
             let name = change["entity"].text();
             resources.knows(name, "transition entity")?;
+            let params = &actions[change["action"].text()]["inputs"];
+            if let Some(target) = change.get("target") {
+                self.target(storage, name, target, params)?;
+            }
+            if !change.has("from") {
+                self.effect(change, params)?;
+                continue;
+            }
             if let Some(field) = change["field"].as_str() {
                 let from = &change["from"];
                 let origins = from
@@ -144,5 +187,6 @@ pub(super) fn validate(view: &Value, actions: &Value) -> Result<()> {
     for slot in view["context"].obj().values() {
         types.check_type(slot["type"].text())?;
     }
-    types.storage(view)
+    types.calls(&view["flows"], actions)?;
+    types.storage(view, actions)
 }

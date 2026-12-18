@@ -770,6 +770,4 @@ platforms:
     file: ios.yaml
     view_format: swiftui
 
-includes:
-  model:
-    file: model.yaml
+model: {file: model.yaml}

@@ -1,0 +1,714 @@
+{
+  "focus": [
+    "wait-for-startup",
+    "resize-service",
+    "teardown-in-order",
+    "start-watch",
+    "initial-sync",
+    "reject-conflicting-options",
+    "run-startup-hooks",
+    "return-test-status"
+  ],
+  "revision": "7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5",
+  "package_sha256": "612afa554904a67a06bbf3a1498df3c48e494ddb7d212acc68ab468462e6f373",
+  "responses_sha256": "fc7798984966d0f0e97e7d86c3de11130b3f461f80d409cd01dfcfd0ed4ad6d9",
+  "seed_sha256": "e5bee6ae14150c984924739f38420332a4a9177b7926045a2cc7516a95ab037c",
+  "answers": {
+    "198f2c2b84ca299e0fdc5993b0c4e0956aaaf4bb29468345bf58d5943be1efd6": {
+      "proposal": {
+        "rules": [
+          {
+            "id": "initial-sync-trigger-filtering",
+            "when": "Initial sync scans a trigger.",
+            "expect": "Ignore rules use basenames and bind mounts use paths; matches skip files and prune directories. The directory root is traversed anyway, but a matched file trigger is skipped. Directory files keep relative target paths; an eligible file trigger maps to target.",
+            "support": [
+              [
+                1,
+                824,
+                832
+              ],
+              [
+                2,
+                846,
+                856
+              ],
+              [
+                2,
+                858,
+                869
+              ],
+              [
+                4,
+                800,
+                811
+              ]
+            ]
+          },
+          {
+            "id": "missing-synced-source-deletes-target",
+            "when": "A host path selected for initial sync is missing when transfer begins.",
+            "expect": "Deletion is attempted at its mapped target in every service container, without reporting a missing-source error. Any other host-path inspection error aborts before any container changes.",
+            "support": [
+              [
+                1,
+                827,
+                831
+              ],
+              [
+                2,
+                866,
+                869
+              ],
+              [
+                24,
+                74,
+                75
+              ],
+              [
+                24,
+                79,
+                88
+              ],
+              [
+                24,
+                101,
+                111
+              ]
+            ]
+          }
+        ]
+      },
+      "prompt_tokens": 6102,
+      "completion_tokens": 13716,
+      "reasoning_tokens": 13444
+    },
+    "25ca49c5156d4a55ec7a11ef9e4eccc05c9c7fd695e6633819059e53ee97a769": {
+      "proposal": {
+        "rules": [
+          {
+            "id": "completion-overrides-health-in-project-wait",
+            "when": "Project-wide --wait checks a service.",
+            "expect": "If any dependent requests service_completed_successfully, successful completion takes precedence over health or running. Otherwise every replica must be healthy, or running when no health check exists; a starting replica keeps the check pending.",
+            "support": [
+              [
+                2,
+                203,
+                212
+              ],
+              [
+                3,
+                156,
+                163
+              ],
+              [
+                8,
+                299,
+                305
+              ],
+              [
+                8,
+                312,
+                323
+              ],
+              [
+                8,
+                324,
+                335
+              ]
+            ]
+          },
+          {
+            "id": "optional-dependency-does-not-fail-startup",
+            "when": "A startup dependency wait finds an optional dependency missing, failing its check, or still pending at the wait deadline.",
+            "expect": "Missing or failing optional dependencies are skipped; a pending optional dependency is skipped at the deadline. A required dependency fails instead.",
+            "support": [
+              [
+                1,
+                198,
+                209
+              ],
+              [
+                7,
+                144,
+                151
+              ],
+              [
+                11,
+                68,
+                73
+              ]
+            ]
+          }
+        ]
+      },
+      "prompt_tokens": 8691,
+      "completion_tokens": 12465,
+      "reasoning_tokens": 12269
+    },
+    "363de358662b82d843efd712bcc7897f14e5ec7d0ff90b0dc04c2e8ad8711b9c": {
+      "proposal": {
+        "reviews": [
+          {
+            "id": "completion-overrides-health-in-project-wait",
+            "decision": "keep",
+            "challenge": "A service with a passing health check whose dependent asks for service_completed_successfully does not pass while it stays running: completion suppresses the healthy or running fallback and keeps the project wait pending until exit 0 or timeout. Mixed dependents still choose completion.",
+            "prediction": "An undepended one-shot migration that exits 0 makes project --wait fail by treating the exited container as unready; the same migration passes when another service declares service_completed_successfully on it."
+          },
+          {
+            "id": "optional-dependency-does-not-fail-startup",
+            "decision": "keep",
+            "challenge": "The deadline skip applies only when the command's wait timeout expires while the parent context remains alive; caller cancellation or an earlier pipeline deadline does not qualify. A dependency deliberately scaled to zero or provider-backed is also skipped before requiredness is consulted.",
+            "prediction": "An optional migration that exits 1 under service_completed_successfully does not block the dependent's own startup wait; marking that dependency required makes the same wait fail with its exit-1 completion error."
+          }
+        ]
+      },
+      "prompt_tokens": 13554,
+      "completion_tokens": 23282,
+      "reasoning_tokens": 23042
+    },
+    "45642f2546b24d0f43910852d645e70aa222a6991b063d832579abc088b9d637": {
+      "proposal": {
+        "rules": [
+          {
+            "id": "exit-code-from-abort-mode",
+            "when": "`up --exit-code-from` is combined with `--abort-on-container-failure`.",
+            "expect": "The implied --abort-on-container-exit is suppressed, so successful exits do not stop remaining containers; failures do, and a nonzero selected status becomes up's status.",
+            "support": [
+              [
+                1,
+                185,
+                189
+              ],
+              [
+                7,
+                159,
+                161
+              ],
+              [
+                6,
+                351,
+                355
+              ],
+              [
+                2,
+                431,
+                438
+              ]
+            ]
+          },
+          {
+            "id": "selected-status-wins-over-errors",
+            "when": "An attached `up --exit-code-from` run has collected errors and the selected service has reported a nonzero status.",
+            "expect": "Compose returns the selected status even if other errors were collected; when the selected status is zero, any collected errors are returned instead of success.",
+            "support": [
+              [
+                7,
+                161,
+                161
+              ],
+              [
+                6,
+                354,
+                355
+              ],
+              [
+                2,
+                431,
+                438
+              ]
+            ]
+          }
+        ]
+      },
+      "prompt_tokens": 8835,
+      "completion_tokens": 10701,
+      "reasoning_tokens": 10509
+    },
+    "83a8793ea4faaf9096a84792b22b72766c023e7c06dc79ba915727de3a0559ac": {
+      "proposal": {
+        "rules": [
+          {
+            "id": "stop-order-through-unnamed-service",
+            "when": "A stop command names a dependency and a service that depends on it through an unnamed intermediate service.",
+            "expect": "Every replica of the named dependent stops before the named dependency stops.",
+            "support": [
+              [
+                8,
+                1845,
+                1852
+              ],
+              [
+                8,
+                1862,
+                1872
+              ],
+              [
+                8,
+                1898,
+                1903
+              ],
+              [
+                9,
+                1833,
+                1836
+              ]
+            ]
+          },
+          {
+            "id": "orphans-after-service-teardown",
+            "when": "down --remove-orphans tears down at least one service.",
+            "expect": "Each orphan container is stopped only after that service teardown finishes, and is removed after its stop.",
+            "support": [
+              [
+                24,
+                1929,
+                1936
+              ],
+              [
+                24,
+                1937,
+                1943
+              ],
+              [
+                8,
+                1873,
+                1882
+              ],
+              [
+                8,
+                1898,
+                1903
+              ]
+            ]
+          }
+        ]
+      },
+      "prompt_tokens": 8890,
+      "completion_tokens": 12575,
+      "reasoning_tokens": 12399
+    },
+    "883cd0aa4d1dc1a58f0c69ac7f559f410778ceb124acc596ac8fc19bf79310ec": {
+      "proposal": {
+        "rules": [
+          {
+            "id": "per-replica-skipped-when-hooks-bypassed",
+            "when": "A service declares per_replica but no hook sequence runs because a replica remains running or requested scale is zero.",
+            "expect": "Compose skips hooks and does not reject per_replica. With no replica running and positive scale, any per_replica entry still blocks before the first hook.",
+            "support": [
+              [
+                2,
+                1095,
+                1097
+              ],
+              [
+                2,
+                1114,
+                1118
+              ],
+              [
+                2,
+                1120,
+                1129
+              ],
+              [
+                4,
+                304,
+                307
+              ],
+              [
+                6,
+                117,
+                119
+              ]
+            ]
+          },
+          {
+            "id": "later-missing-runner-after-earlier-hooks",
+            "when": "A multi-hook service without per_replica has earlier hooks succeed but a later hook has no ready runner.",
+            "expect": "Compose has run those earlier hooks in order and attempted to remove their runners; it then blocks at the missing hook and leaves later hooks unstarted.",
+            "support": [
+              [
+                6,
+                124,
+                134
+              ],
+              [
+                6,
+                140,
+                142
+              ],
+              [
+                8,
+                164,
+                173
+              ]
+            ]
+          }
+        ]
+      },
+      "prompt_tokens": 9836,
+      "completion_tokens": 16091,
+      "reasoning_tokens": 15874
+    },
+    "890bae72ec6a5c9c21eaf68df703aeb013c785c9407068c53ffc5f436e0ecabe": {
+      "proposal": {
+        "reviews": [
+          {
+            "id": "per-replica-skipped-when-hooks-bypassed",
+            "decision": "keep",
+            "challenge": "Boundary: at scale zero, planning returns before the per_replica check even with no replica running. At positive scale, rejection requires a pre-start node to execute; an already-running replica suppresses that node.",
+            "prediction": "With one replica running and scale raised to 2, a service whose second pre_start entry has per_replica:true creates and starts replica 2 without running hooks or reporting the unsupported flag."
+          },
+          {
+            "id": "later-missing-runner-after-earlier-hooks",
+            "decision": "keep",
+            "challenge": "Boundary: duplicate ready runners are not treated as missing; Compose warns and uses one. If removing an earlier runner fails, Compose warns and continues, so cleanup failure alone does not block later hooks.",
+            "prediction": "For hooks 0,1,2,3 with runners for 0,1 and 3 present but no runner for 2, hooks 0 and 1 run, their removal is attempted, then the command fails naming pre_start[2]; hook 3 and all replicas remain unstarted."
+          }
+        ]
+      },
+      "prompt_tokens": 13100,
+      "completion_tokens": 3346,
+      "reasoning_tokens": 3099
+    },
+    "e4f12d37c7f118739aaeb2b778066be044a633c8d98689fc4ac6e6d9b1ad9353": {
+      "proposal": {
+        "rules": [
+          {
+            "id": "watch-start-failure-start-order",
+            "when": "The file watcher fails to start in a watch-enabled command.",
+            "expect": "In docker compose up --watch, watcher startup precedes the service start phase, so no service starts. In docker compose watch without --no-up, services start before Watch, so failure leaves them running; --no-up skips that start.",
+            "support": [
+              [
+                2,
+                326,
+                332
+              ],
+              [
+                2,
+                409,
+                409
+              ],
+              [
+                1,
+                105,
+                105
+              ],
+              [
+                1,
+                128,
+                139
+              ],
+              [
+                16,
+                272,
+                275
+              ]
+            ]
+          }
+        ]
+      },
+      "prompt_tokens": 8246,
+      "completion_tokens": 7432,
+      "reasoning_tokens": 7315
+    },
+    "e5c28435a7edad624bff191819568aeb8b048e6317eaacac37d43713eeb7541f": {
+      "proposal": {
+        "reviews": [
+          {
+            "id": "stop-order-through-unnamed-service",
+            "decision": "keep",
+            "challenge": "I tested the transitive path api -> queue -> db with only api and db named. With stop api db, queue plans no operation of its own, but its stopEnds aliases api's stop ends, which db inherits. Boundary: stop db alone does not target api, so api need not stop first.",
+            "prediction": "For stop api db with two api replicas, both api stop nodes must finish before the db stop node runs; queue itself is not stopped. An api replica with no container contributes no stop node."
+          },
+          {
+            "id": "orphans-after-service-teardown",
+            "decision": "keep",
+            "challenge": "I tested a partial down --remove-orphans app where app depends on db. Only app teardown ends enter teardownEnds, so an orphan waits for app but not the unselected db. A targeted service with no containers or provider contributes no teardown end.",
+            "prediction": "With down --remove-orphans and two app replicas plus orphan O, O's stop waits for both app removal ends, and O's removal waits for O's stop. A second orphan O2 waits on the app teardown but not on O."
+          }
+        ]
+      },
+      "prompt_tokens": 12829,
+      "completion_tokens": 6473,
+      "reasoning_tokens": 6207
+    },
+    "eb339147b76eb2578294e38e33349cdbe1de5efaf9ebb7d24e5378259d056dbb": {
+      "proposal": {
+        "reviews": [
+          {
+            "id": "conflicting-up-options-rejected-early",
+            "decision": "keep",
+            "challenge": "Boundary: --wait and --detach alone are allowed; rejection occurs only when one is paired with attach, attach-dependencies, abort, or watch. Exit-code-from with abort-on-container-failure is deliberately allowed because the implied abort-on-exit is suppressed.",
+            "prediction": "Running `docker compose up --detach --watch` returns the --detach incompatibility error before any container is created or started."
+          },
+          {
+            "id": "exit-code-failure-suppresses-abort-exit",
+            "decision": "keep",
+            "challenge": "Boundary: the pair is not generally mode-compatible. Adding --wait or --detach still fails because abort-on-container-failure remains in the detach/wait conflict set.",
+            "prediction": "With service worker defined, `docker compose up --exit-code-from worker --abort-on-container-failure` passes the abort-mode check without setting abort-on-container-exit; adding `--abort-on-container-exit` is rejected."
+          }
+        ]
+      },
+      "prompt_tokens": 12803,
+      "completion_tokens": 8144,
+      "reasoning_tokens": 7922
+    },
+    "edfbb8866f8a3710ac344633dbfaf65062c1b236d5bf98a369bac0cefb75c4f5": {
+      "proposal": {
+        "reviews": [
+          {
+            "id": "exit-code-from-abort-mode",
+            "decision": "revise",
+            "challenge": "The original condition also admits an explicit --abort-on-container-exit, which is rejected alongside --abort-on-container-failure, and a scaled SERVICE where only the first selected exit is captured. A later nonzero replica need not become up's status, so I narrowed the scope.",
+            "prediction": "With one test container and a sibling, if the test exits 42 before the sibling, the sibling is stopped and up returns 42; a zero test exit does not itself stop the sibling.",
+            "revision": {
+              "id": "exit-code-from-abort-mode",
+              "when": "An attached up --exit-code-from SERVICE --abort-on-container-failure run has one container for SERVICE and no explicit --abort-on-container-exit.",
+              "expect": "The implied abort-on-exit is not enabled: successful exits leave other containers running while failures stop them. If SERVICE's captured exit is nonzero, up returns that code.",
+              "support": [
+                [
+                  1,
+                  185,
+                  189
+                ],
+                [
+                  7,
+                  159,
+                  161
+                ],
+                [
+                  6,
+                  351,
+                  355
+                ],
+                [
+                  26,
+                  669,
+                  675
+                ],
+                [
+                  2,
+                  431,
+                  438
+                ]
+              ]
+            }
+          },
+          {
+            "id": "selected-status-wins-over-errors",
+            "decision": "revise",
+            "challenge": "If SERVICE is scaled and its first container exits 0 while a second exits nonzero, only the first selected exit is captured, so that later nonzero does not become up's status. Also, another failure can later replace a captured zero status. The original claim needs the first selected exit and the no-override boundary.",
+            "prediction": "A log-stream error is collected and the selected container exits 42; up returns 42, with the collected error in its status message, rather than returning a generic error code for the log failure.",
+            "revision": {
+              "id": "selected-status-wins-over-errors",
+              "when": "An attached up --exit-code-from run has collected errors and the first selected-service container to exit reported a nonzero status.",
+              "expect": "up exits with that selected code and places the collected errors in its error message. With zero selected code and no later overriding exit, collected errors make up fail instead of succeeding.",
+              "support": [
+                [
+                  7,
+                  161,
+                  161
+                ],
+                [
+                  6,
+                  354,
+                  355
+                ],
+                [
+                  26,
+                  669,
+                  675
+                ],
+                [
+                  2,
+                  431,
+                  438
+                ]
+              ]
+            }
+          }
+        ]
+      },
+      "prompt_tokens": 13557,
+      "completion_tokens": 18253,
+      "reasoning_tokens": 17777
+    },
+    "f362e6f6dde0db09585bd8e8ee94b91dcec2a479ca4b41610544278d25a64b07": {
+      "proposal": {
+        "rules": [
+          {
+            "id": "scale-down-removal-priority",
+            "when": "A service scales down while some replicas differ from the current configuration, normally or with --no-recreate.",
+            "expect": "Replicas needing recreation are removed before up-to-date ones, then highest numbers within each group. With --no-recreate no replica qualifies, so only the highest numbers are removed.",
+            "support": [
+              [
+                11,
+                1149,
+                1151
+              ],
+              [
+                7,
+                2306,
+                2317
+              ],
+              [
+                6,
+                978,
+                981
+              ],
+              [
+                6,
+                991,
+                997
+              ]
+            ]
+          },
+          {
+            "id": "fixed-container-name-limits-scale",
+            "when": "A service has a fixed container_name and its desired scale exceeds one replica.",
+            "expect": "Reject reconciliation with an error naming the service and fixed container name. A service with a fixed container name permits at most one replica.",
+            "support": [
+              [
+                3,
+                32,
+                36
+              ],
+              [
+                9,
+                59,
+                65
+              ]
+            ]
+          }
+        ]
+      },
+      "prompt_tokens": 9867,
+      "completion_tokens": 9425,
+      "reasoning_tokens": 9239
+    },
+    "f40b0387b91b4a854c46673d77193a34ee87a928acb0d58f7fde9e037f2dd129": {
+      "proposal": {
+        "reviews": [
+          {
+            "id": "scale-down-removal-priority",
+            "decision": "revise",
+            "challenge": "Provider-backed services bypass replica sorting: Compose plans the provider operation and returns before getScale, so the priority rule cannot apply to every scaling service. The normal-policy half also duplicates the existing shrink-replicas promise; only the --no-recreate interaction adds new value.",
+            "prediction": "Without --no-recreate, replicas #1 (outdated) and #3 (current) scaling down to two removes #1 and keeps #3.",
+            "revision": {
+              "id": "scale-down-removal-priority",
+              "when": "A Compose-managed service scales down with --no-recreate while an existing replica differs from the current configuration.",
+              "expect": "The differing replica does not count as needing recreation, so only the highest-numbered surplus replicas are removed. A lower-numbered outdated replica can survive while a higher-numbered replica is removed.",
+              "support": [
+                [
+                  11,
+                  1149,
+                  1151
+                ],
+                [
+                  7,
+                  2306,
+                  2317
+                ],
+                [
+                  6,
+                  978,
+                  979
+                ],
+                [
+                  6,
+                  991,
+                  997
+                ],
+                [
+                  1,
+                  923,
+                  934
+                ]
+              ]
+            }
+          },
+          {
+            "id": "fixed-container-name-limits-scale",
+            "decision": "revise",
+            "challenge": "A provider-backed service with a fixed container_name and scale two bypasses getScale: Compose plans the provider operation and returns, so the claimed unconditional at-most-one rule does not hold for it.",
+            "prediction": "A non-provider service with container_name db and scale two returns the fixed-name scale error; the same service at scale one reaches normal reconciliation.",
+            "revision": {
+              "id": "fixed-container-name-limits-scale",
+              "when": "A non-provider service declares a fixed container_name and its desired scale exceeds one replica.",
+              "expect": "Reject reconciliation with an error naming the service and fixed container name. A fixed container name permits zero or one replica; provider-backed services are sent to the provider instead.",
+              "support": [
+                [
+                  3,
+                  32,
+                  36
+                ],
+                [
+                  9,
+                  59,
+                  65
+                ],
+                [
+                  1,
+                  923,
+                  934
+                ]
+              ]
+            }
+          }
+        ]
+      },
+      "prompt_tokens": 14180,
+      "completion_tokens": 14132,
+      "reasoning_tokens": 13618
+    },
+    "f5381c808c46aacbe36cdc68633ea17dc1bc6f60ccd77bd2f568b0709f5adbf3": {
+      "proposal": {
+        "rules": [
+          {
+            "id": "conflicting-up-options-rejected-early",
+            "when": "Compose up is given conflicting mode, recreate, or build-policy options.",
+            "expect": "Reject the invocation before creating or starting containers rather than choosing one option.",
+            "support": [
+              [
+                1,
+                188,
+                199
+              ],
+              [
+                1,
+                201,
+                212
+              ],
+              [
+                2,
+                120,
+                126
+              ]
+            ]
+          },
+          {
+            "id": "exit-code-failure-suppresses-abort-exit",
+            "when": "--exit-code-from is combined with --abort-on-container-failure without an explicit abort-on-exit option.",
+            "expect": "Validation does not add the implied abort-on-exit, so this pair avoids the abort-mode conflict; explicitly selecting both abort modes is still rejected.",
+            "support": [
+              [
+                1,
+                185,
+                190
+              ],
+              [
+                2,
+                159,
+                161
+              ]
+            ]
+          }
+        ]
+      },
+      "prompt_tokens": 8546,
+      "completion_tokens": 9093,
+      "reasoning_tokens": 8929
+    }
+  }
+}

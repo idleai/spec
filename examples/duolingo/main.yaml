@@ -91,12 +91,19 @@ features:
       finish-lesson:
         as: learner
         story: Award XP for a completed lesson.
+        inputs: {learner: Id, lesson: Id, xpAward: Count}
+        returns: finish
         when: A learner starts a lesson on their course path.
         steps:
           - practice: Work through the lesson exercises.
           - finish:
               intent: Finish the lesson and see the XP earned for this attempt.
               perform: finishLesson
+              inputs:
+                learner: {input: learner}
+                lesson: {input: lesson}
+                xpAward: {input: xpAward}
+              expect: {check: earn}
         checks:
           earn:
             expect: The learner earns XP for completion.
@@ -112,8 +119,13 @@ features:
             result: Progress
             changes:
               - entity: Progress
+                target: {input: learner}
                 from: in-practice
                 to: credited
+              - entity: Progress
+                target: {input: learner}
+                field: xp
+                increment: {input: xpAward}
 
       revisit-section:
         as: learner
@@ -274,6 +286,4 @@ platforms:
     file: ios.yaml
     view_format: swiftui
 
-includes:
-  model:
-    file: model.yaml
+model: {file: model.yaml}

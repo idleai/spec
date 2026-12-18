@@ -1,0 +1,745 @@
+{
+  "focus": [
+    "increment-balance",
+    "change-lease",
+    "restore-record",
+    "run-cached-script",
+    "increment-watched-counter",
+    "wait-for-job",
+    "find-keys",
+    "grow-on-overflow"
+  ],
+  "revision": "3265c9f52ca35a0a8c8198073be947fb81a01b2a",
+  "package_sha256": "55e175782fbea732d95a651e5a6d352571090b1899f93ed4562484dbf5c15098",
+  "responses_sha256": "672a2b36d20234ce8a529e51c1552d8a376437dc75619076f0599ee9e84daa5b",
+  "seed_sha256": "20847e4d5145acc33645fe5450e35398e436828da1e35ad9773fe3a5f2135b9a",
+  "answers": {
+    "03d7d208d3d5efec4e6121afe0f9c6e703618230b3d659e5660c9d69730bf6de": {
+      "proposal": {
+        "rules": [
+          {
+            "id": "persistent-deadline-comparison",
+            "when": "GT or LT is applied to a persistent key with a future deadline.",
+            "expect": "The absent deadline sorts after every finite one: GT returns 0 and keeps the key persistent; LT sets the deadline and returns 1.",
+            "support": [
+              [
+                1,
+                779,
+                780
+              ],
+              [
+                1,
+                800,
+                807
+              ],
+              [
+                1,
+                811,
+                819
+              ],
+              [
+                1,
+                837,
+                839
+              ],
+              [
+                5,
+                263,
+                268
+              ]
+            ]
+          },
+          {
+            "id": "elapsed-conditional-deadline",
+            "when": "An existing key's conditional expiry admits an already-elapsed deadline.",
+            "expect": "Redis deletes the key and returns 1 unless loading, receiving a command from a master, or running as a replica; a refused condition returns 0 and leaves the key.",
+            "support": [
+              [
+                1,
+                779,
+                780
+              ],
+              [
+                1,
+                800,
+                807
+              ],
+              [
+                1,
+                823,
+                828
+              ],
+              [
+                1,
+                835,
+                835
+              ],
+              [
+                14,
+                675,
+                676
+              ]
+            ]
+          }
+        ]
+      },
+      "prompt_tokens": 7795,
+      "completion_tokens": 10243,
+      "reasoning_tokens": 10045
+    },
+    "0a22ca757fcc067ff073a5523a031f290a023365318f4df60be376f26e067b7b": {
+      "proposal": {
+        "rules": [
+          {
+            "id": "missing-script-recovery",
+            "when": "EVALSHA targets an uncached 40-character digest, or EVAL receives an uncached valid script body.",
+            "expect": "EVALSHA reports NOSCRIPT without adding the script; EVAL creates it and continues to run it. A Lua-debugging connection rejects EVALSHA and is told to use EVAL.",
+            "support": [
+              [
+                6,
+                632,
+                637
+              ],
+              [
+                6,
+                670,
+                670
+              ],
+              [
+                1,
+                706,
+                710
+              ]
+            ]
+          },
+          {
+            "id": "evalsha-input-error-precedence",
+            "when": "Outside Lua debugging, an EVALSHA request has a digest not 40 characters long, an invalid key count, or both.",
+            "expect": "A digest not 40 characters long yields NOSCRIPT first. With a 40-character digest, invalid key count yields its own error before cache lookup.",
+            "support": [
+              [
+                1,
+                698,
+                698
+              ],
+              [
+                1,
+                703,
+                704
+              ],
+              [
+                6,
+                605,
+                613
+              ],
+              [
+                6,
+                626,
+                627
+              ],
+              [
+                6,
+                632,
+                635
+              ]
+            ]
+          }
+        ]
+      },
+      "prompt_tokens": 7572,
+      "completion_tokens": 9803,
+      "reasoning_tokens": 9590
+    },
+    "0b0144cb513d29b04973b64f038d30a6cdcb99fee5f52d5391fe4138fd947c13": {
+      "proposal": {
+        "reviews": [
+          {
+            "id": "queue-error-outranks-expired-watch",
+            "decision": "keep",
+            "challenge": "Tried separating the causes: an expired watched counter alone takes the null-array branch, while a queue failure alone takes EXECABORT. When both coexist, the source checks both dirty flags before discarding and branches on the queue-failure flag first, so the claimed priority holds.",
+            "prediction": "If the watched counter expired but the queued INCR was accepted, EXEC returns a null array and discards the increment; EXECABORT requires the additional queue failure."
+          }
+        ]
+      },
+      "prompt_tokens": 11756,
+      "completion_tokens": 1126,
+      "reasoning_tokens": 1001
+    },
+    "0c405ca8ef628c3a4ef08508b741648489e23e7a2f5be4ffee2210532de47a98": {
+      "proposal": {
+        "reviews": [
+          {
+            "id": "persistent-deadline-comparison",
+            "decision": "revise",
+            "challenge": "EXPIRE key 60 XX LT on a persistent key returns 0 because the XX check rejects before LT is reached, so the claim is false for that valid flag combination.",
+            "prediction": "PEXPIRE key 500 LT alone on a persistent key returns 1 and installs a 500 ms expiry; the same command with GT returns 0 and leaves it persistent.",
+            "revision": {
+              "id": "persistent-deadline-comparison",
+              "when": "A future deadline is applied to a persistent key using GT or LT alone.",
+              "expect": "GT returns 0 and leaves it persistent; LT sets the deadline and returns 1.",
+              "support": [
+                [
+                  1,
+                  779,
+                  780
+                ],
+                [
+                  1,
+                  800,
+                  807
+                ],
+                [
+                  1,
+                  811,
+                  819
+                ],
+                [
+                  1,
+                  837,
+                  839
+                ],
+                [
+                  5,
+                  263,
+                  268
+                ]
+              ]
+            }
+          },
+          {
+            "id": "elapsed-conditional-deadline",
+            "decision": "revise",
+            "challenge": "The exception does not negate the return value: when checkAlreadyExpired skips deletion, execution still reaches setExpire and returns 1. The cited refusal branch only covers GT, not every condition.",
+            "prediction": "On a replica, an admitted LT expiry with an elapsed deadline returns 1 and records the past deadline but does not immediately delete the key; in normal mode it deletes and returns 1.",
+            "revision": {
+              "id": "elapsed-conditional-deadline",
+              "when": "An LT expiry admits an already-elapsed deadline on an existing key with no deadline or a later one.",
+              "expect": "Normally Redis deletes the key and returns 1; a refused LT returns 0 and leaves it. While loading, on a replica, or when a master sends it, Redis returns 1 but records the past deadline instead of deleting.",
+              "support": [
+                [
+                  1,
+                  811,
+                  819
+                ],
+                [
+                  1,
+                  823,
+                  828
+                ],
+                [
+                  1,
+                  835,
+                  835
+                ],
+                [
+                  1,
+                  837,
+                  839
+                ],
+                [
+                  14,
+                  675,
+                  676
+                ]
+              ]
+            }
+          }
+        ]
+      },
+      "prompt_tokens": 12954,
+      "completion_tokens": 8845,
+      "reasoning_tokens": 8425
+    },
+    "2865bb829d5b5142077620d0136e3dabc94f64d6c9cd643c468027961d2e366a": {
+      "proposal": {
+        "rules": [
+          {
+            "id": "wrong-type-stops-wait",
+            "when": "A blocking list pop inspects several list keys and reaches a non-list key before any nonempty list.",
+            "expect": "It returns a type error instead of waiting or using later lists. A key after the first usable list is never inspected.",
+            "support": [
+              [
+                1,
+                1316,
+                1325
+              ],
+              [
+                1,
+                1347,
+                1353
+              ],
+              [
+                6,
+                1375,
+                1376
+              ],
+              [
+                7,
+                1380,
+                1381
+              ],
+              [
+                12,
+                914,
+                920
+              ]
+            ]
+          },
+          {
+            "id": "count-stays-on-first-list",
+            "when": "A blocking list pop handles several keys with COUNT omitted or set.",
+            "expect": "Only the first nonempty list supplies items: up to COUNT, or all its items when fewer. Later lists are untouched, and omitted COUNT requests one.",
+            "support": [
+              [
+                1,
+                1329,
+                1340
+              ],
+              [
+                8,
+                1466,
+                1471
+              ],
+              [
+                15,
+                693,
+                698
+              ]
+            ]
+          }
+        ]
+      },
+      "prompt_tokens": 6794,
+      "completion_tokens": 9242,
+      "reasoning_tokens": 9049
+    },
+    "44dd8106966d9a175754af41c9e14b838583b910ac22e82a12d073c5a36a7025": {
+      "proposal": {
+        "rules": [
+          {
+            "id": "queue-error-outranks-expired-watch",
+            "when": "A watched counter expires after WATCH, and a queued command has also failed to queue.",
+            "expect": "EXEC replies EXECABORT instead of a null array; no queued command runs, and the transaction and all watches are cleared.",
+            "support": [
+              [
+                1,
+                140,
+                141
+              ],
+              [
+                1,
+                150,
+                155
+              ],
+              [
+                1,
+                157,
+                158
+              ],
+              [
+                5,
+                77,
+                81
+              ]
+            ]
+          },
+          {
+            "id": "revoked-acl-skips-only-that-command",
+            "when": "An ACL change between queuing and EXEC forbids one queued command.",
+            "expect": "EXEC returns NOPERM in the reply array for that command without running it; other permitted queued commands still execute.",
+            "support": [
+              [
+                1,
+                185,
+                190
+              ],
+              [
+                1,
+                203,
+                209
+              ],
+              [
+                1,
+                226,
+                237
+              ],
+              [
+                2,
+                1968,
+                1970
+              ]
+            ]
+          }
+        ]
+      },
+      "prompt_tokens": 6889,
+      "completion_tokens": 7656,
+      "reasoning_tokens": 7466
+    },
+    "84a297e2914ab223f8d21615bc8a1cf14c938f8f92ff7a83ea62a5ace16c3aa5": {
+      "proposal": {
+        "reviews": [
+          {
+            "id": "bit-target-grows-storage-first",
+            "decision": "keep",
+            "challenge": "Boundary: clearing beyond the end also grows the extent. On a one-byte string, SETBIT k 79 0 extends it to ten zero bytes even though no 1 bit is stored, so growth does not imply a bit changed.",
+            "prediction": "On a missing key, SETBIT k 8 1 returns 0 and grows the value to two bytes; a following SETBIT k 8 0 returns 1 and clears that bit without changing the two-byte length."
+          }
+        ]
+      },
+      "prompt_tokens": 11026,
+      "completion_tokens": 9774,
+      "reasoning_tokens": 9648
+    },
+    "887b782aa86f70d0639cc4ea8ab3450d622c728fb65df5a2e92e55ed19d9d544": {
+      "proposal": {
+        "reviews": [
+          {
+            "id": "missing-script-recovery",
+            "decision": "revise",
+            "challenge": "A valid body can be cached before run eligibility is checked: on a replica with the master link down and stale serving disabled, EVAL creates the script and then scriptPrepareForRun returns MASTERDOWN, so no Lua call occurs. The original 'continues to run it' overpromises, and the debug guard also precedes cache lookup.",
+            "prediction": "On such a stale replica, an uncached EVAL caches the digest and returns MASTERDOWN; a subsequent EVALSHA for that digest reaches the same refusal rather than NOSCRIPT.",
+            "revision": {
+              "id": "missing-script-recovery",
+              "when": "Outside Lua debugging, EVALSHA targets an uncached 40-character digest, or EVAL receives an uncached compilable script body. A Lua-debugging connection sends a 40-character EVALSHA.",
+              "expect": "Non-debug EVALSHA reports NOSCRIPT without caching the script. EVAL caches the body and reaches the run checks, which may still refuse execution. A Lua-debugging connection rejects EVALSHA and directs the caller to EVAL.",
+              "support": [
+                [
+                  6,
+                  632,
+                  637
+                ],
+                [
+                  30,
+                  514,
+                  516
+                ],
+                [
+                  6,
+                  655,
+                  659
+                ],
+                [
+                  1,
+                  706,
+                  710
+                ]
+              ]
+            }
+          },
+          {
+            "id": "evalsha-input-error-precedence",
+            "decision": "keep",
+            "challenge": "On a Lua-debugging connection, a 40-character digest with an invalid key count gets the 'use EVAL' rejection before evalGenericCommand checks the count; the rule's non-debug scope avoids this. Outside that branch, even a malformed 40-character digest passes the length gate, then key-count validation precedes the cache miss.",
+            "prediction": "Outside debugging, EVALSHA with a 41-character digest and negative numkeys returns NOSCRIPT; with the digest shortened to 40 characters, the same negative numkeys returns the negative-key-count error before any lookup."
+          }
+        ]
+      },
+      "prompt_tokens": 10930,
+      "completion_tokens": 8329,
+      "reasoning_tokens": 7852
+    },
+    "8bb9634c2080a8307d9654365c8129903ce026b605d9816af50c477967bb4ad4": {
+      "proposal": {
+        "rules": [
+          {
+            "id": "bit-target-grows-storage-first",
+            "when": "A supported bit target lies beyond stored bytes when the bit is set or cleared.",
+            "expect": "Storage grows to include the byte containing that offset before the bit change is applied. Targets already inside the extent add no growth; unsupported offsets are rejected before growth.",
+            "support": [
+              [
+                4,
+                819,
+                825
+              ],
+              [
+                4,
+                829,
+                836
+              ],
+              [
+                7,
+                1124,
+                1128
+              ],
+              [
+                7,
+                1132,
+                1139
+              ]
+            ]
+          }
+        ]
+      },
+      "prompt_tokens": 7168,
+      "completion_tokens": 4679,
+      "reasoning_tokens": 4576
+    },
+    "9016aa20f4c0b03a69e2e00c3ce48eebb938d01cf8646f00aef345a4b7eb7e9d": {
+      "proposal": {
+        "reviews": [
+          {
+            "id": "reject-invalid-step-before-target",
+            "decision": "keep",
+            "challenge": "Boundary tried: DECRBY on a list key with the minimum signed 64-bit step returns the decrement-overflow error rather than WRONGTYPE, confirming rejection precedes target inspection.",
+            "prediction": "DECRBY a counter holding -1 by -9223372036854775808 returns the decrement-overflow error and leaves -1 unchanged, even though the mathematical result LLONG_MAX would fit."
+          }
+        ]
+      },
+      "prompt_tokens": 11662,
+      "completion_tokens": 2434,
+      "reasoning_tokens": 2324
+    },
+    "a42099c55c3cc05a60f460b6d649ee70f956444e96a00e96d7587eb2db5f7668": {
+      "proposal": {
+        "reviews": [
+          {
+            "id": "wrong-type-stops-wait",
+            "decision": "keep",
+            "challenge": "I tried a nonempty list before the string key: the pop succeeds and the later string is never checked. With only missing or empty keys, the command waits instead of erroring.",
+            "prediction": "For BLPOP absent stringkey laterlist 0, where stringkey holds a string and laterlist is nonempty, the reply is WRONGTYPE immediately; the command neither waits nor examines laterlist."
+          },
+          {
+            "id": "count-stays-on-first-list",
+            "decision": "revise",
+            "challenge": "Setting COUNT to 0 does not return zero items: it fails before any list is scanned. COUNT larger than the first list does not spill into later lists.",
+            "prediction": "For BLMPOP 0 2 first second LEFT COUNT 5 with two items in first and one in second, both items from first are returned and second is unchanged.",
+            "revision": {
+              "id": "count-stays-on-first-list",
+              "when": "A blocking multi-key pop has a first nonempty list and COUNT omitted or positive, or receives a zero or negative COUNT.",
+              "expect": "That list alone supplies up to COUNT items, or all if shorter; later lists stay untouched. Omitted COUNT means one; zero or negative COUNT is rejected before any pop.",
+              "support": [
+                [
+                  1,
+                  1329,
+                  1340
+                ],
+                [
+                  8,
+                  1455,
+                  1459
+                ],
+                [
+                  8,
+                  1466,
+                  1471
+                ],
+                [
+                  15,
+                  693,
+                  698
+                ]
+              ]
+            }
+          }
+        ]
+      },
+      "prompt_tokens": 11909,
+      "completion_tokens": 9046,
+      "reasoning_tokens": 8737
+    },
+    "bf7e7f0673cb338e4bdec161ef9927b319587ce5c9f89ad077d73414242f6855": {
+      "proposal": {
+        "reviews": [
+          {
+            "id": "cursor-beats-target-and-options",
+            "decision": "keep",
+            "challenge": "Boundary case: HSCAN on an existing string key with an unknown option returns WRONGTYPE because type checking precedes option parsing, while a missing key with a malformed cursor is rejected as an invalid cursor first.",
+            "prediction": "SSCAN on a missing key with cursor 0 and an unknown option returns the empty-scan reply rather than a syntax error."
+          },
+          {
+            "id": "scan-option-scope",
+            "decision": "keep",
+            "challenge": "Boundary case: the rule applies only once option parsing is reached. HSCAN on a missing key with TYPE string returns the empty-scan reply instead of rejecting TYPE because target lookup returns first.",
+            "prediction": "SCAN 0 NOVALUES returns the NOVALUES-only-HSCAN error, and HSCAN on an existing hash with TYPE string returns a syntax error before emitting entries."
+          }
+        ]
+      },
+      "prompt_tokens": 12742,
+      "completion_tokens": 4643,
+      "reasoning_tokens": 4447
+    },
+    "da1637409c5924dae302a40d1b90dbe1a3e788a1a93aa5feb63fa5a5af47d3c5": {
+      "proposal": {
+        "rules": [
+          {
+            "id": "reject-invalid-step-before-target",
+            "when": "An INCRBY or DECRBY step is not a signed 64-bit integer, or DECRBY is given the minimum signed 64-bit value.",
+            "expect": "Reject before inspecting the target, so missing, wrong-type or non-integer targets cannot change the result; the key stays unchanged. DECRBY rejects its minimum even when subtraction would fit.",
+            "support": [
+              [
+                6,
+                959,
+                960
+              ],
+              [
+                7,
+                966,
+                972
+              ],
+              [
+                14,
+                1269,
+                1275
+              ],
+              [
+                1,
+                912,
+                921
+              ]
+            ]
+          }
+        ]
+      },
+      "prompt_tokens": 6699,
+      "completion_tokens": 6552,
+      "reasoning_tokens": 6428
+    },
+    "f2f5505937afefb5e95f92e4e40df81fb6d63c42c202a7bf15ab18846fc9f21c": {
+      "proposal": {
+        "rules": [
+          {
+            "id": "cursor-beats-target-and-options",
+            "when": "A scan request has a malformed cursor, or a collection scan has a missing or wrong-type key while its options are invalid.",
+            "expect": "A malformed cursor is rejected first. Otherwise collection scans return the empty-scan reply for a missing key and reject a wrong-type key before validating options.",
+            "support": [
+              [
+                9,
+                2288,
+                2290
+              ],
+              [
+                2,
+                5783,
+                5789
+              ],
+              [
+                3,
+                3794,
+                3799
+              ],
+              [
+                4,
+                4956,
+                4961
+              ],
+              [
+                1,
+                1975,
+                1977
+              ]
+            ]
+          },
+          {
+            "id": "scan-option-scope",
+            "when": "A scan option check is reached with TYPE on a collection scan, or NOVALUES on anything other than HSCAN.",
+            "expect": "Reject the request without scanning. TYPE is accepted only by database SCAN; NOVALUES only for a hash target.",
+            "support": [
+              [
+                9,
+                2288,
+                2290
+              ],
+              [
+                2,
+                5784,
+                5789
+              ],
+              [
+                1,
+                1959,
+                1961
+              ],
+              [
+                1,
+                1968,
+                1972
+              ],
+              [
+                1,
+                1975,
+                1977
+              ]
+            ]
+          }
+        ]
+      },
+      "prompt_tokens": 8709,
+      "completion_tokens": 11324,
+      "reasoning_tokens": 11095
+    },
+    "fd9d3e1d0eef143528adedf0096046dbd121407dade5588ef97fb3cc350e218d": {
+      "proposal": {
+        "rules": [
+          {
+            "id": "rejected-restore-preserves-destination",
+            "when": "An occupied destination is restored without REPLACE, or a RESTORE with REPLACE supplies a bad TTL or undecodable payload.",
+            "expect": "The destination remains unchanged. Once option syntax is accepted, an occupied destination without REPLACE returns BUSYKEY before TTL or payload checks; with REPLACE, rejection precedes any deletion.",
+            "support": [
+              [
+                1,
+                257,
+                268
+              ],
+              [
+                1,
+                272,
+                275
+              ],
+              [
+                1,
+                296,
+                307
+              ],
+              [
+                1,
+                323,
+                327
+              ],
+              [
+                13,
+                1269,
+                1275
+              ]
+            ]
+          },
+          {
+            "id": "expired-absolute-restore-clears-destination",
+            "when": "A valid RESTORE uses ABSTTL with a positive deadline already in the past, for an absent key or with REPLACE.",
+            "expect": "The command replies OK and no key is stored. With REPLACE, the existing destination is deleted before this outcome.",
+            "support": [
+              [
+                1,
+                287,
+                292
+              ],
+              [
+                1,
+                323,
+                327
+              ],
+              [
+                1,
+                329,
+                338
+              ],
+              [
+                1,
+                339,
+                342
+              ],
+              [
+                18,
+                283,
+                284
+              ]
+            ]
+          }
+        ]
+      },
+      "prompt_tokens": 8053,
+      "completion_tokens": 6437,
+      "reasoning_tokens": 6205
+    }
+  }
+}

@@ -1,0 +1,427 @@
+use serde_json::{Value, json};
+use spec::{Spec, parse_yaml};
+use std::path::Path;
+
+fn example() -> Value {
+    parse_yaml(
+        r#"
+format: spec/product
+product:
+  name: Stock
+  purpose: Track stock by shop.
+  roles: {manager: Own a shop.}
+  checks: {isolated: Each shop sees only its own stock.}
+features:
+  orders:
+    goal: Reorder items.
+    flows:
+      order:
+        as: manager
+        story: Find the first low item and order more.
+        inputs: {id: Shop, request: Request}
+        returns: submit
+        steps:
+          - list: {use: low, inputs: {shop: {input: id}}, expect: {check: isolated}}
+          - submit:
+              perform: restock
+              inputs:
+                sku: {step: list, path: /0/s~1k~0u}
+                qty: {input: request, path: /count}
+              expect: {result: true}
+          - retry: {perform: restock, when: On duplicate submission., expect: {error: duplicate}}
+        checks: {once: One order per request.}
+        actions:
+          restock:
+            kind: command
+            inputs: {shop: Shop, sku: Sku, qty: Qty, request: Request}
+            result: Flag
+            errors: {duplicate: once}
+            changes:
+              - entity: Item
+                target: {keys: {shop: {input: shop}, sku: {input: sku}}}
+                field: count
+                increment: {input: request, path: /count}
+              - {entity: Item, field: count, decrement: {input: qty}}
+              - {entity: Item, field: count, set: {input: qty}}
+              - {entity: Item, field: related, add: {input: sku}}
+              - {entity: Item, field: related, remove: {input: sku}}
+      low:
+        as: manager
+        story: List low stock.
+        inputs: {shop: Shop}
+        returns: fetch
+        steps:
+          - fetch: {use: inventory, expect: {result: [{s/k~u: item}]}}
+          - view: Inspect the list.
+      inventory:
+        as: manager
+        story: See shop stock.
+        returns: search
+        steps:
+          - search: {perform: find, expect: {success: true}}
+        actions:
+          find: {kind: query, result: 'Item[]'}
+model:
+  types:
+    Shop: {type: string}
+    Sku: {type: string}
+    Flag: {type: boolean}
+    Qty: {type: integer}
+    Request: {type: object, properties: {count: {$ref: '#/$defs/Qty'}}}
+    Item:
+      allOf:
+        - {$ref: '#/$defs/Request'}
+        - type: object
+          properties:
+            shop: {$ref: '#/$defs/Shop'}
+            s/k~u: {$ref: '#/$defs/Sku'}
+            sku: {$ref: '#/$defs/Sku'}
+            related: {type: array, items: {$ref: '#/$defs/Sku'}}
+  storage:
+    resources: [Item]
+    keys: {Item: [shop, sku]}
+"#,
+    )
+    .unwrap()
+}
+
+fn compile(doc: Value) -> anyhow::Result<Spec> {
+    Spec::resolve(doc, Path::new("."))
+}
+
+fn invalid(cases: &[(&str, Value, &str)]) {
+    for (path, value, expected) in cases {
+        let mut doc = example();
+        let root = &mut doc["features"]["orders"]["flows"];
+        let (parent, key) = path.rsplit_once('/').unwrap();
+        root.pointer_mut(parent).unwrap()[key] = value.clone();
+        let error = compile(doc)
+            .err()
+            .unwrap_or_else(|| panic!("accepted {path} = {value}"));
+        assert!(format!("{error:#}").contains(expected), "{path}: {error:#}");
+    }
+}
+
+#[test]
+fn inferred_exports_survive_a_portable_round_trip() -> anyhow::Result<()> {
+    let spec = compile(example())?;
+    assert_eq!(spec.view()["flows"]["low"]["result"], "Item[]");
+    assert_eq!(spec.view()["flows"]["order"]["result"], "Flag");
+    assert!(
+        spec.state()["features"]["orders"]["flows"]["order"]
+            .get("result")
+            .is_none()
+    );
+    assert_eq!(compile(spec.state().clone())?.view(), spec.view());
+    assert_eq!(
+        spec.actions()["restock"]["checks"],
+        json!(["isolated", "once"])
+    );
+    Ok(())
+}
+
+#[test]
+fn references_have_local_scope_and_known_types() {
+    let arg = "/order/steps/1/submit/inputs/sku";
+    invalid(&[
+        ("/order/inputs/id", json!("Missing"), "domain type"),
+        (
+            "/order/steps/0/list/inputs",
+            json!({"unknown":{"input":"id"}}),
+            "argument",
+        ),
+        (arg, json!({"input":"missing"}), "unknown reference"),
+        (arg, json!({"input":"id"}), "expected Sku"),
+        (arg, json!({"step":"retry"}), "no earlier call"),
+        (arg, json!({"step":"search"}), "no earlier call"),
+        (
+            arg,
+            json!({"step":"list","path":"/01/sku"}),
+            "canonical index",
+        ),
+        (arg, json!({"step":"list","path":"/0/x"}), "Unknown field"),
+        (
+            arg,
+            json!({"step":"list","path":"/0/count"}),
+            "expected Sku",
+        ),
+        ("/order/returns", json!("unknown"), "unknown step"),
+        ("/order/returns", json!("retry"), "conditional step"),
+        ("/low/returns", json!("view"), "no result"),
+        (
+            "/order/steps/0/list/when",
+            json!("Only when visible."),
+            "same guard",
+        ),
+        (
+            "/order/steps/0/list/expect",
+            json!({"success":false}),
+            "no result",
+        ),
+        (
+            "/order/steps/1/submit/expect",
+            json!({"error":"duplicate"}),
+            "no result",
+        ),
+    ]);
+}
+
+#[test]
+fn outcomes_are_local_and_validate_even_null() -> anyhow::Result<()> {
+    let retry = "/order/steps/2/retry/expect";
+    invalid(&[
+        (retry, json!({"check":"missing"}), "check"),
+        (retry, json!({"error":"once"}), "error"),
+        (retry, json!({"result":null}), "invalid expected result"),
+        (
+            "/low/steps/0/fetch/expect",
+            json!({"result":[{"count":false}]}),
+            "invalid expected result",
+        ),
+        (
+            "/order/steps/0/list/expect",
+            json!({"check":"once"}),
+            "unknown reference",
+        ),
+    ]);
+    let mut d = example();
+    d["model"]["types"]["Flag"] = json!({"type":["boolean","null"]});
+    d["features"]["orders"]["flows"]["order"]["steps"][2]["retry"]["expect"] =
+        json!({"result":null});
+    compile(d)?;
+    Ok(())
+}
+
+#[test]
+fn keys_and_operands_must_match_storage() {
+    let target = "/order/actions/restock/changes/0/target";
+    invalid(&[
+        (target, json!({"input":"sku"}), "Composite target"),
+        (
+            target,
+            json!({"keys":{"sku":{"input":"sku"}}}),
+            "Incomplete target",
+        ),
+        (
+            target,
+            json!({"keys":{"sku":{"input":"shop"},"shop":{"input":"shop"}}}),
+            "Invalid target type",
+        ),
+        (
+            "/order/actions/restock/changes/0/increment",
+            json!({"input":"shop"}),
+            "Invalid increment",
+        ),
+        (
+            "/order/actions/restock/changes/1/field",
+            json!("related"),
+            "Invalid decrement",
+        ),
+        (
+            "/order/actions/restock/changes/2/set",
+            json!({"input":"sku"}),
+            "Invalid set",
+        ),
+        (
+            "/order/actions/restock/changes/3/add",
+            json!({"input":"shop"}),
+            "Invalid add",
+        ),
+        (
+            "/order/actions/restock/changes/4/field",
+            json!("count"),
+            "Invalid remove",
+        ),
+    ]);
+}
+
+#[test]
+fn shape_rejects_mixed_forms() {
+    invalid(&[
+        (
+            "/order/steps/0/list/expect",
+            json!({"success":true,"result":[]}),
+            "/features/orders/flows/",
+        ),
+        (
+            "/order/steps/1/submit/inputs/sku",
+            json!({"input":"id","step":"list"}),
+            "/features/orders/flows/",
+        ),
+        (
+            "/order/steps/1/submit/inputs/sku/path",
+            json!("/~2"),
+            "/features/orders/flows/",
+        ),
+        (
+            "/low/steps/1/view",
+            json!({"intent":"Observe","expect":{"success":true}}),
+            "/features/orders/flows/",
+        ),
+        (
+            "/order/actions/restock/changes/0/set",
+            json!({"input":"qty"}),
+            "/features/orders/flows/",
+        ),
+    ]);
+}
+
+#[test]
+fn reference_keywords_in_data_and_property_names_are_literal() -> anyhow::Result<()> {
+    let mut doc = example();
+    doc["model"]["types"]["SchemaProps"] = json!({
+        "type":"object", "properties":{"$ref":{"type":"string"}},
+        "examples":[{"$ref":"literal field value"}]
+    });
+    compile(doc.clone())?;
+    doc["model"]["types"]["SchemaProps"]["properties"]["$ref"] =
+        json!({"$ref":"https://example.org/schema"});
+    let err = compile(doc).err().expect("external schema accepted");
+    assert!(format!("{err:#}").contains("must be local"));
+    Ok(())
+}
+
+#[test]
+fn guards_and_unexported_children() -> anyhow::Result<()> {
+    let mut doc = example();
+    let flows = &mut doc["features"]["orders"]["flows"];
+    let order = &mut flows["order"];
+    order.as_object_mut().unwrap().shift_remove("returns");
+    order["steps"][0]["list"]["when"] = json!("Low stock.");
+    order["steps"][1]["submit"]["when"] = json!("Low stock.");
+    compile(doc)?;
+    let mut doc = example();
+    doc["features"]["orders"]["flows"]["low"]
+        .as_object_mut()
+        .unwrap()
+        .shift_remove("returns");
+    let error = compile(doc).err().expect("implicit flow export");
+    assert!(format!("{error:#}").contains("no result from list"));
+    Ok(())
+}
+
+#[test]
+fn single_key_operand_and_legacy_changes_can_coexist() -> anyhow::Result<()> {
+    let mut doc = example();
+    doc["model"]["storage"] = json!({"resources":["Item"], "key":"sku"});
+    let changes = &mut doc["features"]["orders"]["flows"]["order"]["actions"]["restock"]["changes"];
+    changes[0]["target"] = json!({"input":"sku"});
+    changes.as_array_mut().unwrap().push(json!({
+        "entity":"Item","target":{"input":"sku"},"field":"count","from":1,"to":2
+    }));
+    compile(doc.clone())?;
+    doc["features"]["orders"]["flows"]["order"]["actions"]["restock"]["changes"][0]["target"] =
+        json!({"input":"shop"});
+    let error = compile(doc).err().expect("wrong simple key");
+    assert!(format!("{error:#}").contains("Invalid target type for Item.sku"));
+    Ok(())
+}
+
+#[test]
+fn visual_and_library_results_are_checked_at_their_consumers() -> anyhow::Result<()> {
+    for (product, path, replacement, consumer) in [
+        (
+            "eventbrite",
+            "/features/get-and-manage-tickets/flows/buy-ticket/actions/issueOrder/result",
+            "Id",
+            "buy-ticket.retrieve.order",
+        ),
+        (
+            "pandas",
+            "/features/prepare-orders/flows/parse-dates/actions/parseOrderDates/result",
+            "Flag",
+            "report-orders.deduplicate.orders",
+        ),
+        (
+            "pandas",
+            "/features/prepare-orders/flows/parse-dates/actions/parseOrderDates/inputs/orders",
+            "Text",
+            "parse-dates.convert.orders",
+        ),
+    ] {
+        let spec = Spec::load(&Path::new("examples").join(product).join("main.yaml"))?;
+        let mut doc = spec.state().clone();
+        *doc.pointer_mut(path).unwrap() = json!(replacement);
+        let error = compile(doc).err().expect("incompatible type accepted");
+        assert!(format!("{error:#}").contains(consumer), "{error:#}");
+    }
+    Ok(())
+}
+
+#[test]
+fn reviewed_error_codes_and_inventory_links_resolve() -> anyhow::Result<()> {
+    use std::collections::BTreeSet;
+    for product in [
+        "docker-compose",
+        "redis",
+        "pandas",
+        "kubernetes",
+        "github-actions-runner",
+    ] {
+        let path = Path::new("examples").join(product);
+        let spec = Spec::load(&path.join("main.yaml"))?;
+        let mut errors = BTreeSet::new();
+        for (name, action) in spec.actions().as_object().unwrap() {
+            if let Some(codes) = action["errors"].as_object() {
+                errors.extend(codes.keys().map(|code| (name.as_str(), code.as_str())));
+            }
+        }
+        for flow in spec.view()["flows"].as_object().unwrap().values() {
+            for step in flow["steps"].as_array().unwrap() {
+                if let Some(code) = step["expect"]["error"].as_str() {
+                    errors.remove(&(step["perform"].as_str().unwrap(), code));
+                }
+            }
+        }
+        assert!(
+            errors.is_empty(),
+            "{product} error cases missing {errors:?}"
+        );
+        let data = std::fs::read_to_string(path.join("coverage.tsv"))?;
+        let mut seen = BTreeSet::new();
+        for line in data.lines().skip(1) {
+            let fields: Vec<_> = line.split('\t').collect();
+            assert_eq!(fields.len(), 4, "{line}");
+            assert!(seen.insert(fields[0]), "duplicate inventory entry {line}");
+            for check in fields[3].split_whitespace().filter(|key| *key != "-") {
+                assert!(
+                    spec.view()["checks"].get(check).is_some(),
+                    "{product} missing {check}"
+                );
+            }
+        }
+        assert!(!seen.is_empty());
+    }
+    Ok(())
+}
+
+#[test]
+fn direct_links_survive_indexing_and_require_one_kind_per_link() -> anyhow::Result<()> {
+    let mut doc = example();
+    let links = json!([{"code":"https://example.org/stock.rs#L15-L20"},{"test":"https://example.org/check.rs#L99"}]);
+    let feature = &mut doc["features"]["orders"];
+    feature["links"] = links.clone();
+    let flow = &mut feature["flows"]["order"];
+    flow["links"] = links.clone();
+    flow["steps"][1]["submit"]["links"] = links.clone();
+    flow["checks"]["once"] = json!({"expect":"One order per request.","links":links});
+    flow["actions"]["restock"]["links"] = links.clone();
+    flow["actions"]["restock"]["changes"][0]["links"] = links.clone();
+    let spec = compile(doc.clone())?;
+    assert_eq!(spec.view()["features"]["orders"]["links"], links);
+    assert_eq!(spec.view()["flows"]["order"]["links"], links);
+    assert_eq!(spec.view()["checks"]["once"]["links"], links);
+    assert_eq!(spec.actions()["restock"]["links"], links);
+    assert_eq!(spec.actions()["restock"]["changes"][0]["links"], links);
+    assert_eq!(compile(spec.state().clone())?.view(), spec.view());
+    for bad in [
+        json!([]),
+        json!([{"code":"../local.go"}]),
+        json!([{"code":"https://example.org/a","test":"https://example.org/b"}]),
+        json!([{"path":"https://example.org/c"}]),
+    ] {
+        doc["features"]["orders"]["links"] = bad;
+        assert!(compile(doc.clone()).is_err());
+    }
+    Ok(())
+}

@@ -80,5 +80,4 @@ platforms:
   web: {file: web.yaml, view_format: html}
   ios: {file: ios.yaml, view_format: swiftui}
 
-includes:
-  model: {file: model.yaml}
+model: {file: model.yaml}
