@@ -482,22 +482,22 @@ features:
       change-lease:
         as: client
         story: Prevent a delayed renewal from shortening a lease.
-        inputs: {key: Key, seconds: Seconds}
+        inputs: {key: Key, seconds: ExpirySeconds}
         returns: expire
         steps:
           - expire:
               perform: extendLease
-              inputs: {key: {input: key}, seconds: {input: seconds}}
+              inputs: {key: {input: key}, seconds: {input: seconds}, comparison: {value: GT}}
           - check:
               perform: getTTL
               inputs: {key: {input: key}}
         checks:
           later:
-            when: The existing expiry is sooner than the proposed expiry.
+            when: The client uses GT and the existing expiry is sooner than the proposed expiry.
             expect: EXPIRE GT returns 1 and changes the deadline.
             basis: documented
           persistent:
-            when: The key is persistent.
+            when: The client uses GT on a persistent key.
             expect: EXPIRE GT treats its lifetime as infinite and returns 0.
             basis: documented
           shorten-lease:
@@ -515,8 +515,44 @@ features:
           extendLease:
             kind: command
             allow: [client]
-            inputs: {key: Key, seconds: Seconds}
+            inputs: {key: Key, seconds: ExpirySeconds, comparison: ExpiryComparison}
             result: Bit
+            changes:
+              - entity: StringKey
+                target: {input: key}
+                field: lifetime
+                from: [persistent, volatile]
+                to: volatile
+                when: EXPIRE accepts a positive timeout and returns 1.
+              - entity: StringKey
+                target: {input: key}
+                field: lifetime
+                from: [persistent, volatile]
+                to: absent
+                when: EXPIRE accepts a zero timeout on the primary and returns 1.
+
+      compare-zero-deadlines:
+        as: client
+        story: Check whether a zero timeout can delete a persistent string.
+        when: The key holds a persistent string on the primary.
+        inputs: {key: Key}
+        steps:
+          - later:
+              perform: extendLease
+              inputs: {key: {input: key}, seconds: {value: 0}, comparison: {value: GT}}
+              expect: {result: 0}
+          - retained:
+              perform: getTTL
+              inputs: {key: {input: key}}
+              expect: {result: -1}
+          - earlier:
+              perform: extendLease
+              inputs: {key: {input: key}, seconds: {value: 0}, comparison: {value: LT}}
+              expect: {result: 1}
+          - deleted:
+              perform: getTTL
+              inputs: {key: {input: key}}
+              expect: {result: -2}
 
       cancel-expiry:
         as: client
@@ -2567,7 +2603,7 @@ features:
           - compete:
               when: Another connection changes the same counter.
               perform: addBalance
-              inputs: {key: {input: key}}
+              inputs: {key: {input: key}, delta: {value: 1}}
           - begin:
               use: queue-increment
               inputs: {key: {input: key}}

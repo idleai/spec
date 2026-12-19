@@ -172,16 +172,32 @@ class Product:
         for key, value in [("main", self.spec), ("model", self.model)]:
             with (out / f"{key}.yaml").open("w") as stream:
                 yaml.dump(value, stream, Dumper=DUMPER, sort_keys=False, allow_unicode=True, width=110)
+        flows = {
+            key: (feature, flow) for feature in self.spec["features"].values()
+            for key, flow in feature.get("flows", {}).items()
+        }
+        attached = opaque = 0
         with (out / "interfaces.tsv").open("w") as stream:
             writer = csv.writer(stream, delimiter="\t", lineterminator="\n")
-            writer.writerow(["name", "group", "flow", "source", "reviewed_checks"])
+            writer.writerow(["name", "group", "flow", "source", "reviewed_checks",
+                             "action_id", "action_checks", "linked_checks_on_action", "result_schema"])
             for name, row in self.index.items():
-                writer.writerow(
-                    [name, row["section"], row["flow"], row["file"], " ".join(self.links.get(name, []))]
+                feature, flow = flows[row["flow"]]
+                # Kubernetes metadata also has an "action" field for the HTTP operation.
+                key = row["action"] if row["flow"] == "choose-command" else row["flow"]
+                links = self.links.get(name, [])
+                checks, result = interface_details(
+                    self.spec, self.types, feature, flow, flow["actions"][key]
                 )
+                shared = sorted(checks.intersection(links))
+                attached += bool(shared)
+                opaque += result == "signature-only"
+                writer.writerow([name, row["section"], row["flow"], row["file"], " ".join(links),
+                                 key, " ".join(sorted(checks)), " ".join(shared), result])
         print(
             f"{self.slug}  {len(self.index)} entries in {len(self.groups)} groups. "
-            f"{len(self.links)} linked to reviewed checks.",
+            f"{len(self.links)} linked to reviewed checks, {attached} with a linked check on the action. "
+            f"{opaque} signature-only results.",
             flush=True,
         )
 
@@ -192,9 +208,8 @@ def parameter_schema(name):
     return ref(name)
 
 
-def action_inputs(spec, action):
-    """Read inherited parameters, including nested and diamond contracts."""
-    fields = {}
+def action_parts(spec, action):
+    """Visit inherited declarations once, including nested and diamond contracts."""
     seen = set()
 
     def collect(item):
@@ -202,13 +217,37 @@ def action_inputs(spec, action):
         for parent in parents:
             if parent not in seen:
                 seen.add(parent)
-                collect(spec["contracts"][parent])
+                yield from collect(spec["contracts"][parent])
+        yield item
+
+    yield from collect(action)
+
+
+def action_inputs(spec, action):
+    fields = {}
+    for item in action_parts(spec, action):
         for key, ty in item.get("inputs", {}).items():
             if fields.setdefault(key, ty) != ty:
                 raise ValueError(f"Conflicting types for {key}")
-
-    collect(action)
     return fields
+
+
+def interface_details(spec, types, feature, flow, action):
+    """Keep related inventory links separate from checks applied by the compiler."""
+    checks = set(spec["product"].get("checks", {}))
+    checks.update(feature.get("checks", {}))
+    if "checks" not in action:
+        checks.update(flow.get("checks", {}))
+    result = None
+    for part in action_parts(spec, action):
+        checks.update(part.get("checks", {}))
+        result = part.get("result", result)
+    schema = parameter_schema(result) if result.endswith("[]") else types[result]
+    if isinstance(schema, dict) and schema.keys() == {"x-signature"}:
+        return checks, "signature-only"
+    if schema is True or isinstance(schema, dict) and schema.keys() <= {"description", "title"}:
+        return checks, "unspecified"
+    return checks, "schema"
 
 
 def complete_inputs(product):

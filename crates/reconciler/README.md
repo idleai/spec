@@ -31,6 +31,22 @@ Read the YAML directly. For auditing, `report.json` records the goals, indexed s
 
 The reviewer uses the same model with a fresh context. Retrieval relies on names and call patterns and can miss a caller. A valid link establishes location only. Run the [Compose scenarios](tests/compose) against the pinned checkout from the workspace root with `bash crates/reconciler/tests/compose/run.sh`. They use a Go test overlay and fake engine responses. No files are added to the checkout.
 
+### Typed cases
+
+The default strategy, `decisions-v3`, lets a draft include one [typed case](src/synthesis/typed.txt) per rule. For example, a rule about a validator that refuses negative limits can include this field.
+
+```json
+{"case":{"perform":"validate","values":{"limit":-1},"expect":{"error":"negative_limit"}}}
+```
+
+The [publisher](src/synthesis/typed.rs) uses a focus action’s resolved signature, including inherited inputs and errors. It writes a sibling flow named `case.<focus>.<rule>` for the example. Supplied values become literal arguments. The remaining inputs become named flow parameters. The sibling carries the proposed check and the selected action references it explicitly, retaining its previous checks. An expected error or unsuccessful completion has no exported result.
+
+A new goal can pair `new_flow` with `case.declare` to introduce a query or command using existing domain types. Only a new command can propose state changes. Each change needs a field and a record target and takes its condition from the reviewed rule. The model sees domain type names, storage keys and field names, and eligible action signatures. An action that depends on a locked contract is omitted.
+
+The second pass must preserve the case. The compiler validates the candidate package before any of its changes or source lines count. The report records `case_flow` on accepted decisions, diagnostics for invalid cases, and totals for added calls, actions and changes. Prose-only proposals remain valid when the evidence supports no concrete example.
+
+Use `--strategy decisions-v2` for the archived check-only prompts. The five-product replay script sets this automatically. Verification always follows the saved strategy.
+
 `--behavior-only` selects this policy explicitly and implies `--code-lines`. `--behavior-only=false` selects the old trace experiment. Verification follows the recorded policy, including earlier behavior packages. The search and historical results below describe the trace experiment.
 
 ## Run from the workspace root

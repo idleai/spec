@@ -73,6 +73,9 @@ struct Args {
     /// Synthesize and challenge product behavior. Default for all profiles. Implies --code-lines.
     #[arg(long, num_args = 0..=1, default_missing_value = "true", require_equals = true)]
     behavior_only: Option<bool>,
+    /// Use decisions-v2 to replay the original check-only proposal archives.
+    #[arg(long, default_value = "decisions-v3", value_parser = ["decisions-v2", "decisions-v3"])]
+    strategy: String,
     /// Focus synthesis on a named product flow. Repeat to study several goals.
     #[arg(long, value_name = "FLOW")]
     focus: Vec<String>,
@@ -320,7 +323,7 @@ fn reconcile(args: &Args, p: Profile, workspace: Option<&Workspace>) -> Result<V
             focus: &focus,
             strategy: match &saved {
                 Some(r) => r["strategy"].as_str(),
-                None => Some("decisions-v2"),
+                None => Some(&args.strategy),
             },
         }
         .run(doc, settings)?

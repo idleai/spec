@@ -27,11 +27,11 @@ Start with [Docker Compose](docker-compose/main.yaml). Follow `bring-up-stack` f
 
 | Product | Where to start | Features | Flows | Actions | Checks | Model and issue history |
 |---|---|---:|---:|---:|---:|---|
-| [Docker Compose](docker-compose/main.yaml) | `test-release` follows a short-lived container from startup through exit reporting and teardown. | 13 | 89 | 117 | 177 | [Model](docker-compose/model.yaml) · [#9778](https://github.com/docker/compose/issues/9778) |
-| [Redis](redis/main.yaml) | `retain-until-acked` and `ack-deleted-payload` separate the lifetime of a message from each group’s pending delivery. | 14 | 109 | 88 | 118 | [Model](redis/model.yaml) · [#6399](https://github.com/redis/redis/issues/6399) |
-| [pandas](pandas/main.yaml) | `reject-duplicate-account` handles a missing key that matches multiple customer rows. | 12 | 116 | 83 | 112 | [Model](pandas/model.yaml) · [#22491](https://github.com/pandas-dev/pandas/issues/22491) |
-| [Kubernetes](kubernetes/main.yaml) | `publish-and-drain` follows a Pod that is terminating and still serving while its endpoint becomes unready. | 14 | 108 | 86 | 107 | [Model](kubernetes/model.yaml) · [#121209](https://github.com/kubernetes/kubernetes/issues/121209) |
-| [GitHub Actions runner](github-actions-runner/main.yaml) | `ephemeral-job` follows session creation, job acquisition, renewal, completion and cleanup. | 14 | 108 | 83 | 111 | [Model](github-actions-runner/model.yaml) · [#510](https://github.com/actions/runner/issues/510) |
+| [Docker Compose](docker-compose/main.yaml) | `test-release` follows a short-lived container from startup through exit reporting and teardown. | 13 | 90 | 117 | 177 | [Model](docker-compose/model.yaml) · [#9778](https://github.com/docker/compose/issues/9778) |
+| [Redis](redis/main.yaml) | `retain-until-acked` and `ack-deleted-payload` separate the lifetime of a message from each group’s pending delivery. | 14 | 110 | 88 | 118 | [Model](redis/model.yaml) · [#6399](https://github.com/redis/redis/issues/6399) |
+| [pandas](pandas/main.yaml) | `reject-duplicate-account` rejects duplicate customer keys and retries with a corrected table. | 12 | 116 | 83 | 112 | [Model](pandas/model.yaml) · [#22491](https://github.com/pandas-dev/pandas/issues/22491) |
+| [Kubernetes](kubernetes/main.yaml) | `publish-and-drain` follows a Pod that is terminating and still serving while its endpoint becomes unready. | 14 | 108 | 87 | 107 | [Model](kubernetes/model.yaml) · [#121209](https://github.com/kubernetes/kubernetes/issues/121209) |
+| [GitHub Actions runner](github-actions-runner/main.yaml) | `ephemeral-job` follows session creation, job acquisition, renewal, completion and cleanup. | 14 | 109 | 83 | 111 | [Model](github-actions-runner/model.yaml) · [#510](https://github.com/actions/runner/issues/510) |
 
 Each `model.yaml` uses `sources` and `supports` to link outcomes to documentation, code or tests. The `notes.history` entries connect 30 issue discussions and two additional pull requests to specific flows and findings. `notes.revision` identifies the checkout. These notes are a convention for these five examples. Action names and types are our interpretation of the behavior.
 

@@ -652,7 +652,24 @@ features:
             allow: [operator]
             with: [upCompatibility]
             result: Valid
-            errors: {attached_wait: reject-conflicting-options-attached-wait, conflicting_recreate: reject-conflicting-options-conflicting-recreate}
+            errors:
+              attached_wait: reject-conflicting-options-attached-wait
+              conflicting_recreate: reject-conflicting-options-conflicting-recreate
+              negative_wait_timeout: up-timeout
+
+      validate-wait-timeout:
+        as: operator
+        story: Find the lower bound for the up command's wait timeout.
+        when: All other options have their default values.
+        steps:
+          - negative:
+              perform: validateUp
+              inputs: {wait-timeout: {value: -1}}
+              expect: {error: negative_wait_timeout}
+          - zero:
+              perform: validateUp
+              inputs: {wait-timeout: {value: 0}}
+              expect: {success: true}
 
       pass-unset-variable:
         as: operator

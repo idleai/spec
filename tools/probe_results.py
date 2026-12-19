@@ -62,6 +62,11 @@ def redis_cases(executable, actual):
                 return result
 
             command("SET k value", "replace-value.replace")
+            command("SET lease value")
+            command("EXPIRE lease 0 GT", "compare-zero-deadlines.later")
+            command("TTL lease", "compare-zero-deadlines.retained")
+            command("EXPIRE lease 0 LT", "compare-zero-deadlines.earlier")
+            command("TTL lease", "compare-zero-deadlines.deleted")
             command("WATCH balance", "increment-watched-counter.watch")
             command("MULTI", "queue-increment.begin")
             command("INCR balance", "queue-increment.queue")
@@ -150,6 +155,15 @@ for op, name in [(operator.and_,"conjunction"), (operator.or_,"disjunction"), (o
         else: raise ValueError("expected TypeError")
 frame=pd.DataFrame({"count":pd.array([1,None],dtype="Int64")})
 results["validate-result.assert-frame-equal"] = pd.testing.assert_frame_equal(frame, frame.copy())
+orders = pd.DataFrame({"customerId": [1, 2]})
+customers = pd.DataFrame({"customerId": [1, 1]})
+try:
+    orders.merge(customers, how="left", validate="many_to_one")
+except pd.errors.MergeError:
+    pass
+else:
+    raise AssertionError("Expected MergeError for duplicate customers")
+orders.merge(customers.drop_duplicates(), how="left", validate="many_to_one")
 print(json.dumps(results))
 """
     actual.update(json.loads(subprocess.check_output([executable, "-c", code])))
@@ -181,10 +195,14 @@ def compose_cases(executable, actual):
 
 def go_cases(actual):
     for repo, files in [
-        ("docker-compose", {"pkg/compose": "compose.go"}),
+        ("docker-compose", {"pkg/compose": "compose.go", "cmd/compose": "wait_timeout.go"}),
         (
             "kubernetes",
-            {"pkg/controller/job": "retry.go", "plugin/pkg/admission/limitranger": "limits.go"},
+            {
+                "pkg/controller/job": "retry.go",
+                "plugin/pkg/admission/limitranger": "limits.go",
+                "staging/src/k8s.io/kubectl/pkg/scale": "scale.go",
+            },
         ),
     ]:
         checkout = SOURCES / repo

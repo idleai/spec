@@ -138,6 +138,8 @@ Add these fields only where the connection matters. [Eventbrite](examples/eventb
 
 Both `perform` and `use` can supply any subset of their callee’s named inputs. Omitted arguments stay unspecified. A reference starts at a typed input of this flow (`input`) or an earlier call in this flow (`step`). An optional `path` is a JSON Pointer. For instance, `/items/0/id` selects the first item’s ID. Escape a slash as `~1` and a tilde as `~0`. Omit the path to pass the entire value, including a large table or array.
 
+Use `value` for a concrete example. The compiler validates each literal against the destination type, including constraints on objects and arrays. For example, `inputs: {seconds: {value: 0}, comparison: {value: LT}}` fixes both arguments for that call. An explicit `{value: null}` requires a nullable parameter. A literal cannot also specify a reference or a path.
+
 A flow exports one unconditional call by local step ID. A caller sees only this result. The compiler infers its type through nested `use` calls, even across forward declarations. It puts the inferred `result` in the indexed view and preserves the source in portable exports. A call guarded with `when` can feed another step with the identical guard. A call expecting an error or unsuccessful completion supplies no result.
 
 Named values match by name. For inline fields, the compiler recognizes equal schemas and simple primitive widening, including integer to number. Prefer a shared `$ref` for constrained types. Paths follow local references, declared properties including `allOf`, and homogeneous arrays. The compiler checks the selected type. Optional field presence, index bounds, union narrowing and arbitrary JSON Schema implication remain outside this check.

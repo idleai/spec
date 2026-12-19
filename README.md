@@ -57,7 +57,7 @@ In Eventbrite’s [`check-in-ticket` flow](examples/eventbrite/main.yaml), `scan
 
 In Docker Compose’s [`wait-for-database` flow](examples/docker-compose/main.yaml), Compose reads the database health and decides whether to wait, proceed or fail startup. The [model](examples/docker-compose/model.yaml) links those checks to the implementation and its tests.
 
-A [typed call](FORMAT.md#typed-calls) can pass part of a result to the next step, specify a local outcome and identify the record a command changes. These annotations are optional.
+A [typed call](FORMAT.md#typed-calls) can bind a literal input, pass part of a result to the next step, specify a local outcome and identify the record a command changes. These annotations are optional.
 
 The [Phase 1–3 comparison](examples/PHASES.md) follows five open-source products through 524 reviewed flows and 3,535 interface entries. It includes the [baseline review](examples/ANALYSIS.md), repeated compiler experiments and instructions for generating the expanded YAML packages from pinned source.
 

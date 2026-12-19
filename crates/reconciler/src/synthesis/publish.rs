@@ -130,6 +130,9 @@ impl Pass<'_> {
         let mut points = Coverage::default();
         let mut checks = 0;
         let mut flows = 0;
+        let mut cases = 0;
+        let mut actions = 0;
+        let mut changes = 0;
         let mut reviewed = 0;
         let mut decisions = vec![];
         let mut overlaps = Overlaps::default();
@@ -137,6 +140,14 @@ impl Pass<'_> {
             let Some(Proposal::Reviews(mut verdicts)) = answer else {
                 continue;
             };
+            // A typed case can make an implicit selection explicit. Remember
+            // which actions should still inherit later rules in this batch.
+            let implicit: Vec<_> = doc["features"][&topic.feature]["flows"][&topic.flow]["actions"]
+                .obj()
+                .iter()
+                .filter(|(_, action)| !action.has("checks"))
+                .map(|(name, _)| name.clone())
+                .collect();
             for v in &mut verdicts {
                 if let Some(rule) = &mut v.revision {
                     trim(rule, topic, self.files);
@@ -154,6 +165,7 @@ impl Pass<'_> {
                     (Decision::Keep, None) => Some(candidate),
                     (Decision::Revise, Some(r))
                         if r.id == candidate.id
+                            && r.case == candidate.case
                             && r.new_flow.as_ref().map(|f| (&f.id, &f.role))
                                 == candidate.new_flow.as_ref().map(|f| (&f.id, &f.role)) =>
                     {
@@ -206,7 +218,9 @@ impl Pass<'_> {
                     decisions.push(rejection("duplicate check"));
                     continue;
                 }
-                if let Some(new) = &rule.new_flow {
+                if let Some(new) = &rule.new_flow
+                    && rule.case.is_none()
+                {
                     // The draft was checked against every seed flow. Share a new
                     // goal only when both proposals agree on its owner and meaning.
                     if let Some((feature, existing)) = doc["features"]
@@ -215,6 +229,7 @@ impl Pass<'_> {
                         .find_map(|(f, node)| node["flows"].get(owner).map(|v| (f, v)))
                     {
                         if feature != &topic.feature
+                            || existing.has("steps")
                             || existing["as"] != new.role
                             || existing["story"] != new.story
                         {
@@ -228,12 +243,10 @@ impl Pass<'_> {
                         flows += 1;
                     }
                 }
-                let flow = &mut doc["features"][&topic.feature]["flows"][owner];
                 let mut links = vec![];
                 let mut lines = BTreeSet::new();
                 for &(part, lo, hi) in &rule.support {
                     let path = &topic.excerpts[part - 1].path;
-                    points.mark(self.files, path, lo, hi)?;
                     lines.extend(
                         (lo..=hi)
                             .filter(|n| self.files[path].eligible(n - 1))
@@ -249,22 +262,61 @@ impl Pass<'_> {
                         links.push(link)
                     }
                 }
-                overlaps.add(owner, &id, lines);
-                flow["checks"][&id] =
+                let check =
                     json!({"when":rule.when,"expect":rule.expect,"basis":"proposed","links":links});
+                let mut decision = json!({"flow":topic.flow,"id":candidate.id,"accepted":true,"verdict":v.decision,"published":id});
+                if let Some(case) = &rule.case {
+                    let flow = match case.install(&mut doc, topic, rule, &id, &check) {
+                        Ok(flow) => flow,
+                        Err(error) => {
+                            stats.rejected_cases += 1;
+                            let mut rejected = rejection("invalid typed case");
+                            rejected["diagnostic"] = json!(error.to_string());
+                            decisions.push(rejected);
+                            continue;
+                        }
+                    };
+                    decision["case_flow"] = json!(flow);
+                    cases += 1;
+                    flows += 1;
+                    actions += usize::from(rule.new_flow.is_some());
+                    changes += case.changes();
+                } else {
+                    let flow = &mut doc["features"][&topic.feature]["flows"][owner];
+                    flow["checks"][&id] = check;
+                    if rule.new_flow.is_none() {
+                        for name in &implicit {
+                            if let Some(ids) = flow["actions"][name]
+                                .get_mut("checks")
+                                .and_then(Value::as_array_mut)
+                            {
+                                ids.push(json!(id));
+                            }
+                        }
+                    }
+                }
+                for &(part, lo, hi) in &rule.support {
+                    points.mark(self.files, &topic.excerpts[part - 1].path, lo, hi)?;
+                }
+                overlaps.add(owner, &id, lines);
                 checks += 1;
-                decisions.push(json!({"flow":topic.flow,"id":candidate.id,"accepted":true,"verdict":v.decision,"published":id}));
+                decisions.push(decision);
             }
         }
         let coverage = Coverage::from_spec(self.files, self.base, &doc)?;
         let count: usize = drafts.iter().map(Vec::len).sum();
-        let report = json!({"publication":"synthesis-v2","implementation_lines":total,
+        let mut report = json!({"publication":"synthesis-v2","implementation_lines":total,
             "baseline_lines":seed,"target_percent":self.target,"max_rounds":self.rounds,"target_lines":goal,
             "linked_lines":coverage.count,"percent":100.*coverage.count as f64/total as f64,
             "target_met":coverage.count>=goal,"unlinked_lines":total-coverage.count,
             "witness_lines":points.count,"added_features":0,"added_flows":flows,"added_checks":checks,
             "checks_by_extractor":{"synthesis":checks},"draft_rules":count,"reviewed_rules":reviewed,
             "unreviewed_rules":count-reviewed,"decisions":decisions,"review_overlaps":overlaps.pairs});
+        if self.strategy == Some("decisions-v3") {
+            report["added_calls"] = json!(cases);
+            report["added_actions"] = json!(actions);
+            report["added_changes"] = json!(changes);
+        }
         Ok(Outcome {
             doc,
             coverage,

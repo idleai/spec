@@ -1,5 +1,6 @@
 types:
   Name: {type: string, minLength: 1}
+  Namespace: {type: string, minLength: 1}
   Flag: {type: boolean}
   Positive: {type: integer, minimum: 1}
   Count: {type: integer, minimum: 0}
@@ -99,14 +100,14 @@ types:
     type: object
     required: [namespace, name, uid]
     properties:
-      namespace: {$ref: '#/$defs/Name'}
+      namespace: {$ref: '#/$defs/Namespace'}
       name: {$ref: '#/$defs/Name'}
       uid: {$ref: '#/$defs/Name'}
   Pod:
     type: object
     required: [namespace, name, phase, ready]
     properties:
-      namespace: {$ref: '#/$defs/Name'}
+      namespace: {$ref: '#/$defs/Namespace'}
       name: {$ref: '#/$defs/Name'}
       node: {$ref: '#/$defs/Name'}
       phase: {$ref: '#/$defs/PodPhase'}
@@ -125,7 +126,7 @@ types:
     required: [namespace, name, desired, updated, available, progress]
     properties:
       namespace:
-        $ref: '#/$defs/Name'
+        $ref: '#/$defs/Namespace'
       name:
         $ref: '#/$defs/Name'
       desired:
@@ -207,7 +208,7 @@ types:
     type: object
     required: [namespace, name, version, phase, finalizers]
     properties:
-      namespace: {$ref: '#/$defs/Name'}
+      namespace: {$ref: '#/$defs/Namespace'}
       name: {$ref: '#/$defs/Name'}
       version: {$ref: '#/$defs/Version'}
       phase: {$ref: '#/$defs/Lifecycle'}
@@ -251,7 +252,7 @@ types:
     properties:
       verb: {$ref: '#/$defs/Name'}
       resource: {$ref: '#/$defs/Name'}
-      namespace: {$ref: '#/$defs/Name'}
+      namespace: {$ref: '#/$defs/Namespace'}
   Schedule:
     type: object
     required: [scheduled, reason]
@@ -288,7 +289,7 @@ types:
     type: object
     required: [namespace, name, regular, init]
     properties:
-      namespace: {$ref: '#/$defs/Name'}
+      namespace: {$ref: '#/$defs/Namespace'}
       name: {$ref: '#/$defs/Name'}
       regular: {type: array, items: {$ref: '#/$defs/ContainerBudget'}}
       init: {type: array, items: {$ref: '#/$defs/ContainerBudget'}}

@@ -46,10 +46,8 @@ types:
       - persistent
       - ephemeral
   Clean:
-    enum:
-      - all
-      - resources
-      - outputs
+    description: Raw cleanup setting before case-insensitive matching. Null represents an omitted setting.
+    type: [string, 'null']
   RunnerState:
     enum:
       - unconfigured

@@ -16,7 +16,7 @@ contracts:
   deploymentControl:
     kind: command
     allow: [operator]
-    inputs: {name: Name, namespace: Name}
+    inputs: {name: Name, namespace: Namespace}
     result: Deployment
   failedProbe:
     kind: command
@@ -611,7 +611,7 @@ features:
       rolling-upgrade:
         as: operator
         story: Deploy a new image, watch availability and diagnose a stalled rollout.
-        inputs: {name: Name, image: Name, namespace: Name, existing: 'ReplicaSet[]', surge: Text, unavailable: Text,
+        inputs: {name: Name, image: Name, namespace: Namespace, existing: 'ReplicaSet[]', surge: Text, unavailable: Text,
           correction: Name}
         returns: status
         steps:
@@ -663,7 +663,7 @@ features:
       update-template:
         as: operator
         story: Change the image of a selected workload.
-        inputs: {name: Name, image: Name, namespace: Name}
+        inputs: {name: Name, image: Name, namespace: Namespace}
         returns: patch-template
         steps:
           - patch-template:
@@ -682,7 +682,7 @@ features:
           patchTemplate:
             kind: command
             allow: [operator]
-            inputs: {name: Name, image: Name, namespace: Name}
+            inputs: {name: Name, image: Name, namespace: Namespace}
             result: Deployment
             service: api
             changes:
@@ -793,6 +793,14 @@ features:
       wait-for-scale:
         as: operator
         story: Wait for a change in replica count before checking rollout progress.
+        when: kubectl scale changes a Deployment with a nonzero timeout outside dry run.
+        inputs: {requested: Count, desired: Count, reported: Count}
+        returns: poll
+        steps:
+          - poll:
+              perform: scaleWaitComplete
+              inputs: {requested: {input: requested}, desired: {input: desired}, reported: {input: reported}}
+              expect: {check: scale-wait}
         checks:
           scale-wait:
             when: kubectl scale changes a Deployment with a nonzero timeout outside dry run.
@@ -800,6 +808,12 @@ features:
               writer changes the desired count. Neither outcome guarantees that the replicas are
               updated or available.
             basis: proposed
+        actions:
+          scaleWaitComplete:
+            kind: query
+            allow: [operator]
+            inputs: {requested: Count, desired: Count, reported: Count}
+            result: Flag
 
       inspect-rollout:
         as: operator
@@ -870,7 +884,7 @@ features:
       pause-rollout:
         as: operator
         story: Collect a set of edits without rolling them out yet.
-        inputs: {name: Name, namespace: Name}
+        inputs: {name: Name, namespace: Namespace}
         returns: pause-deployment
         steps:
           - pause-deployment:
@@ -903,7 +917,7 @@ features:
       resume-rollout:
         as: operator
         story: Resume reconciliation after a paused edit.
-        inputs: {name: Name, namespace: Name}
+        inputs: {name: Name, namespace: Namespace}
         returns: resume-deployment
         steps:
           - resume-deployment:
@@ -1181,7 +1195,7 @@ features:
       place-workload:
         as: scheduler
         story: Place an application Pod on a node with sufficient resources and the required labels.
-        inputs: {name: Name, labels: Labels, cpu: Quantity, memory: Quantity, namespace: Name, node: Node, required: Labels,
+        inputs: {name: Name, labels: Labels, cpu: Quantity, memory: Quantity, namespace: Namespace, node: Node, required: Labels,
           taints: 'Taint[]', tolerations: 'Taint[]', domains: 'Count[]', skew: Positive, id: ObjectId}
         returns: observe
         steps:
@@ -1221,7 +1235,7 @@ features:
       submit-pod:
         as: operator
         story: Supply a desired Pod template with resource requests.
-        inputs: {name: Name, labels: Labels, cpu: Quantity, memory: Quantity, namespace: Name}
+        inputs: {name: Name, labels: Labels, cpu: Quantity, memory: Quantity, namespace: Namespace}
         returns: create-pod
         steps:
           - create-pod:
@@ -1241,7 +1255,7 @@ features:
           createPod:
             kind: command
             allow: [operator]
-            inputs: {name: Name, labels: Labels, cpu: Quantity, memory: Quantity, namespace: Name}
+            inputs: {name: Name, labels: Labels, cpu: Quantity, memory: Quantity, namespace: Namespace}
             result: Pod
             changes:
               - entity: Pod
@@ -2402,7 +2416,7 @@ features:
       maintain-cache:
         as: client
         story: Page through a collection and follow changes from its snapshot version.
-        inputs: {namespace: Name, limit: Positive, selector: Labels, bookmarks: Flag}
+        inputs: {namespace: Namespace, limit: Positive, selector: Labels, bookmarks: Flag}
         steps:
           - list:
               use: list-page
@@ -2433,7 +2447,7 @@ features:
       list-page:
         as: client
         story: Obtain an initial bounded list of resources.
-        inputs: {namespace: Name, limit: Positive, selector: Labels}
+        inputs: {namespace: Namespace, limit: Positive, selector: Labels}
         returns: list-page
         steps:
           - list-page:
@@ -2452,7 +2466,7 @@ features:
           listPage:
             kind: query
             allow: [client]
-            inputs: {namespace: Name, limit: Positive, selector: Labels}
+            inputs: {namespace: Namespace, limit: Positive, selector: Labels}
             result: Page
             service: api
 
@@ -2619,7 +2633,7 @@ features:
         as: client
         story: Request removal of an object with a finalizer.
         when: The first listed object is the intended owner.
-        inputs: {namespace: Name, limit: Positive, selector: Labels, policy: Policy}
+        inputs: {namespace: Namespace, limit: Positive, selector: Labels, policy: Policy}
         returns: delete-object
         steps:
           - read:
@@ -2645,7 +2659,7 @@ features:
           deleteObject:
             kind: command
             allow: [client]
-            inputs: {uid: Name, policy: Policy, name: Name, namespace: Name}
+            inputs: {uid: Name, policy: Policy, name: Name, namespace: Namespace}
             result: Resource
             changes:
               - entity: Resource
@@ -2688,7 +2702,7 @@ features:
       retire-owner:
         as: client
         story: Delete a workload without treating acceptance as removal.
-        inputs: {namespace: Name, limit: Positive, selector: Labels, policy: Policy}
+        inputs: {namespace: Namespace, limit: Positive, selector: Labels, policy: Policy}
         steps:
           - request:
               use: begin-deletion
@@ -2708,7 +2722,7 @@ features:
       resolve-write-conflict:
         as: client
         story: Revise only the intended field after another editor updates the same object.
-        inputs: {namespace: Name, limit: Positive, selector: Labels, resource: Resource, rebased: Resource}
+        inputs: {namespace: Namespace, limit: Positive, selector: Labels, resource: Resource, rebased: Resource}
         steps:
           - read:
               use: list-page
@@ -2804,7 +2818,7 @@ features:
       bind-role:
         as: administrator
         story: Delegate permissions within one namespace.
-        inputs: {namespace: Name, role: Name, subjects: 'Name[]'}
+        inputs: {namespace: Namespace, role: Name, subjects: 'Name[]'}
         returns: create-role-binding
         steps:
           - create-role-binding:
@@ -2823,7 +2837,7 @@ features:
           createRoleBinding:
             kind: command
             allow: [administrator]
-            inputs: {namespace: Name, role: Name, subjects: 'Name[]'}
+            inputs: {namespace: Namespace, role: Name, subjects: 'Name[]'}
             result: Flag
             service: api
 
@@ -2855,7 +2869,7 @@ features:
       limit-consumption:
         as: administrator
         story: Observe resource consumption relative to namespace limits.
-        inputs: {namespace: Name, resource: Name}
+        inputs: {namespace: Namespace, resource: Name}
         returns: inspect-quota
         steps:
           - inspect-quota:
@@ -2871,7 +2885,7 @@ features:
           inspectQuota:
             kind: query
             allow: [administrator]
-            inputs: {namespace: Name, resource: Name}
+            inputs: {namespace: Namespace, resource: Name}
             result: Quantity
             service: api
 

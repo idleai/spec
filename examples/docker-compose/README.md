@@ -1,19 +1,19 @@
 # Docker Compose
 
-Read the [product](main.yaml) directly or open its [workspace](workspace.yaml). A command such as [`cli.up`](main.yaml#L3315) lists the checks that apply. Search for a check ID in `main.yaml` to read the rule and jump to the corresponding lines at the [pinned revision](https://github.com/docker/compose/tree/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5). The [shared model](model.yaml) holds types, state, sources and issue history.
+Read the [product](main.yaml) directly or open its [workspace](workspace.yaml). A command such as [`cli.up`](main.yaml#L3332) lists the checks that apply. Search for a check ID in `main.yaml` to read the rule and jump to the corresponding lines at the [pinned revision](https://github.com/docker/compose/tree/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5). The [shared model](model.yaml) holds types, state, sources and issue history.
 
 ## Decisions an operator can make
 
 | Question | Where to look |
 |---|---|
 | Web treats database health as optional. What changes if a worker requires it? | [Shared startup conditions](main.yaml#L155) and [optional dependencies](main.yaml#L274) |
-| Is a running container enough when it has no health check? | [Readiness](main.yaml#L1309) |
-| Does a local image disappear from the printed build plan? | [Explicit builds](main.yaml#L852) and [build contexts](main.yaml#L793) |
-| Can I still inspect a failed setup container after another `up`? | [Cleanup on retry](main.yaml#L1120) |
-| Which replicas survive a scale change? | [Shrinking and growing](main.yaml#L1374) |
-| Can I run a scheduled job before registering it? | [Job lifetime](main.yaml#L1634) |
-| Does an archive go to the terminal, a pipe or a file? | [Copying files](main.yaml#L1834) and [exporting a filesystem](main.yaml#L1931) |
-| If web and worker depend on API, what happens to them when I remove API? | [Named services and teardown order](main.yaml#L2614) |
+| Is a running container enough when it has no health check? | [Readiness](main.yaml#L1326) |
+| Does a local image disappear from the printed build plan? | [Explicit builds](main.yaml#L869) and [build contexts](main.yaml#L810) |
+| Can I still inspect a failed setup container after another `up`? | [Cleanup on retry](main.yaml#L1137) |
+| Which replicas survive a scale change? | [Shrinking and growing](main.yaml#L1391) |
+| Can I run a scheduled job before registering it? | [Job lifetime](main.yaml#L1651) |
+| Does an archive go to the terminal, a pipe or a file? | [Copying files](main.yaml#L1851) and [exporting a filesystem](main.yaml#L1948) |
+| If web and worker depend on API, what happens to them when I remove API? | [Named services and teardown order](main.yaml#L2631) |
 
 ## Shared command behavior
 

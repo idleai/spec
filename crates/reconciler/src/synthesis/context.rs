@@ -27,6 +27,7 @@ pub struct Excerpt {
 pub struct Topic {
     pub feature: String,
     pub flow: String,
+    pub signatures: Value,
     catalog: String,
     pub excerpts: Vec<Excerpt>,
     draft_count: usize,
@@ -490,6 +491,7 @@ pub fn plan(
         topics.push(Topic {
             feature: g.feature,
             flow: g.flow,
+            signatures: Value::Null,
             catalog: body.to_string(),
             excerpts,
             draft_count,
@@ -597,6 +599,7 @@ int addBalance(int old) {
             flow: "build".into(),
             feature: "images".into(),
             catalog: String::new(),
+            signatures: Value::Null,
             excerpts: vec![parts[0].section.clone()],
             draft_count: 1,
         };
@@ -606,6 +609,7 @@ int addBalance(int old) {
             expect: "Skip the build.".into(),
             support: vec![(1, 2, 2)],
             new_flow: None,
+            case: None,
         };
         let before = topic.body(&files, false);
         challenge(&mut topic, &[rule], &parts);

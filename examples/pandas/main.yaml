@@ -178,14 +178,14 @@ features:
         as: analyst
         story: Raise MergeError before returning a joined table.
         when: The caller requests many_to_one validation and a customer ID is duplicated on the right.
-        inputs: {orders: 'Order[]', customers: 'Customer[]', validate: Validation}
+        inputs: {orders: 'Order[]', customers: 'Customer[]'}
         steps:
           - attempt:
               perform: leftMerge
               inputs:
                 orders: {input: orders}
                 customers: {input: customers}
-                validate: {input: validate}
+                validate: {value: many_to_one}
               expect: {error: MergeError}
 
   regional-report:
@@ -975,16 +975,17 @@ features:
       reject-duplicate-account:
         as: analyst
         story: Find the offending customer before retrying a many-to-one enrichment.
-        inputs: {orders: 'Order[]', customers: 'Customer[]', validate: Validation, corrected: 'Customer[]'}
+        when: A customer ID is duplicated in the original customer table.
+        inputs: {orders: 'Order[]', customers: 'Customer[]', corrected: 'Customer[]'}
         returns: missing
         steps:
           - join:
-              use: enrich-records
+              perform: leftMerge
               inputs:
                 orders: {input: orders}
                 customers: {input: customers}
-                validate: {input: validate}
-              expect: {check: duplicate}
+                validate: {value: many_to_one}
+              expect: {error: MergeError}
           - inspect:
               as: engineer
               when: A MergeError identifies duplicate right keys.
@@ -996,10 +997,11 @@ features:
               inputs:
                 orders: {input: orders}
                 customers: {input: corrected}
-                validate: {input: validate}
+                validate: {value: many_to_one}
+              expect: {success: true}
           - missing:
               use: audit-matches
-              inputs: {orders: {input: orders}, customers: {input: customers}}
+              inputs: {orders: {input: orders}, customers: {input: corrected}}
 
       build-index-on-ValueError:
         as: analyst

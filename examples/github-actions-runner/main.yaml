@@ -927,12 +927,32 @@ features:
             when: Clean is outputs.
             expect: Retain tracked repositories and remove other output directories under the pipeline root.
             basis: documented
+          preserve-workspace:
+            when: The cleanup setting is missing or does not match all, resources or outputs, ignoring
+              case.
+            expect: Create the pipeline and workspace directories if missing. Preserve existing
+              directories and their contents.
+            basis: proposed
         actions:
           prepareWorkspace:
             kind: command
             allow: [runner]
             inputs: {repository: Id, clean: Clean}
             result: Workspace
+
+      reuse-workspace:
+        as: runner
+        story: Preserve a workspace across jobs with missing or unrecognized cleanup settings.
+        inputs: {repository: Id}
+        steps:
+          - omitted:
+              perform: prepareWorkspace
+              inputs: {repository: {input: repository}, clean: {value: null}}
+              expect: {check: preserve-workspace}
+          - unrecognized:
+              perform: prepareWorkspace
+              inputs: {repository: {input: repository}, clean: {value: unknown}}
+              expect: {check: preserve-workspace}
 
       record-repository:
         as: runner
@@ -2740,12 +2760,6 @@ features:
         checks:
           reset-repositories: {basis: documented, expect: Recreate each tracked repository directory and leave the other output directories in place.}
           recreate-root: {basis: documented, expect: Delete and recreate the pipeline directory and the configured workspace.}
-          preserve-workspace:
-            when: The cleanup setting is missing or does not match all, resources or outputs, ignoring
-              case.
-            expect: Create the pipeline and workspace directories if missing. Preserve existing
-              directories and their contents.
-            basis: proposed
         actions:
           cleanRepositories: {extends: workspaceCleanup, checks: [reset-repositories]}
           resetPipeline: {extends: workspaceCleanup, checks: [recreate-root]}

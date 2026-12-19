@@ -1,0 +1,11 @@
+A rule may also include one "case" field. Prefer a concrete case when the source and the supplied types support it. Leave it out when a value or effect is uncertain. This field is part of the candidate during both drafting and review.
+
+For an available action on the focus flow, use this shape inside the rule
+"case":{"perform":"validate","values":{"limit":0},"expect":{"result":false}}
+Use exact action and parameter names. Supply only decisive input literals in values, including null if meaningful. The other inputs become typed flow parameters. Choose exactly one outcome, {"result":literal}, {"error":"declaredCode"} or {"success":true} or {"success":false}. The compiler creates a separate example of the focus goal under the condition of this rule.
+
+Only for a genuinely new goal with new_flow, declare a fresh action inside case. Example shape
+"case":{"perform":"reserve","declare":{"kind":"command","inputs":{"key":"Key","count":"Count"},"result":"Flag","changes":[{"entity":"Item","target":{"input":"key"},"field":"reserved","increment":{"input":"count"}}]},"values":{"count":1},"expect":{"result":true}}
+Use only listed types or arrays of them. A query reads data. A command can change state. For a new action, a selected error code maps to this rule. Omit changes unless the cited ranges establish the exact record, field and effect. A change uses a target input, or {"keys":{"part":{"input":"arg"}}} for every composite key part. Supply either literal from and to values or one of set, increment, decrement, add, remove with an input reference. The rule provides the condition. Never supply links or annotations.
+
+Challenge every binding, outcome and change. Drop the rule if the example cannot be established. A revision must preserve the case exactly.

@@ -56,7 +56,7 @@ def run(args, tmp):
         for flow in snapshot["focus"]:
             settings.extend(["--focus", flow])
         if args.replay:
-            settings.append("--offline")
+            settings.extend(["--offline", "--strategy", "decisions-v2"])
         invoke(command + settings)
         invoke(command + ["--verify"])
         report = json.loads((args.out / slug / "report.json").read_text())
