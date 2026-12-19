@@ -10,50 +10,50 @@ Each blueprint should capture as much product behavior as possible in files you 
 
 The CLI checks structure, references, permissions and types without running the product. The [Rust library](src/lib.rs) also traces dependencies and exports self-contained packages.
 
-In this small version of [Eventbrite’s ticket flow](examples/eventbrite/main.yaml), an attendee looks up a ticket by order ID. The `retrieveTicket` query inherits the flow’s `matching-ticket` check. Save the block as `my-product/main.yaml`.
+## Author a product
+
+[Write Matchday from scratch](tutorial/README.md). Follow one European football match from the live scores list to the final whistle. A goal arrives twice, a correction arrives while the fan is offline and an old message threatens to put the goal back.
+
+Start with the fan’s first question. How long have they played, and who’s winning? Create `my-matchday/` at the repository root and save the first draft as `my-matchday/main.yaml`.
 
 ```yaml
 format: idle-spec/0.1/product
 product:
-  name: Eventbrite
-  purpose: Help attendees find the right ticket at the door.
+  name: Matchday
+  purpose: Help fans follow live European football scores.
   roles:
-    attendee: A person with an upcoming event ticket.
+    fan: Someone following a match.
+
 features:
-  get-and-manage-tickets:
-    goal: Give attendees access to their tickets.
+  live-scores:
+    goal: See the current score without refreshing the page.
     flows:
-      retrieve-ticket:
-        as: attendee
-        story: Find an upcoming order and open the admission code for its ticket.
-        inputs: {order: Id}
-        returns: finish
+      show-score:
+        as: fan
+        story: Open a match and follow the score as play continues.
         steps:
-          - start: Open the upcoming tickets list.
-          - finish:
-              intent: Read the ticket with its admission code.
-              perform: retrieveTicket
-              inputs: {order: {input: order}}
-              expect: {check: matching-ticket}
+          - read: Look at the match clock and both teams’ scores.
         checks:
-          matching-ticket: The code belongs to the selected event and ticket type.
-        actions:
-          retrieveTicket:
-            kind: query
-            allow: [attendee]
-            inputs: {order: Id}
-            result: Ticket
-model:
-  types:
-    Id: {type: string, minLength: 1}
-    Ticket: {type: object, required: [id, order, used]}
+          score-line: At 67 minutes, show Lisbon Athletic 1–1 Rotterdam Union.
+```
+
+Check it with stable Rust 1.89 or later and a native linker.
+
+```sh
+cargo run --locked -- check my-matchday
+```
+
+This first draft has one feature, one flow and no actions. In the [tutorial](tutorial/README.md#2-decide-what-a-score-must-tell-you) you’ll add the match clock, typed reads, shared contracts, a command for the score feed and a two-screen web journey. Compare your work with the [finished spec](tutorial/matchday/main.yaml).
+
+```sh
+cargo run --locked -- check tutorial/matchday
 ```
 
 ## Check a specification
 
 `spec check <path>` takes a product or workspace `.yaml` file, or a directory. It searches directories recursively for `workspace.yaml` and `main.yaml`. Pass a differently named manifest such as [`examples/open-source.yaml`](examples/open-source.yaml) directly. Each valid product gets a summary of its features, flows and actions.
 
-Use stable Rust 1.89 or later and a native linker. The [15 examples](examples/README.md) include ten visual products with web and iOS screens and [five non-visual products](examples/README.md#non-visual-products) with flows and a shared model. From the repository root, check a single product or the whole collection.
+The [15 examples](examples/README.md) include ten visual products with web and iOS screens and [five non-visual products](examples/README.md#non-visual-products) with flows and a shared model. From the repository root, check a single product or the whole collection.
 
 ```sh
 cargo run --locked -- check examples/eventbrite/main.yaml
@@ -76,62 +76,6 @@ The [five reviewed specs](examples/README.md#non-visual-products) contain **67 f
 | [GitHub Actions runner](examples/github-actions-runner/main.yaml#L2189-L2196) | The runner reads a multiline value even when the closing delimiter has no trailing newline. |
 
 The [original Phase 1–3 study](examples/PHASES.md) explains the grammar experiments. The separate [interface inventory](examples/reconciliation/README.md#expand-the-typed-interfaces) covers 3,535 entries and distinguishes related checks from checks that actually apply to each action.
-
-## Author a product
-
-The [step-by-step tutorial](tutorial/README.md) builds Coffee Card from a blank file. It covers the questions to ask, the rules to write, how to check a failed scan and how to connect a web screen. Here is a short version you can try in one file.
-
-Imagine a café that gives customers one stamp per paid order. Sometimes the register retries a request after a timeout. How do you make sure the same order never earns two stamps?
-
-Create a `coffee/` directory at the repository root and save this as `coffee/main.yaml`. The `stampOrder` command inherits the flow’s `one-per-order` check. Both [typed calls](FORMAT.md#typed-calls) pass the same literal order ID and expect the same stamp count.
-
-```yaml
-format: idle-spec/0.1/product
-product:
-  name: Coffee Card
-  purpose: Help regulars earn a free coffee.
-  roles:
-    barista: A staff member scanning paid orders.
-features:
-  loyalty:
-    goal: Give the customer one stamp per paid order.
-    flows:
-      earn-stamp:
-        as: barista
-        story: Retry a paid order after the register loses the first response.
-        when: The card is empty and order A42 has been paid.
-        steps:
-          - stamp:
-              perform: stampOrder
-              inputs: {order: {value: A42}}
-              expect: {result: 1}
-          - retry:
-              perform: stampOrder
-              inputs: {order: {value: A42}}
-              expect: {result: 1}
-        checks:
-          one-per-order: Scanning the same receipt again leaves the count unchanged.
-        actions:
-          stampOrder:
-            kind: command
-            allow: [barista]
-            inputs: {order: OrderId}
-            result: StampCount
-model:
-  types:
-    OrderId: {type: string}
-    StampCount: {type: integer, minimum: 0}
-```
-
-Check the package from the repository root.
-
-```sh
-cargo run --locked -- check coffee
-```
-
-The summary should report one feature, one flow and one action. Try changing the second result to `-1`. The compiler rejects it because `StampCount` has a minimum of zero. A result of `2` would pass the type check even though it violates the rule. Verifying the count requires running the implementation.
-
-When actions in different flows follow a common rule, [share an action contract](FORMAT.md#shared-action-contracts) with `extends` and `with`. The [Redis example](tools/reuse/redis/main.yaml) distinguishes an absent key from an empty position.
 
 ## Products in a monorepo
 
@@ -177,7 +121,7 @@ The generator supports the CDDL constructs used here, including named group choi
 
 ## Tests
 
-`cargo test --locked` checks the [15 product packages](examples/README.md), compiles each YAML example in this README, rebuilds the [tutorial](tutorial/README.md) in stages and compares the [format guide](FORMAT.md) YAML excerpts with Eventbrite and Docker Compose. Use `--workspace` to include Mobbin capture and source reconciliation.
+`cargo test --locked` checks the [15 product packages](examples/README.md) and compiles each YAML example in this README. It rebuilds [Matchday](tutorial/README.md) at each checkpoint and compares the [format guide](FORMAT.md) excerpts with Eventbrite and Docker Compose. Use `--workspace` to include Mobbin capture and source reconciliation.
 
 ```sh
 cargo test --locked --workspace
@@ -187,11 +131,11 @@ cargo clippy --locked --workspace --all-targets -- -D warnings
 
 ## Checklist for drafting a new spec
 
-- [ ] Create `my-product/main.yaml` using the [ticket example](#spec).
+- [ ] Create `my-product/main.yaml` using the [Matchday draft](#author-a-product).
 - [ ] Name the product, explain what it does and list the roles that use it.
 - [ ] Pick one feature and state its goal.
 - [ ] Write one flow showing how a role reaches that goal, step by step.
-- [ ] Add a check for the result, such as “The ticket matches the selected order.”
+- [ ] Add a check for the result, such as “A second delivery of the same goal leaves the score at 2–1.”
 - [ ] Run `cargo run --locked -- check my-product` from the repository root.
 
 See the [format guide](FORMAT.md) when you need actions, shared types or platform screens.

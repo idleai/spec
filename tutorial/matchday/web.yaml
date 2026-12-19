@@ -1,0 +1,43 @@
+platform: web
+flows:
+  follow-match:
+    title: Open the Lisbon match
+    visits:
+      - screen: board
+      - screen: detail
+        via: {kind: control, control: match-link}
+    implements:
+      open-from-board: {board: 1, open: 2}
+
+screens:
+  board:
+    title: Live scores
+    regions:
+      - {id: fixtures, name: Matches in play, parent: viewport}
+    controls:
+      - {id: match-link, role: link, region: fixtures, label: Lisbon Athletic v Rotterdam Union}
+    bindings:
+      - action: listLive
+        inputs: {competition: selectedCompetition}
+    checks:
+      - ref: fixtures
+        given: The feed has corrected the score to 1–1 at 70 minutes.
+        probe: Return to the live list after reconnecting.
+        expect: One Lisbon row shows 1–1 and Goal ruled out.
+  detail:
+    title: Match centre
+    regions:
+      - {id: score-line, name: Score and match status, parent: viewport}
+    controls: []
+    bindings:
+      - action: readScore
+        inputs: {competition: selectedCompetition, match: selectedMatch}
+    checks:
+      - ref: score-line
+        given: The page is open at 1–1 and the same Lisbon goal arrives twice.
+        probe: Time the update from acceptance of the first delivery and count the announcements.
+        expect: Show 2–1 within five seconds without a reload and announce the goal once.
+      - ref: score-line
+        given: The connection drops while the page shows 2–1.
+        probe: Interrupt updates, then reconnect after the goal is ruled out.
+        expect: Show Reconnecting with 2–1, then 1–1 with Goal ruled out.

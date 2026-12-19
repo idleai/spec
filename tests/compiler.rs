@@ -102,9 +102,13 @@ fn tutorial_builds_the_finished_product_one_edit_at_a_time() -> Result<()> {
     let [
         draft,
         types,
-        command,
-        change,
-        flows @ ..,
+        read,
+        fixture,
+        contracts,
+        board,
+        open,
+        storage,
+        updates @ ..,
         context,
         web,
         platforms,
@@ -112,34 +116,49 @@ fn tutorial_builds_the_finished_product_one_edit_at_a_time() -> Result<()> {
     else {
         panic!("Update the tutorial checkpoints to match the YAML blocks");
     };
+    assert!(yaml_blocks(include_str!("../README.md")).any(|block| block == *draft));
+
     let dir = tempfile::tempdir()?;
     let entry = dir.path().join("main.yaml");
     let model = dir.path().join("model.yaml");
-    let check = |source: &str, flows: usize, actions: usize| -> Result<()> {
+    let check = |source: &str, features: usize, flows: usize, actions: usize| -> Result<()> {
         fs::write(&entry, source)?;
         let spec = Spec::load(&entry)?;
+        assert_eq!(spec.view()["features"].as_object().unwrap().len(), features);
         assert_eq!(spec.view()["flows"].as_object().unwrap().len(), flows);
         assert_eq!(spec.actions().as_object().unwrap().len(), actions);
         Ok(())
     };
 
-    check(draft, 1, 0)?;
+    check(draft, 1, 1, 0)?;
     fs::write(&model, types)?;
-    check(command, 1, 1)?;
-    let mut main = format!("{command}\n{change}");
-    check(&main, 1, 1)?;
-    for (i, flow) in flows.iter().enumerate() {
-        main.push_str(&format!("\n\n{flow}"));
-        check(&main, i + 2, 2)?;
+    check(read, 1, 1, 1)?;
+
+    // Section 4 shares the query signature and adds the list beside the detail flow.
+    fs::write(&model, format!("{types}\n{fixture}"))?;
+    let (prefix, _) = read
+        .split_once("          readScore:")
+        .expect("missing readScore action");
+    let prefix = prefix.replace("features:", &format!("{contracts}\n\nfeatures:"));
+    let mut main = format!("{prefix}{board}");
+    check(&main, 1, 2, 2)?;
+    main.push_str(&format!("\n\n{open}"));
+    check(&main, 1, 3, 2)?;
+
+    let stored = format!("{types}\n{fixture}\n{storage}");
+    fs::write(&model, &stored)?;
+    for (i, update) in updates.iter().enumerate() {
+        main.push_str(&format!("\n\n{update}"));
+        check(&main, 2, i + 4, 3)?;
     }
 
-    fs::write(&model, format!("{types}\n\n{context}"))?;
+    fs::write(&model, format!("{stored}\n\n{context}"))?;
     fs::write(dir.path().join("web.yaml"), web)?;
-    check(&format!("{main}\n\n{platforms}"), 5, 2)?;
+    check(&format!("{main}\n\n{platforms}"), 2, 8, 3)?;
     for name in ["main.yaml", "model.yaml", "web.yaml"] {
         assert_eq!(
             read_yaml(&dir.path().join(name))?,
-            read_yaml(&Path::new("tutorial/coffee-card").join(name))?,
+            read_yaml(&Path::new("tutorial/matchday").join(name))?,
             "Tutorial differs from {name}"
         );
     }

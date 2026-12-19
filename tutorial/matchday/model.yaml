@@ -1,0 +1,36 @@
+types:
+  CompetitionId: {type: string, minLength: 1}
+  MatchId: {type: string, minLength: 1}
+  Goals: {type: integer, minimum: 0}
+  Score:
+    type: object
+    required: [revision, status, clock, home, away, notice]
+    additionalProperties: false
+    properties:
+      revision: {type: integer, minimum: 1}
+      status: {enum: [live, finished]}
+      clock: {type: string, minLength: 1}
+      home: {$ref: '#/$defs/Goals'}
+      away: {$ref: '#/$defs/Goals'}
+      notice: {enum: [null, goal, goal-ruled-out]}
+  Match:
+    type: object
+    required: [competition, id, homeTeam, awayTeam, score]
+    properties:
+      competition: {$ref: '#/$defs/CompetitionId'}
+      id: {$ref: '#/$defs/MatchId'}
+      homeTeam: {type: string, minLength: 1}
+      awayTeam: {type: string, minLength: 1}
+      score: {$ref: '#/$defs/Score'}
+  Receipt: {enum: [applied, duplicate]}
+
+storage:
+  resources: [Match]
+  keys: {Match: [competition, id]}
+
+services:
+  scores: Keep the latest accepted score for each match.
+
+context:
+  selectedCompetition: {type: CompetitionId, supplied_by: The competition picker or saved URL.}
+  selectedMatch: {type: MatchId, supplied_by: The selected row or saved URL.}

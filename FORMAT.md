@@ -10,7 +10,7 @@ The first version is `idle-spec/0.1`. The required top-level `format` identifies
 
 | Document | Header | Example |
 |---|---|---|
-| Product or self-contained export | `format: idle-spec/0.1/product` | [Coffee Card](tutorial/coffee-card/main.yaml) |
+| Product or self-contained export | `format: idle-spec/0.1/product` | [Matchday](tutorial/matchday/main.yaml) |
 | Workspace manifest | `format: idle-spec/0.1/workspace` | [Five open-source products](examples/open-source.yaml) |
 | Shared module | `format: idle-spec/0.1/module` | [Kubernetes label selectors](workspaces/kubernetes/modules/labels.yaml) |
 
