@@ -61,7 +61,7 @@ fn grammar_outputs_match_the_source() -> Result<()> {
 }
 
 #[test]
-fn guide_yaml_matches_the_compiler_and_eventbrite() -> Result<()> {
+fn guide_yaml_matches_the_compiler_and_product_examples() -> Result<()> {
     fn examples(markdown: &str) -> Result<Vec<Value>> {
         markdown
             .split("```yaml\n")
@@ -77,15 +77,20 @@ fn guide_yaml_matches_the_compiler_and_eventbrite() -> Result<()> {
     // FORMAT.md quotes parts of the same documents that `spec check examples` validates.
     let main = read_yaml(Path::new("examples/eventbrite/main.yaml"))?;
     let web = read_yaml(Path::new("examples/eventbrite/web.yaml"))?;
-    let flow = &main["features"]["get-and-manage-tickets"]["flows"]["buy-ticket"];
-    let sources = [&main, flow, &web["flows"]["buy-ticket"]];
+    let compose = read_yaml(Path::new("examples/docker-compose/main.yaml"))?;
+    let sources = [
+        &main,
+        &main["features"]["get-and-manage-tickets"]["flows"]["buy-ticket"],
+        &web["flows"]["buy-ticket"],
+        &compose["features"]["resolve-project"]["flows"]["validate-wait-timeout"],
+    ];
     for excerpt in examples(include_str!("../FORMAT.md"))? {
         let fields = excerpt.as_object().expect("expected a YAML mapping");
         assert!(
             sources.iter().any(|source| fields
                 .iter()
                 .all(|(key, value)| source.get(key) == Some(value))),
-            "FORMAT.md differs from Eventbrite: {excerpt}"
+            "FORMAT.md differs from the product examples: {excerpt}"
         );
     }
     Ok(())

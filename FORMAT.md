@@ -11,8 +11,11 @@ Start with the [drafting checklist](README.md#checklist-for-drafting-a-new-spec)
 | `format` | `spec/product` |
 | `product` | A `name`, a `purpose` and at least one role in `roles`. |
 | `features` | At least one feature. Each needs a `goal` and at least one flow, declared in `flows` or shared through `uses`. |
+| `contracts` | Optional [shared action contracts](#shared-action-contracts) for signatures and rules. |
+| `model` | Optional [types, storage, services, context, sources and notes](#shared-model), inline or in a file. |
+| `platforms` | Optional [screen and navigation mappings](#platform-mapping) for each platform. |
 
-Keep flow, action and check IDs unique across the product. Step IDs only need to be unique within their flow.
+Use one YAML document per file and unique string keys. A flow ID must be unique across the product. The same rule applies separately to action IDs and check IDs. Step IDs only need to be unique within their flow.
 
 ### Human notes and locks
 
@@ -29,7 +32,7 @@ Define each role once in `product.roles`. A role can represent a person, team or
 
 ## Flows and steps
 
-A flow needs `as`, a `story` and at least one step or check. This excerpt from `buy-ticket` in [main.yaml](examples/eventbrite/main.yaml) shows all three ways to write a step.
+A flow needs `as`, a `story` and at least one step or check. This excerpt from [Eventbrite’s `buy-ticket`](examples/eventbrite/main.yaml#L69-L87) shows a sentence, an action call and a flow call.
 
 ```yaml
 as: attendee
@@ -52,11 +55,13 @@ steps:
       inputs: {order: {step: order, path: /id}}
 ```
 
-Give each step one ID. Write a sentence, call an action with `perform` or call another flow with `use`. Add `when` for a condition or `intent` to explain a call. Flow calls cannot form cycles.
+Give each step one ID. A structured step can describe an `intent` on its own or call an action with `perform` or a flow with `use`. Both calls accept optional `intent`, `inputs` and `expect`. Use `when` to describe a condition in words. The compiler does not evaluate it.
+
+Use `uses` on a feature to list flows declared elsewhere. Membership leaves each flow’s original checks and roles in place. A step with `use` calls the flow and can consume its exported result. Flow calls cannot form cycles.
 
 ## Actions
 
-Declare an action once under a flow’s `actions`. Any flow can call it by ID. Every action needs a `kind` and a `result`.
+Declare an action once under a flow’s `actions`. Other flows can call it by ID. Every action needs a `kind` and a `result`, declared locally or inherited through `extends`.
 
 | Field | Eventbrite’s `scanTicket` | Meaning |
 |---|---|---|
@@ -67,7 +72,7 @@ Declare an action once under a flow’s `actions`. Any flow can call it by ID. E
 | `errors` | `{already_used: scanTicket-already-used}` | Each error maps to a check that applies to the action. |
 | `changes` | `Ticket.used` goes from `false` to `true`. | What the command changes. Use `from: null` for creation. |
 
-The compiler checks each `perform` step against `allow` when present. The application enforces permissions at runtime.
+The compiler checks each `perform` step against `allow` when present. The application enforces permissions at runtime. A flow or action can name a `service` declared in `model.services`.
 
 ### Shared action contracts
 
@@ -99,18 +104,18 @@ Each contract check is declared once with a product-wide ID. It applies to every
 
 ## Checks
 
-Write the expected outcome as a sentence or use `expect` with optional `when`, `basis` and `metric`. The compiler records conditions and metrics without evaluating them.
+Declare a rule as a sentence or a mapping with an `expect` sentence and optional `when`, `basis`, `metric` and `links`. The compiler records conditions and metrics without evaluating them. On a [call](#2-select-an-outcome-per-call), `expect` selects an outcome for that one step.
 
 | Declare a check on | Where it applies |
 |---|---|
 | Product | Every feature, flow and action. |
-| Feature | Its own flows and their actions. |
+| Feature | Flows declared in that feature and their actions. |
 | Flow | The flow and, by default, all its actions. |
 | Contract | Each action that selects it through `extends` or `with`, including indirectly. |
 
-An action’s `checks` list replaces the default flow checks. It can select IDs from anywhere in the product. Use `checks: []` to keep only product and feature checks. Calling the action elsewhere leaves its checks unchanged.
+An action’s `checks` list replaces the default flow checks. It can select IDs from anywhere in the product. With `checks: []`, the action drops the flow defaults and keeps product, feature and inherited contract checks. Calling the action elsewhere leaves its checks unchanged.
 
-Set `basis` to `observed` for something you saw, `proposed` for a design choice or `documented` for a published rule. A documented check needs a source in `model.sources` with a `url` and the check ID in `supports`.
+Set `basis` to `observed` for something you saw, `proposed` for a design choice or `documented` for a published rule. A documented check needs a source in `model.sources` with a `title`, a `url` and the check ID in `supports`. Omit the source’s own `basis` or set it to `documented`.
 
 ### Direct source links
 
@@ -136,11 +141,19 @@ Add these fields only where the connection matters. [Eventbrite](examples/eventb
 
 ### 1. Bind inputs and export a result
 
-Both `perform` and `use` can supply any subset of their callee’s named inputs. Omitted arguments stay unspecified. A reference starts at a typed input of this flow (`input`) or an earlier call in this flow (`step`). An optional `path` is a JSON Pointer. For instance, `/items/0/id` selects the first item’s ID. Escape a slash as `~1` and a tilde as `~0`. Omit the path to pass the entire value, including a large table or array.
+An action or flow declares `inputs` as names and types. A `perform` or `use` step can supply any subset of those names, including inputs an action inherits from contracts. For each argument you supply, choose one form.
 
-Use `value` for a concrete example. The compiler validates each literal against the destination type, including constraints on objects and arrays. For example, `inputs: {seconds: {value: 0}, comparison: {value: LT}}` fixes both arguments for that call. An explicit `{value: null}` requires a nullable parameter. A literal cannot also specify a reference or a path.
+| Binding | Value passed to the call |
+|---|---|
+| `{input: ticket}` | The current flow’s `ticket` parameter. |
+| `{step: admit, path: /id}` | The `id` field from an earlier call in the same flow. |
+| `{value: 0}` | A literal checked against the destination schema. Scalars, arrays, objects and null are allowed when the schema accepts them. |
 
-A flow exports one unconditional call by local step ID. A caller sees only this result. The compiler infers its type through nested `use` calls, even across forward declarations. It puts the inferred `result` in the indexed view and preserves the source in portable exports. A call guarded with `when` can feed another step with the identical guard. A call expecting an error or unsuccessful completion supplies no result.
+The optional `path` on `input` or `step` is a JSON Pointer. For instance, `/items/0/id` selects the first item’s ID. Escape a slash as `~1` and a tilde as `~0`. Omit the path to pass the whole value. A `value` binding takes no path.
+
+Omitting an argument leaves it unspecified. An explicit `{value: null}` passes null and requires a nullable type. The [runner’s `reuse-workspace` flow](examples/github-actions-runner/main.yaml#L978-L990) uses null to represent a missing cleanup setting. Its [`Clean` type](examples/github-actions-runner/model.yaml#L48-L50) accepts strings and null.
+
+Use `returns` to export the result of one unconditional call by local step ID. Without `returns`, the flow exports no value. The compiler infers the type through nested `use` calls, even across forward declarations. It puts the inferred `result` in the indexed view and preserves the source in portable exports. A call guarded with `when` can feed another step with the identical guard. A call expecting an error or `success: false` supplies no result.
 
 Named values match by name. For inline fields, the compiler recognizes equal schemas and simple primitive widening, including integer to number. Prefer a shared `$ref` for constrained types. Paths follow local references, declared properties including `allOf`, and homogeneous arrays. The compiler checks the selected type. Optional field presence, index bounds, union narrowing and arbitrary JSON Schema implication remain outside this check.
 
@@ -153,11 +166,32 @@ Named values match by name. For inline fields, the compiler recognizes equal sch
 | `expect: {error: already_used}` | Select one declared error code of the called action. A child flow has no implicit error interface. |
 | `expect: {check: isolated}` | Select one effective check of this action or flow, including inherited checks. |
 
-Choose at most one. Every other inherited rule still applies. A check on a child action stays local unless the flow itself declares or inherits it.
+Choose at most one outcome. Selecting a check leaves the other rules in force. A caller using `use` can select only checks the child flow declares or inherits.
+
+In Docker Compose’s [`validate-wait-timeout` flow](examples/docker-compose/main.yaml#L670-L682), the same query handles both sides of a boundary.
+
+```yaml
+as: operator
+story: Find the lower bound for the up command's wait timeout.
+when: All other options have their default values.
+steps:
+  - negative:
+      perform: validateUp
+      inputs: {wait-timeout: {value: -1}}
+      expect: {error: negative_wait_timeout}
+  - zero:
+      perform: validateUp
+      inputs: {wait-timeout: {value: 0}}
+      expect: {success: true}
+```
+
+The [`upCompatibility` contract](examples/docker-compose/main.yaml#L36-L42) gives `wait-timeout` the type `Integer` so both calls are valid. [`validateUp`](examples/docker-compose/main.yaml#L660-L668) maps `negative_wait_timeout` to the `up-timeout` check. The compiler checks the arguments and error name.
+
+The [Compose probe](tools/probes/wait_timeout.go) runs the validator with the default options and again with [conflicting flags](examples/docker-compose/main.yaml#L684-L706). With those flags, zero passes the timeout check and the call fails with `attached_wait`.
 
 ### 3. Identify records and describe changes
 
-Only commands can describe changes. For a single key declared in `storage.keys` or the default `storage.key`, use `target: {input: ticket}`. For a compound key, supply each part exactly once, for example `target: {keys: {shop: {input: store}, sku: {input: item, path: /sku}}}`. Omit the target for an unspecified record.
+Declare `changes` on a command. Each change names an `entity` in `model.storage.resources`. For a single key declared in `storage.keys` or the default `storage.key`, use `target: {input: ticket}`. For a compound key, supply each part exactly once, for example `target: {keys: {shop: {input: store}, sku: {input: item, path: /sku}}}`. Omit the target for an unspecified record.
 
 Retain `from` and `to` for a literal transition. Alternatively name a `field` and one operation. `set` assigns a compatible value, `increment` and `decrement` take a numeric delta, and `add` and `remove` take one compatible array element. Operands and keys reference this command’s inputs and may select a path. For example, `{entity: Item, field: count, increment: {input: order, path: /quantity}}` describes a repeatable rule. Use `when` and checks to qualify the rule. No records, executions, clocks or arithmetic results are stored by the compiler.
 
@@ -222,4 +256,4 @@ implements:
   buy-ticket: {choose: 1, order: 3}
 ```
 
-Use `bindings` to connect a control to an action or run a query on screen load. Each input must match the type of its slot in `model.context`.
+Use `bindings` to connect a control to an action or run a query on screen load. A screen binding must map every action input to a slot of the same type in `model.context`. For example, [Eventbrite on iOS](examples/eventbrite/ios.yaml#L72) names a slot directly with `inputs: {order: retrieveTicketOrder}`. The three [argument forms](#1-bind-inputs-and-export-a-result) apply to `perform` and `use` steps.

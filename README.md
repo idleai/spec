@@ -4,7 +4,7 @@
 
 Each blueprint should capture as much product behavior as possible in files you can review without running the application. In `main.yaml`, flows describe what each role does and define the actions that read or change state. An optional [shared model](FORMAT.md#shared-model) defines types, storage, services, context and sources. Write these fields under `model` or point to a separate file with `model: {file: model.yaml}`.
 
-The CLI validates blueprints. The [Rust library](src/lib.rs) also supports dependency analysis and self-contained exports.
+The CLI checks structure, references, permissions and types without running the product. The [Rust library](src/lib.rs) also traces dependencies and exports self-contained packages.
 
 In this small version of [Eventbrite’s ticket flow](examples/eventbrite/main.yaml), an attendee looks up a ticket by order ID. The `retrieveTicket` query inherits the flow’s `matching-ticket` check. Save the block as `my-product/main.yaml`.
 
@@ -22,11 +22,15 @@ features:
       retrieve-ticket:
         as: attendee
         story: Find an upcoming order and open the admission code for its ticket.
+        inputs: {order: Id}
+        returns: finish
         steps:
           - start: Open the upcoming tickets list.
           - finish:
               intent: Read the ticket with its admission code.
               perform: retrieveTicket
+              inputs: {order: {input: order}}
+              expect: {check: matching-ticket}
         checks:
           matching-ticket: The code belongs to the selected event and ticket type.
         actions:
@@ -43,29 +47,37 @@ model:
 
 ## Check a specification
 
-`spec check <path>` takes one YAML entry or directory. For a directory it looks for `workspace.yaml` and `main.yaml` recursively. Each workspace member is checked once with the modules selected by its manifest. Each valid package gets a summary of its features, flows and actions.
+`spec check <path>` takes a product or workspace `.yaml` file, or a directory. It searches directories recursively for `workspace.yaml` and `main.yaml`. Pass a differently named manifest such as [`examples/open-source.yaml`](examples/open-source.yaml) directly. Each valid product gets a summary of its features, flows and actions.
 
 Use stable Rust 1.89 or later and a native linker. The [15 examples](examples/README.md) include ten visual products with web and iOS screens and [five non-visual products](examples/README.md#non-visual-products) with flows and a shared model. From the repository root, check a single product or the whole collection.
 
 ```sh
 cargo run --locked -- check examples/eventbrite/main.yaml
-cargo run --locked -- check examples/docker-compose
+cargo run --locked -- check examples/open-source.yaml
 cargo run --locked -- check examples
 ```
 
-In Eventbrite’s [`check-in-ticket` flow](examples/eventbrite/main.yaml), `scanTicket` allows staff to admit a ticket holder. The action connects a second scan’s `already_used` error to the check that prevents a second admission.
+In Eventbrite’s [`check-in-ticket` flow](examples/eventbrite/main.yaml#L274-L313), staff scan the same ticket twice. The second call takes the ticket ID from the first result and expects the `already_used` error. The `scanTicket` command identifies the ticket it changes and sets its `used` field to `true`.
 
-In Docker Compose’s [`wait-for-database` flow](examples/docker-compose/main.yaml), Compose reads the database health and decides whether to wait, proceed or fail startup. The [model](examples/docker-compose/model.yaml) links those checks to the implementation and its tests.
+### Five open-source products
 
-A [typed call](FORMAT.md#typed-calls) can bind a literal input, pass part of a result to the next step, specify a local outcome and identify the record a command changes. These annotations are optional.
+The [five reviewed specs](examples/README.md#non-visual-products) contain **67 features, 544 flows, 459 actions and 652 distinct checks**. Each product’s `main.yaml` includes the reviewed changes from the latest [source reconciliation](#reconcile-from-source).
 
-The [Phase 1–3 comparison](examples/PHASES.md) follows five open-source products through 524 reviewed flows and 3,535 interface entries. It includes the [baseline review](examples/ANALYSIS.md), repeated compiler experiments and instructions for generating the expanded YAML packages from pinned source.
+| Product | Behavior to follow |
+|---|---|
+| [Docker Compose](examples/docker-compose/main.yaml#L670-L706) | With several conflicting flags, Compose reports a negative timeout first. At zero, it reports the attachment conflict. |
+| [Redis](examples/redis/main.yaml#L1043-L1059) | Subtracting one from an out-of-range balance fails and leaves the stored string intact. |
+| [pandas](examples/pandas/main.yaml#L1017-L1046) | A many-to-one join rejects duplicate customer IDs. The retry uses a corrected table. |
+| [Kubernetes](examples/kubernetes/main.yaml#L798-L831) | A scale wait can finish when another writer changes the desired count, even if the rollout is incomplete. |
+| [GitHub Actions runner](examples/github-actions-runner/main.yaml#L2189-L2196) | The runner reads a multiline value even when the closing delimiter has no trailing newline. |
+
+The [original Phase 1–3 study](examples/PHASES.md) explains the grammar experiments. The separate [interface inventory](examples/reconciliation/README.md#expand-the-typed-interfaces) covers 3,535 entries and distinguishes related checks from checks that actually apply to each action.
 
 ## Author a product
 
 Imagine a café that gives customers one stamp per paid order. Sometimes the register retries a request after a timeout. How do you make sure the same order never earns two stamps?
 
-Create a `coffee/` directory at the repository root and save this as `coffee/main.yaml`. The `stampOrder` command inherits the flow’s `one-per-order` check. Only a barista can perform it. The inline model defines its input and result types.
+Create a `coffee/` directory at the repository root and save this as `coffee/main.yaml`. The `stampOrder` command inherits the flow’s `one-per-order` check. Both [typed calls](FORMAT.md#typed-calls) pass the same literal order ID and expect the same stamp count.
 
 ```yaml
 format: spec/product
@@ -80,10 +92,17 @@ features:
     flows:
       earn-stamp:
         as: barista
-        story: Scan a receipt and show the customer their stamp count.
+        story: Retry a paid order after the register loses the first response.
+        when: The card is empty and order A42 has been paid.
         steps:
-          - scan: Read the order ID from the receipt.
-          - stamp: {perform: stampOrder}
+          - stamp:
+              perform: stampOrder
+              inputs: {order: {value: A42}}
+              expect: {result: 1}
+          - retry:
+              perform: stampOrder
+              inputs: {order: {value: A42}}
+              expect: {result: 1}
         checks:
           one-per-order: Scanning the same receipt again leaves the count unchanged.
         actions:
@@ -104,7 +123,7 @@ Check the package from the repository root.
 cargo run --locked -- check coffee
 ```
 
-The summary should report one feature, one flow and one action. See the [format guide](FORMAT.md) for separate model files and platform mappings.
+The summary should report one feature, one flow and one action. Try changing the second result to `-1`. The compiler rejects it because `StampCount` has a minimum of zero. A result of `2` would pass the type check even though it violates the rule. Verifying the count requires running the implementation.
 
 When actions in different flows follow a common rule, [share an action contract](FORMAT.md#shared-action-contracts) with `extends` and `with`. The [Redis example](tools/reuse/redis/main.yaml) distinguishes an absent key from an empty position.
 
@@ -125,7 +144,11 @@ The separate [spec-mobbin crate](crates/mobbin/README.md) turns authorized Mobbi
 
 ## Reconcile from source
 
-The [spec-reconciler crate](crates/reconciler/README.md) reads pinned Git checkouts and can replay a run offline. For each product in the [open-source workspace](examples/open-source.yaml), it starts with a user goal, proposes a rule across declarations and searches for counterexamples before adding a check. See the [Docker Compose walkthrough](examples/docker-compose/README.md) or [replay the five-product review](examples/reconciliation/README.md). Source links measure how much production code a reader can reach from a spec.
+The [spec-reconciler crate](crates/reconciler/README.md) reads pinned Git checkouts, proposes rules for a user goal and searches for counterexamples. The default [`decisions-v3` strategy](crates/reconciler/README.md#typed-cases) can propose a call with concrete inputs and an expected outcome alongside a check. The compiler validates each proposed edit before publication.
+
+The [five-product review](examples/reconciliation/README.md#typed-cases-from-pr-6) maps all 45 proposals to the checks in the primary examples. We folded 18 proposals into existing checks and added 27 distinct checks, 11 flows and one query.
+
+To reproduce the proposals before human review, follow the [offline replay instructions](examples/reconciliation/README.md#reproduce-the-generated-proposals). Use `--replay v3` for typed cases or `--replay v2` for the earlier check-only run.
 
 ## Change the grammar
 
@@ -140,7 +163,7 @@ The generator supports the CDDL constructs used here, including named group choi
 | Library | Decision | Reason |
 |---|---|---|
 | [cddl-cat](https://docs.rs/cddl-cat/latest/cddl_cat/ast/) | Build time | Parses the CDDL once for both the [JSON Schema](codegen/schema.rs) and [Swift-style grammar](codegen/swift.rs) generators. |
-| [jsonschema](https://docs.rs/jsonschema/latest/jsonschema/) | Compiler | Validates documents against the generated Draft 2020-12 schema and state changes against the declared field types. Format checks are enabled. External file and network resolution are disabled. |
+| [jsonschema](https://docs.rs/jsonschema/latest/jsonschema/) | Compiler | Validates documents against the generated Draft 2020-12 schema and checks literal inputs, expected results and field transitions against declared types. Format checks are enabled. External file and network resolution are disabled. |
 | [petgraph](https://docs.rs/petgraph/latest/petgraph/algo/fn.toposort.html) | Compiler | The [flow graph](src/graph.rs) uses topological sorting to detect cycles and depth-first search to find callers and dependencies. |
 | [Salsa](https://docs.rs/salsa/latest/salsa/) | Revisit for an editor or watch mode | Incremental queries can reuse results across edits. A single CLI run offers little reuse. |
 | [Oxigraph](https://docs.rs/oxigraph/latest/oxigraph/) | Revisit for a shared RDF catalog | SPARQL could join products and external vocabularies once packages have stable identities and an RDF mapping. |
@@ -148,7 +171,7 @@ The generator supports the CDDL constructs used here, including named group choi
 
 ## Tests
 
-`cargo test --locked` checks the [15 product packages](examples/README.md), compiles each YAML example in this README and compares the [format guide](FORMAT.md) excerpts with Eventbrite. Use `--workspace` to include Mobbin capture and source reconciliation.
+`cargo test --locked` checks the [15 product packages](examples/README.md), compiles each YAML example in this README and compares the [format guide](FORMAT.md) YAML excerpts with Eventbrite and Docker Compose. Use `--workspace` to include Mobbin capture and source reconciliation.
 
 ```sh
 cargo test --locked --workspace
