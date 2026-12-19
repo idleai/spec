@@ -418,6 +418,16 @@ fn reviewed_boundaries_are_part_of_the_typed_calls() -> anyhow::Result<()> {
     assert_eq!(cases[0]["expect"]["error"], "negative_wait_timeout");
     assert_eq!(cases[1]["inputs"]["wait-timeout"]["value"], 0);
     assert_eq!(cases[1]["expect"]["success"], true);
+    let conflicts = &compose.view()["flows"]["prioritize-up-conflicts"]["steps"];
+    for (i, timeout, error) in [(0, -1, "negative_wait_timeout"), (1, 0, "attached_wait")] {
+        let inputs = &conflicts[i]["inputs"];
+        assert_eq!(inputs["wait-timeout"]["value"], timeout);
+        assert_eq!(inputs["wait"]["value"], true);
+        assert_eq!(inputs["attach"]["value"], json!(["web"]));
+        assert_eq!(inputs["force-recreate"]["value"], true);
+        assert_eq!(inputs["no-recreate"]["value"], true);
+        assert_eq!(conflicts[i]["expect"]["error"], error);
+    }
     Ok(())
 }
 

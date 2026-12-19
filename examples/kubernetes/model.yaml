@@ -291,6 +291,7 @@ types:
     properties:
       namespace: {$ref: '#/$defs/Namespace'}
       name: {$ref: '#/$defs/Name'}
+      defaultsAnnotation: {type: string}
       regular: {type: array, items: {$ref: '#/$defs/ContainerBudget'}}
       init: {type: array, items: {$ref: '#/$defs/ContainerBudget'}}
       hugepages2Mi: {$ref: '#/$defs/ResourcePair'}

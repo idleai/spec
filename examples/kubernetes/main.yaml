@@ -464,9 +464,14 @@ features:
             basis: documented
           replace-seen:
             when: Replace and a prior Job is active.
-            expect: Request deletion of active Jobs before creating a replacement. A failure to delete stops this
-              pass.
+            expect: Request deletion of active Jobs before creating a replacement. If a deletion
+              fails, stop this pass without launching a Job. Keep the failed and unvisited Jobs
+              in the active list and try to save the earlier successful removals.
             basis: documented
+            links:
+              - code: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/pkg/controller/cronjob/cronjob_controllerv2.go#L611-L622
+              - code: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/pkg/controller/cronjob/cronjob_controllerv2.go#L771-L782
+              - code: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/pkg/controller/cronjob/cronjob_controllerv2.go#L242-L253
           skip-before-concurrency:
             when: A scheduled time is past its starting deadline or the CronJob already handled it.
             expect: Skip it before applying Forbid or Replace. A missed deadline takes priority and
@@ -808,6 +813,16 @@ features:
               writer changes the desired count. Neither outcome guarantees that the replicas are
               updated or available.
             basis: proposed
+          scale-wait-timeout:
+            when: The desired replica count stays at the requested count but the reported count
+              differs on every poll.
+            expect: Keep polling. If the wait reaches its deadline without another error, report
+              a timeout.
+            basis: proposed
+            links:
+              - code: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/staging/src/k8s.io/kubectl/pkg/scale/scale.go#L196-L200
+              - code: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/staging/src/k8s.io/kubectl/pkg/scale/scale.go#L212-L215
+              - code: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/staging/src/k8s.io/kubectl/pkg/scale/scale.go#L204-L211
         actions:
           scaleWaitComplete:
             kind: query
@@ -1106,6 +1121,18 @@ features:
             expect: Ordered scale-down starts at the highest ordinal. The default claim policy retains the removed
               member’s claims.
             basis: documented
+          claims-before-removal:
+            when: Scaling a StatefulSet down leaves Pods outside the new ordinal range.
+            expect: Check every departing Pod’s claims against the retention policy. Complete all
+              required adjustments before deleting any of those Pods. If a check or update fails,
+              defer deletion and keep adjustments already made.
+            basis: proposed
+            links:
+              - code: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/pkg/controller/statefulset/stateful_set_control.go#L649-L657
+              - code: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/pkg/controller/statefulset/stateful_set_control.go#L551-L561
+              - code: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/pkg/controller/statefulset/stateful_set_control.go#L566-L576
+              - code: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/pkg/controller/statefulset/stateful_set_control.go#L582
+              - code: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/pkg/controller/statefulset/stateful_set_control.go#L585-L596
         actions:
           shrinkSet:
             kind: command
@@ -2022,8 +2049,13 @@ features:
               NodePort address range includes loopback.
             expect: Localhost accepts TCP only with eligible endpoints. With externalTrafficPolicy
               Local they must be local. UDP and SCTP are rejected. A wildcard range alone does not
-              enable this behavior.
+              enable this behavior. If no configured range matches the proxy’s address family,
+              use that family’s wildcard. A loopback range in the other family does not count.
             basis: proposed
+            links:
+              - code: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/pkg/proxy/util/nodeport_addresses.go#L52-L63
+              - code: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/pkg/proxy/util/nodeport_addresses.go#L75-L78
+              - code: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/pkg/proxy/nftables/proxier.go#L301-L303
         actions:
           allocateNodePort:
             kind: command
@@ -2616,10 +2648,22 @@ features:
             expect: Report the field conflict.
             basis: documented
           applyset-manager:
-            when: A caller specifies --field-manager for kubectl apply.
-            expect: The supplied name overrides the default for applied objects. When kubectl writes
-              the ApplySet parent, its manager is still the tooling name followed by -applyset.
+            when: The caller runs kubectl apply.
+            expect: Default to kubectl for server-side apply and kubectl-client-side-apply for
+              client-side apply. An explicit --field-manager overrides this for applied objects.
+              The ApplySet parent still uses the tooling name followed by -applyset.
             basis: proposed
+            links:
+              - code: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/staging/src/k8s.io/kubectl/pkg/cmd/apply/apply.go#L1113-L1124
+              - code: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/staging/src/k8s.io/kubectl/pkg/cmd/apply/apply.go#L1086-L1095
+          applyset-parent-conflict:
+            when: An update to the ApplySet parent reports a conflict.
+            expect: Retry the same parent update once with conflicts forced. Return any error
+              from the retry. Other initial errors do not trigger this retry.
+            basis: proposed
+            links:
+              - code: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/staging/src/k8s.io/kubectl/pkg/cmd/apply/applyset.go#L444-L453
+              - code: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/staging/src/k8s.io/kubectl/pkg/cmd/apply/applyset.go#L465-L475
         actions:
           applyObject:
             kind: command
@@ -2951,6 +2995,15 @@ features:
         checks:
           preserve-requests: {basis: documented, expect: Copy each missing request or limit independently. Preserve explicit values for the same resource.}
           explain-defaults: {basis: documented, expect: Annotate the Pod with the affected containers and resources when defaults are applied.}
+          defaults-annotation:
+            when: The Pod already has a LimitRanger annotation.
+            expect: Replace it with the resources and ordinary or init containers that received
+              defaults in this pass. If no values were missing, preserve the existing annotation.
+            basis: proposed
+            links:
+              - code: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/plugin/pkg/admission/limitranger/admission.go#L325-L330
+              - code: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/plugin/pkg/admission/limitranger/admission.go#L333-L338
+              - code: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/plugin/pkg/admission/limitranger/admission.go#L307-L315
         actions:
           mergeDefaults: {kind: query, inputs: {pod: PodBudget, defaults: ContainerDefaults}, result: PodBudget}
 

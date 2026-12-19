@@ -140,7 +140,7 @@ pandas.DataFrame.mean	frame	self,axis,skipna,numeric_only,kwargs	-
 pandas.DataFrame.median	frame	self,axis,skipna,numeric_only,kwargs	-
 pandas.DataFrame.melt	frame	self,id_vars,value_vars,var_name,value_name,col_level,ignore_index	unpivot-scores
 pandas.DataFrame.memory_usage	frame	self,index,deep	-
-pandas.DataFrame.merge	frame	self,right,how,on,left_on,right_on,left_index,right_index,sort,suffixes,copy,indicator,validate	missing-key duplicate unmatched merge-cardinality
+pandas.DataFrame.merge	frame	self,right,how,on,left_on,right_on,left_index,right_index,sort,suffixes,copy,indicator,validate	missing-key duplicate unmatched merge-cardinality duplicate-missing-ids
 pandas.DataFrame.min	frame	self,axis,skipna,numeric_only,kwargs	-
 pandas.DataFrame.mod	frame	self,other,axis,level,fill_value	-
 pandas.DataFrame.mode	frame	self,axis,numeric_only,dropna	-
@@ -1310,7 +1310,7 @@ pandas.api.typing.Window.var	window	self,ddof,numeric_only,kwargs	-
 pandas.array	arrays	data,dtype,copy	-
 pandas.arrays.ArrowExtensionArray	arrays	values	-
 pandas.arrays.ArrowStringArray	arrays	values,dtype	-
-pandas.arrays.BooleanArray	arrays	values,mask,copy	unknown-and unknown-or unknown-xor incompatible-date-mask date-error-first
+pandas.arrays.BooleanArray	arrays	values,mask,copy	unknown-and unknown-or unknown-xor incompatible-date-mask date-error-first boolean-scalar
 pandas.arrays.DatetimeArray	arrays	data,dtype,freq,copy	-
 pandas.arrays.FloatingArray	arrays	values,mask,copy	-
 pandas.arrays.IntegerArray	arrays	values,mask,copy	-
@@ -1441,7 +1441,7 @@ pandas.isnull	general_functions	obj	-
 pandas.json_normalize	io	data,record_path,meta,meta_prefix,record_prefix,errors,sep,max_level,dtype	flatten-records flatten-records-keyerror
 pandas.lreshape	general_functions	data,groups,dropna	-
 pandas.melt	general_functions	frame,id_vars,value_vars,var_name,value_name,col_level,ignore_index	-
-pandas.merge	general_functions	left,right,how,on,left_on,right_on,left_index,right_index,sort,suffixes,copy,indicator,validate	missing-key duplicate unmatched origin find-unmatched merge-cardinality
+pandas.merge	general_functions	left,right,how,on,left_on,right_on,left_index,right_index,sort,suffixes,copy,indicator,validate	missing-key duplicate unmatched origin find-unmatched merge-cardinality duplicate-missing-ids
 pandas.merge_asof	general_functions	left,right,on,left_on,right_on,left_index,right_index,by,left_by,right_by,suffixes,tolerance,allow_exact_matches,direction	prior-only strict-prior match-prior-quote-valueerror
 pandas.merge_ordered	general_functions	left,right,on,left_on,right_on,left_by,right_by,fill_method,suffixes,how	-
 pandas.notna	general_functions	obj	-

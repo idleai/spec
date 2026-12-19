@@ -1,0 +1,371 @@
+{
+  "focus": [
+    "enrich-records",
+    "compare-unknown-masks",
+    "time-window",
+    "match-prior-quote",
+    "localize-times",
+    "filter-with-mask",
+    "skip-malformed-lines",
+    "count-orders"
+  ],
+  "revision": "d83b825eb8320af0bc7a7ba65df299a89f34ff87",
+  "package_sha256": "ef4e9d11fd41dba173818679b8c4eb51ec2b083529b7ced2d26540c7396357a7",
+  "responses_sha256": "b3a0d872139580623a62d4cd7eabdc668285a241a16b58d0e7dbb2ac2f07321e",
+  "seed_sha256": "1357cb7f8b89cd7fae7c8ce40ef01afb2adab10ea0266c9a164b7c0492523636",
+  "answers": {
+    "2dbc6990888f49e821a785a362d360f91cf7d5685e6dc0ce5a9c979f3ec714ce": {
+      "proposal": {
+        "rules": [
+          {
+            "id": "missing-key-validation-uniqueness",
+            "when": "The caller requests many_to_one validation and the right customer key contains repeated missing IDs.",
+            "expect": "Repeated missing IDs count as duplicate right keys, so MergeError is raised before a joined table is returned, even if orders also contain missing IDs.",
+            "support": [
+              [
+                7,
+                1982,
+                1986
+              ],
+              [
+                7,
+                2026,
+                2032
+              ],
+              [
+                6,
+                3087,
+                3096
+              ]
+            ],
+            "case": {
+              "perform": "leftMerge",
+              "values": {
+                "validate": "many_to_one"
+              },
+              "expect": {
+                "error": "MergeError"
+              }
+            }
+          }
+        ]
+      },
+      "prompt_tokens": 7751,
+      "completion_tokens": 4680,
+      "reasoning_tokens": 4559
+    },
+    "3542122faf11c9672636d010bec3333e5ffd3d7cbef94e9f4372172e5c8be1fb": {
+      "proposal": {
+        "rules": []
+      },
+      "prompt_tokens": 7985,
+      "completion_tokens": 10050,
+      "reasoning_tokens": 10044
+    },
+    "58327291b420f7605da1c4f7644b4361290b88c640fb6dc2db4aa04018a37f07": {
+      "proposal": {
+        "reviews": [
+          {
+            "id": "dst-local-clock-policy",
+            "decision": "revise",
+            "challenge": "Rounding changes wall time even when no DST boundary is involved: a zoned 01:45 rounded to the hour becomes 02:00, so “unaffected readings keep their wall time” is false for rounding. It should mean they keep the time produced by localization or rounding, not the original wall time.",
+            "prediction": "Localizing 2015-03-29 02:30 in Europe/Warsaw with nonexistent='shift_forward' gives 03:00, while 03:30 keeps its wall time; the default nonexistent policy raises ValueError.",
+            "revision": {
+              "id": "dst-local-clock-policy",
+              "when": "Localizing wall-clock labels or rounding zoned timestamps on the local clock lands on a repeated or nonexistent time.",
+              "expect": "ambiguous resolves repeated times and nonexistent resolves skipped ones; the relevant default raises ValueError. Other results keep the wall time already produced: original for localization, rounded for rounding.",
+              "support": [
+                [
+                  2,
+                  1625,
+                  1636
+                ],
+                [
+                  2,
+                  1647,
+                  1653
+                ],
+                [
+                  2,
+                  1658,
+                  1668
+                ],
+                [
+                  9,
+                  2099,
+                  2104
+                ],
+                [
+                  9,
+                  2162,
+                  2165
+                ]
+              ]
+            }
+          }
+        ]
+      },
+      "prompt_tokens": 13719,
+      "completion_tokens": 3238,
+      "reasoning_tokens": 2977
+    },
+    "5c4183e2a623592cf6dea5761459649e08afa59fecbb4810aa6bc341f84bd997": {
+      "proposal": {
+        "reviews": [
+          {
+            "id": "object-boolean-mask-with-missing",
+            "decision": "drop",
+            "challenge": "The cited is_mask helper belongs to NDFrame.filter(cond=...), an alternative entry point, and only validates that an object mask with missing values may be passed. It does not establish selectMask acceptance or row-selection behavior. The cited GroupBy._apply_filter lines instead build a false mask and use where, so with dropna=False false positions remain as NaN rather than being removed; this contradicts using that excerpt to prove only true rows are selected.",
+            "prediction": ""
+          }
+        ]
+      },
+      "prompt_tokens": 12131,
+      "completion_tokens": 7097,
+      "reasoning_tokens": 6978
+    },
+    "5ef1ded017e91fcf71518837f984aeb747fc345109a668337fd0b4ba4b4b7961": {
+      "proposal": {
+        "rules": [
+          {
+            "id": "nullable-logic-unknown-precedence",
+            "when": "AND, OR, or XOR combines nullable Boolean masks or scalars, including unknown values.",
+            "expect": "AND: false overrides unknown; OR: true overrides unknown. Otherwise any unknown propagates. XOR propagates unknown whenever either side is unknown; without unknown, ordinary Boolean results apply.",
+            "support": [
+              [
+                2,
+                63,
+                74
+              ],
+              [
+                6,
+                118,
+                129
+              ],
+              [
+                7,
+                176,
+                187
+              ]
+            ]
+          },
+          {
+            "id": "nullable-logic-scalar-validation",
+            "when": "A nullable Boolean mask is combined with a scalar other than the missing value or a Boolean.",
+            "expect": "The operation raises TypeError regardless of mask length. A NumPy Boolean scalar is accepted and treated as a Boolean.",
+            "support": [
+              [
+                1,
+                420,
+                430
+              ],
+              [
+                3,
+                81,
+                87
+              ],
+              [
+                10,
+                95,
+                101
+              ],
+              [
+                12,
+                109,
+                115
+              ]
+            ]
+          }
+        ]
+      },
+      "prompt_tokens": 7642,
+      "completion_tokens": 7694,
+      "reasoning_tokens": 7509
+    },
+    "8507ce1ec292ff53829e5c1041bd778c8f8a76a7d5aaac1ea241df7d006a4892": {
+      "proposal": {
+        "rules": [
+          {
+            "id": "dst-local-clock-policy",
+            "when": "Wall-clock labels are localized, or zoned timestamps are rounded on their local clock, and a resulting reading is repeated or nonexistent.",
+            "expect": "Repeated readings follow ambiguous and nonexistent readings follow nonexistent; only affected readings change. Unaffected readings keep their wall time, and an unspecified policy raises ValueError.",
+            "support": [
+              [
+                2,
+                1616,
+                1622
+              ],
+              [
+                2,
+                1625,
+                1636
+              ],
+              [
+                2,
+                1647,
+                1653
+              ],
+              [
+                2,
+                1658,
+                1668
+              ],
+              [
+                9,
+                2162,
+                2165
+              ]
+            ]
+          }
+        ]
+      },
+      "prompt_tokens": 9538,
+      "completion_tokens": 5590,
+      "reasoning_tokens": 5465
+    },
+    "8dbe23a37f5f87442ad43e45cf610dc0ac185abd612393e15bff9e35ec357959": {
+      "proposal": {
+        "reviews": [
+          {
+            "id": "present-zero-counts",
+            "decision": "keep",
+            "challenge": "Checked boundaries: an empty string is not one of the listed missing markers and would still count, while all-missing amounts yield a count of zero rather than being excluded as a group.",
+            "prediction": "For one region whose amounts are 0, None, NaN, and pandas.NA, the group size is four and the amount count is one."
+          }
+        ]
+      },
+      "prompt_tokens": 12206,
+      "completion_tokens": 2065,
+      "reasoning_tokens": 1972
+    },
+    "97417f5edc45fce48fbfc5cfca197452a524d91f0814d8fb44a85034ff7a35c3": {
+      "proposal": {
+        "reviews": [
+          {
+            "id": "missing-key-validation-uniqueness",
+            "decision": "keep",
+            "challenge": "Boundary: with many_to_one, two missing order IDs on the left and only one missing customer ID on the right pass validation, because uniqueness is checked only on the right; the two orders then match that single missing customer.",
+            "prediction": "Even when no order ID is missing, two missing customer IDs on the right still make the right key non-unique and raise MergeError under many_to_one before any joined rows are returned."
+          }
+        ]
+      },
+      "prompt_tokens": 11921,
+      "completion_tokens": 4428,
+      "reasoning_tokens": 4316
+    },
+    "a050a48a224b590b8ed1cb4845e7568c3df56f39098777c5ece6cea5fa2d727a": {
+      "proposal": {
+        "rules": [
+          {
+            "id": "object-boolean-mask-with-missing",
+            "when": "A one-dimensional object Series is considered as a mask, possibly with missing entries.",
+            "expect": "Accept it only when every non-missing entry is boolean. Missing entries do not disqualify it, and only true entries select rows.",
+            "support": [
+              [
+                11,
+                44,
+                46
+              ],
+              [
+                11,
+                64,
+                65
+              ],
+              [
+                10,
+                1780,
+                1782
+              ]
+            ]
+          }
+        ]
+      },
+      "prompt_tokens": 8167,
+      "completion_tokens": 8676,
+      "reasoning_tokens": 8586
+    },
+    "a6db6b1515a4fe10ebdd1debff5defd92e0fcd617b2bb178c6ed0df79e5052bc": {
+      "proposal": {
+        "rules": []
+      },
+      "prompt_tokens": 8087,
+      "completion_tokens": 332,
+      "reasoning_tokens": 326
+    },
+    "aa83a59d1c1425a92dafb1ca829f83dd1e6c61a410ddaa848c8673501cffb1d9": {
+      "proposal": {
+        "reviews": [
+          {
+            "id": "nullable-logic-unknown-precedence",
+            "decision": "keep",
+            "challenge": "Boundary checked by reversing operands and placing the missing scalar on the left; the scalar/array branches swap operands without changing results. XOR has no short-circuit dominance: unknown dominates even beside True.",
+            "prediction": "AND of [True, False, missing] with [missing, True, False] yields [missing, False, False]."
+          },
+          {
+            "id": "nullable-logic-scalar-validation",
+            "decision": "keep",
+            "challenge": "Tried integer 1, floating NaN, and a zero-length mask: scalar validation still raises TypeError before Kleene evaluation. This applies to true scalars; a 0-d array is not the np.bool_ scalar handled here.",
+            "prediction": "OR of a two-element nullable Boolean mask with integer 1 raises TypeError; replacing 1 with np.bool_(False) yields [True, missing]."
+          }
+        ]
+      },
+      "prompt_tokens": 11864,
+      "completion_tokens": 4712,
+      "reasoning_tokens": 4513
+    },
+    "b5245dab02b4793b125c2fb9e42b06746dd991a5e6080b22b83e1bfd3d8a6de5": {
+      "proposal": {
+        "rules": []
+      },
+      "prompt_tokens": 7858,
+      "completion_tokens": 698,
+      "reasoning_tokens": 692
+    },
+    "c9e7f450a7db385e69bedd2d02baa337733d5c62452decd687f1bc7e38f14708": {
+      "proposal": {
+        "rules": [
+          {
+            "id": "present-zero-counts",
+            "when": "A region's amount is present, including zero, or is one of None, NaN, NaT or pandas.NA.",
+            "expect": "The amount count includes the present zero and excludes each recognized missing value.",
+            "support": [
+              [
+                13,
+                17205,
+                17215
+              ],
+              [
+                4,
+                2586,
+                2592
+              ]
+            ]
+          }
+        ]
+      },
+      "prompt_tokens": 7954,
+      "completion_tokens": 4609,
+      "reasoning_tokens": 4505
+    }
+  },
+  "reviewed_checks": {
+    "enrich-records.missing-key-validation-uniqueness": [
+      "duplicate-missing-ids"
+    ],
+    "compare-unknown-masks.nullable-logic-unknown-precedence": [
+      "unknown-and",
+      "unknown-or",
+      "unknown-xor"
+    ],
+    "compare-unknown-masks.nullable-logic-scalar-validation": [
+      "boolean-scalar"
+    ],
+    "localize-times.dst-local-clock-policy": [
+      "round-wall-time",
+      "localize-times-ambiguous"
+    ],
+    "count-orders.present-zero-counts": [
+      "count-vs-size"
+    ]
+  }
+}

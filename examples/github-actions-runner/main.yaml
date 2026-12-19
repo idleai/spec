@@ -66,6 +66,31 @@ features:
           evaluateCondition:
             extends: statusCondition
 
+      check-failure-policy:
+        as: runner
+        story: Decide whether to evaluate continue-on-error after the step ends.
+        inputs: {result: Status}
+        returns: decide
+        steps:
+          - decide:
+              perform: shouldEvaluateOverride
+              inputs: {result: {input: result}}
+              expect: {check: failure-policy-gate}
+        checks:
+          failure-policy-gate:
+            expect: Evaluate the expression only for a failed step. After success, cancellation or a
+              skipped step, preserve the result without evaluating even a faulty expression.
+            basis: proposed
+            links:
+              - code: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Runner.Worker/ExecutionContext.cs#L1426-L1435
+              - code: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Runner.Worker/StepsRunner.cs#L353-L355
+        actions:
+          shouldEvaluateOverride:
+            kind: query
+            allow: [runner]
+            inputs: {result: Status}
+            result: Flag
+
       record-failure:
         as: runner
         story: Record both the original failure and the result after applying continue-on-error.
@@ -94,6 +119,16 @@ features:
             expect: Keep the failure and report the expression error. The runner only tolerates the
               failure when the expression evaluates to true.
             basis: proposed
+          tolerated-failure-propagation:
+            when: A step failed and continue-on-error evaluated to true.
+            expect: Use its successful conclusion when updating the enclosing composite or job.
+              The original failure remains visible as the outcome but does not itself fail the
+              parent.
+            basis: proposed
+            links:
+              - code: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Runner.Worker/ExecutionContext.cs#L1444-L1448
+              - code: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Runner.Worker/Handlers/CompositeActionHandler.cs#L473-L477
+              - code: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Runner.Worker/StepsRunner.cs#L274-L279
         actions:
           completeFailedStep:
             kind: command
@@ -1349,9 +1384,16 @@ features:
             expect: The custom argument format must accept the generated file at {0}.
             basis: documented
           custom-shell-missing-slot:
-            when: A nonstandard shell template omits {0}.
-            expect: Reject the invalid shell option before executing the script.
+            when: The resolved argument format for a shell lacks {0}.
+            expect: Reject the option before executing the script. A bare built-in such as bash
+              supplies a default format. Explicit arguments such as bash --noprofile must
+              include the slot. The same validation applies to container hooks.
             basis: documented
+            links:
+              - code: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Runner.Worker/Handlers/ScriptHandler.cs#L208-L219
+              - code: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Runner.Worker/Handlers/ScriptHandler.cs#L224-L232
+              - code: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Runner.Worker/Handlers/ScriptHandler.cs#L243-L245
+              - code: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Runner.Worker/Container/ContainerHooks/ContainerHookManager.cs#L159-L168
           script-path:
             when: The shell template contains {0}.
             expect: For an action step, substitute the temporary script path as seen by the step host.
@@ -1364,6 +1406,16 @@ features:
             inputs: {template: Text}
             result: Flag
             errors: {missing_slot: custom-shell-missing-slot}
+
+      reject-shell-without-slot:
+        as: runner
+        story: Check an explicit bash argument list that omits the script path.
+        when: The host can locate bash.
+        steps:
+          - validate:
+              perform: validateShell
+              inputs: {template: {value: bash --noprofile}}
+              expect: {error: missing_slot}
 
       execute-process:
         as: runner
@@ -1920,9 +1972,14 @@ features:
             basis: documented
           post-once:
             when: Both the pre and main stages register cleanup for the same action.
-            expect: Keep the first registration and its condition. Embedded actions track registrations
-              separately from top-level actions.
+            expect: Keep the first registration, its condition and its place in the stack. Registering
+              top-level actions A, B, A runs B before A if both qualify. Embedded actions track
+              registrations separately.
             basis: proposed
+            links:
+              - code: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Runner.Worker/ExecutionContext.cs#L353-L357
+              - code: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Runner.Worker/ExecutionContext.cs#L363-L369
+              - code: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Runner.Worker/StepsRunner.cs#L71-L79
           background-before-cleanup:
             when: The last foreground step ends while background work remains uncollected.
             expect: Wait for that work before starting post steps. Merge an unsuccessful background
@@ -1996,6 +2053,7 @@ features:
         actions:
           finishEmbedded:
             kind: command
+            checks: [tolerate-nested-failure, tolerated-failure-propagation]
             allow: [runner]
             inputs: {step: Id, tolerate: Flag}
             result: StepResult
@@ -2102,6 +2160,24 @@ features:
             expect: The first marker chooses the syntax. NAME=a<<b assigns a<<b. NAME<<a=b starts a
               multiline value that ends only on a line exactly equal to a=b.
             basis: proposed
+          final-delimiter:
+            when: The last line is the matching multiline delimiter.
+            expect: Accept the record even without a final newline. A different last line leaves
+              the record unterminated.
+            basis: observed
+            links:
+              - code: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Runner.Worker/FileCommandManager.cs#L419-L429
+              - code: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Runner.Worker/FileCommandManager.cs#L473-L479
+          assignment-spaces:
+            when: A simple assignment or multiline record contains leading or trailing spaces.
+            expect: Keep spaces in names and values. Match the delimiter exactly, including any
+              surrounding spaces.
+            basis: observed
+            links:
+              - code: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Runner.Worker/FileCommandManager.cs#L391-L397
+              - code: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Runner.Worker/FileCommandManager.cs#L403-L404
+              - code: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Runner.Worker/FileCommandManager.cs#L408-L416
+              - code: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Runner.Worker/FileCommandManager.cs#L419-L420
         actions:
           parseAssignments:
             kind: query
@@ -2109,6 +2185,24 @@ features:
             inputs: {contents: Text}
             result: Mapping
             errors: {unterminated: parse-file-unterminated, malformed_line: parse-file-malformed-line}
+
+      read-final-delimiter:
+        as: runner
+        story: Read a complete multiline value from a file without a trailing newline.
+        steps:
+          - parse:
+              perform: parseAssignments
+              inputs: {contents: {value: "NAME<<END\nvalue\nEND"}}
+              expect: {result: {NAME: value}}
+
+      keep-assignment-spaces:
+        as: runner
+        story: Preserve spaces on both sides of a name, delimiter and value.
+        steps:
+          - parse:
+              perform: parseAssignments
+              inputs: {contents: {value: " NAME << END \n value \n END \n"}}
+              expect: {result: {' NAME ': ' value '}}
 
       filter-environment:
         as: runner
@@ -2156,14 +2250,23 @@ features:
             basis: documented
           summary-limit:
             when: The runner processes a missing, empty or oversized summary file.
-            expect: Skip the upload. Only an oversized file records a size error. These cases alone do
-              not mark the file command as failed.
+            expect: Check the original byte length before masking. Skip the upload and report a size
+              error only for an oversized file. These cases alone do not fail the file command.
             basis: proposed
+            links:
+              - code: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Runner.Worker/FileCommandManager.cs#L232-L243
+              - code: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Runner.Worker/FileCommandManager.cs#L247-L253
+              - code: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Runner.Worker/FileCommandManager.cs#L255-L265
           summary-destinations:
-            when: The step produces a valid summary and a results endpoint is configured.
-            expect: Queue the same masked copy for both the step attachment and the results endpoint.
-              Without the endpoint, queue only the step attachment.
+            when: The step produces a valid summary.
+            expect: Leave the original untouched and mask secrets line by line in a separate copy.
+              Queue the copy for the step attachment first. If a results endpoint is configured,
+              queue the same copy for that endpoint next.
             basis: proposed
+            links:
+              - code: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Runner.Worker/FileCommandManager.cs#L256-L267
+              - code: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Runner.Worker/FileCommandManager.cs#L275-L285
+              - code: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Runner.Worker/ExecutionContext.cs#L1138-L1147
         actions:
           attachSummary:
             kind: command
@@ -2514,7 +2617,8 @@ features:
       settle-job:
         as: runner
         story: Complete the job after resolving step outcomes and pending cleanup.
-        inputs: {outputs: Mapping, enabled: Flag, records: Text, job: Id, status: Status, completionHook: Id}
+        inputs: {outputs: Mapping, environmentUrl: Text, enabled: Flag, records: Text, job: Id,
+          status: Status, completionHook: Id}
         returns: finish
         steps:
           - post:
@@ -2526,7 +2630,7 @@ features:
               inputs: {path: {input: completionHook}}
           - outputs:
               use: evaluate-outputs
-              inputs: {outputs: {input: outputs}}
+              inputs: {outputs: {input: outputs}, environmentUrl: {input: environmentUrl}}
           - subjects:
               when: Artifact subjects were enabled.
               use: list-subjects
@@ -2568,7 +2672,7 @@ features:
       evaluate-outputs:
         as: runner
         story: Choose which evaluated job outputs can be sent to the service.
-        inputs: {outputs: Mapping}
+        inputs: {outputs: Mapping, environmentUrl: Text}
         returns: resolve-job-outputs
         steps:
           - declare:
@@ -2576,11 +2680,15 @@ features:
               intent: Map a completed step output to the job output name.
           - resolve-job-outputs:
               perform: resolveJobOutputs
-              inputs: {outputs: {input: outputs}}
+              inputs: {outputs: {input: outputs}, environmentUrl: {input: environmentUrl}}
         checks:
           omit-empty:
-            expect: Skip empty output values. Retain ordinary nonempty values.
+            expect: Skip empty output values and retain ordinary nonempty values. Accept an
+              environment URL expression that evaluates to an empty string.
             basis: documented
+            links:
+              - code: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Runner.Worker/JobExtension.cs#L815-L818
+              - code: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Runner.Worker/JobExtension.cs#L847-L857
           omit-masked:
             when: Masking changes the evaluated output.
             expect: Warn and omit the entire output from the job result.
@@ -2599,11 +2707,23 @@ features:
             expect: Publish none of the mapping, even entries before the failing one. Include the
               failure in the job result.
             basis: proposed
+          independent-output-evaluation:
+            when: The job defines both outputs and an environment URL.
+            expect: Evaluate the URL even if output evaluation fails. A URL error leaves accepted
+              outputs intact. Either error fails finalization. A job already cancelled, skipped
+              or abandoned keeps that result.
+            basis: proposed
+            links:
+              - code: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Sdk/DTPipelines/Pipelines/ObjectTemplating/PipelineTemplateEvaluator.cs#L259-L270
+              - code: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Runner.Worker/JobExtension.cs#L831-L837
+              - code: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Runner.Worker/JobExtension.cs#L841-L847
+              - code: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Runner.Worker/JobExtension.cs#L859-L865
+              - code: https://github.com/actions/runner/blob/55f52e57985ab40b2bce0e5747564787525abaae/src/Runner.Common/Util/TaskResultUtil.cs#L40-L51
         actions:
           resolveJobOutputs:
             kind: command
             allow: [runner]
-            inputs: {outputs: Mapping}
+            inputs: {outputs: Mapping, environmentUrl: Text}
             result: Mapping
             errors: {expression: evaluate-outputs-expression}
 
@@ -2697,12 +2817,13 @@ features:
         as: runner
         story: Mark finalization failed and report the evaluation error.
         when: Evaluation of the job outputs raises an exception.
-        inputs: {outputs: Mapping}
+        inputs: {outputs: Mapping, environmentUrl: Text}
         steps:
           - attempt:
               perform: resolveJobOutputs
               inputs:
                 outputs: {input: outputs}
+                environmentUrl: {input: environmentUrl}
               expect: {error: expression}
     uses: [run-post, stop-containers]
 

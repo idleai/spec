@@ -3,6 +3,8 @@ types:
   Text: {type: string}
   Flag: {type: boolean}
   Seconds: {type: integer, minimum: 1}
+  QueueTimeout: {type: number}
+  ScanHint: {type: [integer, string, 'null']}
   ExpirySeconds: {type: integer, minimum: 0}
   ExpiryComparison: {enum: [GT, LT]}
   Count: {type: integer, minimum: 0}

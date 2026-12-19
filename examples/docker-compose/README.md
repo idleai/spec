@@ -1,23 +1,23 @@
 # Docker Compose
 
-Read the [product](main.yaml) directly or open its [workspace](workspace.yaml). A command such as [`cli.up`](main.yaml#L3332) lists the checks that apply. Search for a check ID in `main.yaml` to read the rule and jump to the corresponding lines at the [pinned revision](https://github.com/docker/compose/tree/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5). The [shared model](model.yaml) holds types, state, sources and issue history.
+Read the [product](main.yaml) directly or open its [workspace](workspace.yaml). A command such as [`cli.up`](main.yaml#L3448) lists the checks that apply. Search for a check ID in `main.yaml` to read the rule and jump to the corresponding lines at the [pinned revision](https://github.com/docker/compose/tree/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5). The [shared model](model.yaml) holds types, state, sources and issue history.
 
 ## Decisions an operator can make
 
 | Question | Where to look |
 |---|---|
-| Web treats database health as optional. What changes if a worker requires it? | [Shared startup conditions](main.yaml#L155) and [optional dependencies](main.yaml#L274) |
-| Is a running container enough when it has no health check? | [Readiness](main.yaml#L1326) |
-| Does a local image disappear from the printed build plan? | [Explicit builds](main.yaml#L869) and [build contexts](main.yaml#L810) |
-| Can I still inspect a failed setup container after another `up`? | [Cleanup on retry](main.yaml#L1137) |
-| Which replicas survive a scale change? | [Shrinking and growing](main.yaml#L1391) |
-| Can I run a scheduled job before registering it? | [Job lifetime](main.yaml#L1651) |
-| Does an archive go to the terminal, a pipe or a file? | [Copying files](main.yaml#L1851) and [exporting a filesystem](main.yaml#L1948) |
-| If web and worker depend on API, what happens to them when I remove API? | [Named services and teardown order](main.yaml#L2631) |
+| Web treats database health as optional. What changes if a worker requires it? | [Shared startup conditions](main.yaml#L165) and [optional dependencies](main.yaml#L284) |
+| Is a running container enough when it has no health check? | [Readiness](main.yaml#L1361) |
+| Does a local image disappear from the printed build plan? | [Explicit builds](main.yaml#L903) and [build contexts](main.yaml#L844) |
+| Can I still inspect a failed setup container after another `up`? | [Cleanup on retry](main.yaml#L1172) |
+| Which replicas survive a scale change? | [Shrinking and growing](main.yaml#L1426) |
+| Can I run a scheduled job before registering it? | [Job lifetime](main.yaml#L1698) |
+| Does an archive go to the terminal, a pipe or a file? | [Copying files](main.yaml#L1911) and [exporting a filesystem](main.yaml#L2008) |
+| If web and worker depend on API, what happens to them when I remove API? | [Named services and teardown order](main.yaml#L2715) |
 
 ## Shared command behavior
 
-The [five-product run](../reconciliation/README.md) builds on the earlier pilot below. Search for `upCompatibility` to see the 15 inputs and eight option checks shared by `cli.up` and `validateUp`. The checks distinguish an implied exit policy from an explicitly requested one. See `scale-without-recreation` for a case where the selected policy changes which replica is removed.
+The [five-product run](../reconciliation/README.md) builds on the earlier pilot below. Search for `upCompatibility` to see the 15 inputs and nine option checks shared by `cli.up` and `validateUp`. In [prioritize-up-conflicts](main.yaml#L684), changing the timeout from −1 to zero reveals the next conflicting option. See `scale-without-recreation` for a case where the selected policy changes which replica is removed.
 
 ## Earlier Compose pilot
 

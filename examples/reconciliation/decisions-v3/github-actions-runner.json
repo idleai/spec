@@ -1,0 +1,733 @@
+{
+  "focus": [
+    "parse-file",
+    "compare-cleaning-scope",
+    "evaluate-outputs",
+    "register-cleanup",
+    "acknowledge-request",
+    "custom-shell",
+    "record-failure",
+    "attach-summary"
+  ],
+  "revision": "55f52e57985ab40b2bce0e5747564787525abaae",
+  "package_sha256": "ca015ae11f3b39e6cdd2dfc36e6a2f67f2ce687d4ee74a658b4278699e929edd",
+  "responses_sha256": "a366a6abebc4fa20200b7452c392797bdb553feb7001fb0f79b65f6f9bf6b20a",
+  "seed_sha256": "5449ab19c1a35f4092592d394a59159865f2c71e706763e94da8f305e8ccb738",
+  "answers": {
+    "009fd5727bdcbf674dc5ae3d896976713277b3a4ab951a6ebc79276c6a965c3c": {
+      "proposal": {
+        "reviews": [
+          {
+            "id": "accept-terminal-delimiter-without-newline",
+            "decision": "keep",
+            "challenge": "Tested `NAME<<END\nvalue\nEND` at EOF and `NAME<<END\nvalue`: the first succeeds because the delimiter check precedes the null-newline check; the second reports unterminated. A delimiter with trailing spaces is also not recognized.",
+            "prediction": "For `NAME<<END\nEND` with no final newline, the empty multiline value is accepted, producing NAME mapped to the empty string."
+          },
+          {
+            "id": "preserve-whitespace-in-assignments",
+            "decision": "keep",
+            "challenge": "Whitespace is retained, but whitespace-only lines are not skipped: `   ` is nonempty and has neither marker, so it reaches malformed_line.",
+            "prediction": "For ` KEY = a=b `, the first equals sign splits the line and the result is key ` KEY ` with value ` a=b `."
+          }
+        ]
+      },
+      "prompt_tokens": 10043,
+      "completion_tokens": 4132,
+      "reasoning_tokens": 3931
+    },
+    "0b42e6b43aa917f7f64edfb307345d762f0b51051985a78adf38f5c309b6999a": {
+      "proposal": {
+        "rules": [
+          {
+            "id": "accept-terminal-delimiter-without-newline",
+            "when": "A multiline record's delimiter is the final line with no newline after it.",
+            "expect": "Accept the record; the delimiter line need not end with a newline. End of input on any other non-delimiter line reports unterminated.",
+            "support": [
+              [
+                1,
+                419,
+                429
+              ],
+              [
+                21,
+                473,
+                479
+              ]
+            ],
+            "case": {
+              "perform": "parseAssignments",
+              "values": {
+                "contents": "NAME<<END\nvalue\nEND"
+              },
+              "expect": {
+                "result": {
+                  "NAME": "value"
+                }
+              }
+            }
+          },
+          {
+            "id": "preserve-whitespace-in-assignments",
+            "when": "A key, value, or multiline delimiter includes surrounding spaces.",
+            "expect": "Spaces are literal and are not trimmed. Simple assignments and multiline headers preserve spaces in names, values, and delimiters.",
+            "support": [
+              [
+                1,
+                391,
+                397
+              ],
+              [
+                1,
+                403,
+                404
+              ],
+              [
+                1,
+                408,
+                416
+              ],
+              [
+                1,
+                419,
+                420
+              ],
+              [
+                21,
+                473,
+                479
+              ]
+            ],
+            "case": {
+              "perform": "parseAssignments",
+              "values": {
+                "contents": " NAME << END \n value \n END \n"
+              },
+              "expect": {
+                "result": {
+                  " NAME ": " value "
+                }
+              }
+            }
+          }
+        ]
+      },
+      "prompt_tokens": 6857,
+      "completion_tokens": 13016,
+      "reasoning_tokens": 12657
+    },
+    "34b661b4c9209e166d785e4ec30eaa5c8044698f003a854ab2235b8bdd9684db": {
+      "proposal": {
+        "reviews": [
+          {
+            "id": "isolate-output-and-url-evaluation",
+            "decision": "keep",
+            "challenge": "I tried a late failure in the output mapping: earlier entries may have evaluated, but EvaluateJobOutput keeps them in a local dictionary and throws before returning, so none reach jobContext; the later URL block still runs.",
+            "prediction": "With one valid output followed by a failing expression and a valid unmasked URL, no mapping outputs are published, the URL is still set, and the job is marked failed."
+          },
+          {
+            "id": "allow-empty-environment-url",
+            "decision": "keep",
+            "challenge": "I tried an empty output alongside an empty URL. The output is skipped by the empty-value check, while the URL path applies only the secret-mask equality check, so an empty value passes and is assigned without warning or failure.",
+            "prediction": "With an empty output, a normal unmasked output, and an empty URL, only the normal output is published, the empty URL is set, and the job remains successful."
+          }
+        ]
+      },
+      "prompt_tokens": 9476,
+      "completion_tokens": 2594,
+      "reasoning_tokens": 2386
+    },
+    "3b104185f85a5c13eee4c026cb8e5597d64d1a1d73b75acdda70dcad85ab6625": {
+      "proposal": {
+        "reviews": [
+          {
+            "id": "clean-mode-deletion-scope",
+            "decision": "revise",
+            "challenge": "Resources deletes a tracked repository recursively, so an untracked subdirectory inside that repository does not remain; 'other pipeline directories remain' must be limited to sibling directories outside recreated repositories.",
+            "prediction": "With a recorded repository and an untracked sibling output directory, Resources recreates only the repository and leaves the sibling; All removes both and recreates the pipeline and workspace roots.",
+            "revision": {
+              "id": "clean-mode-deletion-scope",
+              "when": "Workspace clean is All or Resources on a reused runner.",
+              "expect": "All wipes and recreates the pipeline and configured workspace directories. Resources wipes and recreates each recorded repository directory; sibling directories at the pipeline root remain, but untracked contents inside a recreated repository do not.",
+              "support": [
+                [
+                  1,
+                  65,
+                  71
+                ],
+                [
+                  1,
+                  73,
+                  77
+                ],
+                [
+                  1,
+                  79,
+                  88
+                ],
+                [
+                  6,
+                  186,
+                  197
+                ],
+                [
+                  7,
+                  201,
+                  207
+                ]
+              ]
+            }
+          },
+          {
+            "id": "outputs-preserve-tracked-checkouts",
+            "decision": "revise",
+            "challenge": "A checkout with path 'sub/repo' is recorded below an immediate subdirectory. The immediate directory 'sub' is not equal to the recorded full path, so Outputs selects 'sub' for deletion and removes the checkout with it.",
+            "prediction": "With a directly checked-out 'repoA' and an untracked sibling 'logs', Outputs deletes 'logs' while leaving 'repoA' and its contents intact.",
+            "revision": {
+              "id": "outputs-preserve-tracked-checkouts",
+              "when": "Workspace clean is Outputs on a reused runner.",
+              "expect": "Each immediate subdirectory of the pipeline directory is deleted unless its full path exactly matches a recorded repository path. Only directly matched checkout directories survive; a checkout nested below an immediate subdirectory does not protect that ancestor and is deleted with it.",
+              "support": [
+                [
+                  1,
+                  90,
+                  96
+                ],
+                [
+                  1,
+                  98,
+                  102
+                ],
+                [
+                  2,
+                  213,
+                  215
+                ],
+                [
+                  21,
+                  35,
+                  42
+                ],
+                [
+                  21,
+                  84,
+                  85
+                ]
+              ]
+            }
+          }
+        ]
+      },
+      "prompt_tokens": 9091,
+      "completion_tokens": 13669,
+      "reasoning_tokens": 13134
+    },
+    "6a3f741215fd71c90a7e47025d7f7b7d285c297c044809a01009f5746a867e15": {
+      "proposal": {
+        "rules": [
+          {
+            "id": "isolate-output-and-url-evaluation",
+            "when": "A job finalizes a non-null output mapping and a non-null environment URL expression.",
+            "expect": "Handle them independently. A mapping evaluation failure publishes no outputs but the URL is still evaluated; a URL evaluation failure marks the job failed but leaves accepted outputs in place.",
+            "support": [
+              [
+                2,
+                259,
+                270
+              ],
+              [
+                1,
+                821,
+                828
+              ],
+              [
+                1,
+                831,
+                837
+              ],
+              [
+                1,
+                841,
+                847
+              ],
+              [
+                1,
+                859,
+                865
+              ]
+            ]
+          },
+          {
+            "id": "allow-empty-environment-url",
+            "when": "A job finalizes an empty output value and a non-null environment URL expression that evaluates to an empty string.",
+            "expect": "Omit the empty output, but accept and set the empty URL. Neither result alone fails the job; secret masking is the URL value check.",
+            "support": [
+              [
+                1,
+                815,
+                818
+              ],
+              [
+                1,
+                847,
+                857
+              ],
+              [
+                2,
+                263,
+                270
+              ]
+            ]
+          }
+        ]
+      },
+      "prompt_tokens": 6246,
+      "completion_tokens": 8290,
+      "reasoning_tokens": 8095
+    },
+    "733e3948a627f73573a16822967fd681a67e8e00466e4a1d745f2a3ad469986a": {
+      "proposal": {
+        "reviews": [
+          {
+            "id": "cleanup-after-composite-preparation",
+            "decision": "drop",
+            "challenge": "Unreachable as stated: a composite action has no composite-owned post hook. Cleanup from a composite comes only from embedded actions that actually run and use the separate embedded registration path. Thus a local composite's main-stage preparation or input failure cannot leave a composite-owned cleanup registered.",
+            "prediction": "For a local composite containing a nested action with post work, failed nested preparation prevents embedded execution and registers no cleanup; failed parent input evaluation also prevents embedded execution, so no nested cleanup is registered."
+          },
+          {
+            "id": "repeat-cleanup-does-not-reorder",
+            "decision": "keep",
+            "challenge": "Boundary: this stack ordering applies only to top-level registrations. An embedded registration is recorded separately and never enters the post-step stack, so it cannot displace or reorder an existing top-level cleanup; duplicates are rejected by action identity rather than display name.",
+            "prediction": "If top-level A registers, then B, then A registers again from its main stage after already registering during pre, only the original A entry remains below B. B is popped first and A keeps its original cleanup condition."
+          }
+        ]
+      },
+      "prompt_tokens": 9726,
+      "completion_tokens": 13163,
+      "reasoning_tokens": 12887
+    },
+    "a9c30a6e6920a17a09382a424ff2640d1065fd50d4d8bcdb1ca60115c029275b": {
+      "proposal": {
+        "reviews": [
+          {
+            "id": "summary-size-before-masking",
+            "decision": "keep",
+            "challenge": "Boundary tested: exactly 1,048,576 bytes is not over the limit and proceeds to masking; 1,048,577 bytes records the size error and returns before any scrubbed copy is created.",
+            "prediction": "A missing summary path or a zero-byte file queues no attachment and records no size error; a 2,097,152-byte file records the size error and also queues no attachment."
+          },
+          {
+            "id": "masked-summary-side-copy",
+            "decision": "keep",
+            "challenge": "With no results endpoint, only the step attachment is queued; when the endpoint is present, the second upload uses the same scrubbed path. The original path is never queued.",
+            "prediction": "A two-line summary with a registered secret in the first line is copied to the scrubbed path with that line masked; both the step upload and the configured results upload reference that copy, while the original remains unchanged."
+          }
+        ]
+      },
+      "prompt_tokens": 9868,
+      "completion_tokens": 6596,
+      "reasoning_tokens": 6384
+    },
+    "ac04f8720cc798fa38574f7c5c373695979b34fa81e4d9d3778ebd45d077ed0f": {
+      "proposal": {
+        "rules": [
+          {
+            "id": "continue-on-error-only-on-failure",
+            "when": "A step finishes as success, skipped, or canceled, even if its continue-on-error expression is invalid.",
+            "expect": "The runner skips continue-on-error handling, preserves the result, and reports no policy error; only a failed result reaches that check.",
+            "support": [
+              [
+                1,
+                1426,
+                1435
+              ],
+              [
+                2,
+                353,
+                355
+              ]
+            ]
+          },
+          {
+            "id": "tolerated-failure-not-propagated",
+            "when": "A failed step is tolerated by continue-on-error.",
+            "expect": "An enclosing composite action or job follows the step's success conclusion, not its failure outcome, and does not record a failure from that step.",
+            "support": [
+              [
+                1,
+                1444,
+                1448
+              ],
+              [
+                5,
+                473,
+                477
+              ],
+              [
+                7,
+                274,
+                279
+              ]
+            ]
+          }
+        ]
+      },
+      "prompt_tokens": 6526,
+      "completion_tokens": 8691,
+      "reasoning_tokens": 8471
+    },
+    "bb69d05ed77a798552828db32d5c39bae153ba2b650014811185e992dcf24fef": {
+      "proposal": {
+        "rules": [
+          {
+            "id": "exact-builtin-or-script-slot",
+            "when": "A shell option reaches script execution and is not exactly a built-in shell name.",
+            "expect": "Treat it as a custom template: its arguments, after defaulting when empty, must contain {0}, or return missing_slot before any script runs. Exact built-ins use the runner's own format. Container hooks use the same check.",
+            "support": [
+              [
+                1,
+                208,
+                219
+              ],
+              [
+                1,
+                224,
+                232
+              ],
+              [
+                1,
+                243,
+                245
+              ],
+              [
+                2,
+                159,
+                168
+              ]
+            ],
+            "case": {
+              "perform": "validateShell",
+              "values": {
+                "template": "bash --noprofile"
+              },
+              "expect": {
+                "error": "missing_slot"
+              }
+            }
+          }
+        ]
+      },
+      "prompt_tokens": 6298,
+      "completion_tokens": 12489,
+      "reasoning_tokens": 12345
+    },
+    "c8e998087e43aaa9c1390deea44eb31f3f745f774321fea8c1a002e8057c92a4": {
+      "proposal": {
+        "rules": [
+          {
+            "id": "cleanup-after-composite-preparation",
+            "when": "A top-level local composite action with manifest cleanup runs its main stage.",
+            "expect": "Nested-step preparation succeeds before cleanup registration, and input evaluation happens afterward. Preparation failure registers no cleanup; input evaluation failure leaves cleanup registered under the manifest cleanup condition.",
+            "support": [
+              [
+                1,
+                91,
+                101
+              ],
+              [
+                1,
+                113,
+                123
+              ],
+              [
+                1,
+                130,
+                136
+              ],
+              [
+                6,
+                175,
+                185
+              ],
+              [
+                2,
+                363,
+                370
+              ]
+            ]
+          },
+          {
+            "id": "repeat-cleanup-does-not-reorder",
+            "when": "A top-level action already accepted for cleanup is registered again after other cleanups.",
+            "expect": "The repeat adds no entry and cannot move the existing cleanup. It stays below later accepted cleanups, which run first.",
+            "support": [
+              [
+                2,
+                353,
+                357
+              ],
+              [
+                2,
+                363,
+                370
+              ],
+              [
+                3,
+                71,
+                79
+              ]
+            ]
+          }
+        ]
+      },
+      "prompt_tokens": 6532,
+      "completion_tokens": 13057,
+      "reasoning_tokens": 12810
+    },
+    "ce87d2706fae21c670a390fb3d5e0a0ecfdafd03bc78319d563eb5d5e6f32b51": {
+      "proposal": {
+        "rules": [
+          {
+            "id": "acknowledgement-timeout-does-not-exit-ephemeral",
+            "when": "An acknowledgement of a referenced job does not complete and the listener is not cancelled.",
+            "expect": "It times out after five seconds and is logged as a best-effort failure; job retrieval still proceeds on every runner, with no ephemeral early exit.",
+            "support": [
+              [
+                5,
+                443,
+                453
+              ],
+              [
+                1,
+                723,
+                727
+              ],
+              [
+                1,
+                730,
+                740
+              ],
+              [
+                1,
+                742,
+                753
+              ]
+            ]
+          },
+          {
+            "id": "retrieval-errors-skip-without-ephemeral-exit",
+            "when": "After acknowledgement handling for a job with a run-service URL, retrieval reports not found, already acquired, or unprocessable.",
+            "expect": "The listener skips that request and continues acquiring, even on an ephemeral runner. Only an acknowledgement not-found exits an ephemeral runner successfully.",
+            "support": [
+              [
+                5,
+                443,
+                453
+              ],
+              [
+                1,
+                753,
+                764
+              ],
+              [
+                1,
+                715,
+                722
+              ]
+            ]
+          }
+        ]
+      },
+      "prompt_tokens": 5996,
+      "completion_tokens": 10867,
+      "reasoning_tokens": 10664
+    },
+    "de833b6873c3f246bb4846ff011d0e6acaf49f2b63e12f1fc7b88e1b7b37fd3f": {
+      "proposal": {
+        "rules": [
+          {
+            "id": "clean-mode-deletion-scope",
+            "when": "Workspace clean is All or Resources on a reused runner.",
+            "expect": "All deletes and recreates the pipeline directory and configured workspace directory. Resources deletes and recreates only each tracked repository directory; other pipeline directories remain.",
+            "support": [
+              [
+                1,
+                65,
+                72
+              ],
+              [
+                1,
+                73,
+                77
+              ],
+              [
+                1,
+                79,
+                88
+              ],
+              [
+                6,
+                186,
+                197
+              ]
+            ]
+          },
+          {
+            "id": "outputs-preserve-tracked-checkouts",
+            "when": "Workspace clean is Outputs on a reused runner with tracked repositories.",
+            "expect": "Every immediate subdirectory of the pipeline directory except the tracked repository paths is selected for deletion; those tracked checkout directories are excluded and remain.",
+            "support": [
+              [
+                1,
+                90,
+                97
+              ],
+              [
+                1,
+                98,
+                102
+              ],
+              [
+                7,
+                201,
+                207
+              ]
+            ]
+          }
+        ]
+      },
+      "prompt_tokens": 5936,
+      "completion_tokens": 3399,
+      "reasoning_tokens": 3227
+    },
+    "ecf600f77a37c35a0c39a26cb926de0cd28fd5c2043f492527e2043799a133b4": {
+      "proposal": {
+        "reviews": [
+          {
+            "id": "exact-builtin-or-script-slot",
+            "decision": "keep",
+            "challenge": "On a normal host, a template naming an unresolved command such as `nosuch-shell --flag` fails during shell lookup at line 227 before the {0} check, so missing_slot applies only once the command resolves. An omitted or empty shell is likewise defaulted before this custom-template path.",
+            "prediction": "A custom template such as `bash --noprofile {0}` passes the check and proceeds to substitute the temporary script path, whereas `bash --noprofile` returns missing_slot before creating or running the inline script."
+          }
+        ]
+      },
+      "prompt_tokens": 9551,
+      "completion_tokens": 11538,
+      "reasoning_tokens": 11400
+    },
+    "f031bdd7c02ba3a9f50d9c629a2d5406fec4f2f8afebc1a477baf0d4b1775b29": {
+      "proposal": {
+        "reviews": [
+          {
+            "id": "continue-on-error-only-on-failure",
+            "decision": "keep",
+            "challenge": "Boundary: the final result is formed before this check, so if a command result merged first turns a successful step into Failed, continue-on-error is evaluated after all.",
+            "prediction": "When cancellation makes a running step's result Canceled, its malformed continue-on-error expression is not evaluated and the result remains Canceled without a policy error."
+          },
+          {
+            "id": "tolerated-failure-not-propagated",
+            "decision": "keep",
+            "challenge": "Boundary: the step's Outcome still records failure even though its Result is success, so expressions inspecting outcome can still observe the failure; only parent status does not absorb it.",
+            "prediction": "If a composite action's inner step fails with continue-on-error true, its conclusion is success, the composite remains successful, and the enclosing job does not become failed from that step."
+          }
+        ]
+      },
+      "prompt_tokens": 9706,
+      "completion_tokens": 4219,
+      "reasoning_tokens": 4029
+    },
+    "f5f54c955968e2f358c3bf06648b4fa86aefdde1413b48c0fd2775b1952cda13": {
+      "proposal": {
+        "rules": [
+          {
+            "id": "summary-size-before-masking",
+            "when": "A summary file is offered for attachment.",
+            "expect": "Eligibility is decided from original bytes before masking. Missing or zero-byte files skip silently; over-limit files record the size error and skip before masking. Only in-limit files proceed to masking.",
+            "support": [
+              [
+                6,
+                232,
+                243
+              ],
+              [
+                6,
+                247,
+                253
+              ],
+              [
+                6,
+                255,
+                265
+              ],
+              [
+                5,
+                1130,
+                1135
+              ]
+            ]
+          },
+          {
+            "id": "masked-summary-side-copy",
+            "when": "An accepted summary file will be attached.",
+            "expect": "The runner masks recognized secrets line by line into a side copy, leaving the original untouched. The side copy is queued first for the step attachment; a configured results endpoint is queued next with the same copy.",
+            "support": [
+              [
+                6,
+                256,
+                267
+              ],
+              [
+                6,
+                275,
+                285
+              ],
+              [
+                5,
+                1130,
+                1135
+              ],
+              [
+                7,
+                1138,
+                1147
+              ]
+            ]
+          }
+        ]
+      },
+      "prompt_tokens": 6710,
+      "completion_tokens": 8900,
+      "reasoning_tokens": 8700
+    }
+  },
+  "reviewed_checks": {
+    "parse-file.accept-terminal-delimiter-without-newline": [
+      "final-delimiter"
+    ],
+    "parse-file.preserve-whitespace-in-assignments": [
+      "assignment-spaces"
+    ],
+    "evaluate-outputs.isolate-output-and-url-evaluation": [
+      "independent-output-evaluation"
+    ],
+    "evaluate-outputs.allow-empty-environment-url": [
+      "omit-empty"
+    ],
+    "register-cleanup.repeat-cleanup-does-not-reorder": [
+      "post-once"
+    ],
+    "custom-shell.exact-builtin-or-script-slot": [
+      "custom-shell-missing-slot"
+    ],
+    "record-failure.continue-on-error-only-on-failure": [
+      "failure-policy-gate"
+    ],
+    "record-failure.tolerated-failure-not-propagated": [
+      "tolerated-failure-propagation"
+    ],
+    "attach-summary.summary-size-before-masking": [
+      "summary-limit"
+    ],
+    "attach-summary.masked-summary-side-copy": [
+      "summary-destinations"
+    ]
+  }
+}

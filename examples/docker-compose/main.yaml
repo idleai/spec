@@ -75,6 +75,16 @@ contracts:
         when: The operator selects --no-recreate.
         expect: Reject any of --force-recreate, --always-recreate-deps or --renew-anon-volumes.
         basis: proposed
+      up-conflict-order:
+        when: The operator combines --wait and --attach with both --force-recreate and
+          --no-recreate. All other flags except --wait-timeout have their defaults.
+        expect: Reject a negative timeout first. With a nonnegative timeout, report the
+          attachment conflict before the recreation conflict.
+        basis: observed
+        links:
+          - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/cmd/compose/up.go#L182-L190
+          - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/cmd/compose/up.go#L194-L200
+          - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/cmd/compose/up.go#L201-L209
 
 features:
   configure-project:
@@ -671,6 +681,30 @@ features:
               inputs: {wait-timeout: {value: 0}}
               expect: {success: true}
 
+      prioritize-up-conflicts:
+        as: operator
+        story: See which error to correct first when three groups of flags conflict.
+        when: All unspecified options have their default values.
+        steps:
+          - negative:
+              perform: validateUp
+              inputs:
+                wait-timeout: {value: -1}
+                wait: {value: true}
+                attach: {value: [web]}
+                force-recreate: {value: true}
+                no-recreate: {value: true}
+              expect: {error: negative_wait_timeout}
+          - retry:
+              perform: validateUp
+              inputs:
+                wait-timeout: {value: 0}
+                wait: {value: true}
+                attach: {value: [web]}
+                force-recreate: {value: true}
+                no-recreate: {value: true}
+              expect: {error: attached_wait}
+
       pass-unset-variable:
         as: operator
         story: Determine what the image sees when the model passes through a variable that the caller omitted.
@@ -1074,7 +1108,7 @@ features:
               - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/reconcile.go#L1701-L1705
               - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/pre_start.go#L124-L134
           missing-hook-runner:
-            when: A previous start used the hook container and no fresh one is ready.
+            when: No replica is running and a required hook has no fresh runner.
             expect: Block startup. Identify the service and hook and suggest docker compose up for that
               service.
             basis: observed
@@ -1082,6 +1116,7 @@ features:
               - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/pre_start.go#L124-L131
               - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/pre_start.go#L153-L160
               - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/pre_start.go#L165-L172
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/executor_ops.go#L300-L308
           duplicate-hook-runners:
             when: Two fresh containers are available for the same hook.
             expect: Warn the operator with both container IDs and run the hook only once.
@@ -1123,8 +1158,8 @@ features:
               - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/pre_start.go#L258-L265
           interrupted-setup:
             when: The operator interrupts a running hook.
-            expect: Try to remove the hook container and its anonymous volumes. Treat the interruption as
-              a cancellation.
+            expect: Try to remove the hook container and its anonymous volumes. If removal fails,
+              warn and preserve the cancellation error.
             basis: observed
             links:
               - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/pre_start.go#L245-L254
@@ -1138,7 +1173,7 @@ features:
             when: A failed pre_start hook left a container behind.
             expect: If a replica stays running, up leaves the container for inspection. Otherwise up tries
               to remove it and its anonymous volumes, even at zero scale. Taking the service down also
-              attempts cleanup.
+              attempts cleanup. A removal failure during down warns and lets teardown continue.
             basis: observed
             links:
               - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/reconcile.go#L1094-L1097
@@ -1148,8 +1183,8 @@ features:
               - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/down.go#L611-L618
           bypass-hook-validation:
             when: A running replica survives up, or the requested scale is zero.
-            expect: Skip pre_start for the service. An unsupported per_replica entry does not block
-              this operation because the sequence never starts.
+            expect: Skip pre_start for the service. Neither a missing runner nor an unsupported
+              per_replica entry blocks this operation.
             basis: proposed
           partial-hook-failure:
             when: The first setup hook succeeds but the next hook lacks a prepared container.
@@ -1426,6 +1461,17 @@ features:
             expect: Reject the scale request and identify both the service and the fixed name. A
               provider-backed service delegates scaling to its provider.
             basis: proposed
+          provider-handoff:
+            when: A service switches from local replicas to a provider.
+            expect: Plan a stop and removal for each ordinary replica before running the provider
+              once. Leave existing provider relays alone.
+            basis: proposed
+            links:
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/reconcile.go#L899-L902
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/reconcile.go#L912-L917
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/reconcile.go#L923-L930
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/reconcile.go#L904-L911
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/reconcile.go#L921
         actions:
           scaleService:
             kind: command
@@ -1433,7 +1479,8 @@ features:
             inputs: {service: Name, count: Replicas, noDeps: Flag}
             result: Container[]
             service: engine
-            checks: [resize-service, preserve-dependency-count, shrink-replicas, grow-replicas]
+            checks: [resize-service, preserve-dependency-count, shrink-replicas, grow-replicas,
+              provider-handoff]
             changes:
               - entity: ServiceScale
                 field: replicas
@@ -1781,12 +1828,25 @@ features:
               includes the other errors in its message. With zero status the collected errors still
               fail the command.
             basis: proposed
+            links:
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/up.go#L668-L675
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/up.go#L431-L439
         actions:
           runTestStack:
             kind: command
             allow: [developer]
             inputs: {target: Name}
             result: ExitCode
+
+      prefer-selected-exit:
+        as: developer
+        story: Keep the test failure visible even when another service also reports an error.
+        when: Attached up collects another error and the first tests container exits with code 42.
+        steps:
+          - exit:
+              perform: runTestStack
+              inputs: {target: {value: tests}}
+              expect: {result: 42}
 
       exec-in-replica:
         as: developer
@@ -2256,10 +2316,12 @@ features:
               expect: {check: start-watch}
         checks:
           start-watch:
-            expect: --no-up starts the watch session without first building and starting services.
+            expect: With --no-up, watch the running services directly. Otherwise run up first and
+              abandon watch setup if building or starting the selected services fails.
             basis: documented
             links:
               - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/cmd/compose/watch.go#L105-L116
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/cmd/compose/watch.go#L128-L139
           watch-start-failure:
             when: The file watcher fails to start during docker compose up --watch.
             expect: Report the watcher error and abort before starting the services.
@@ -2311,6 +2373,28 @@ features:
             expect: Try to remove its mapped target in each regular service container. A watch root
               missing at the first scan fails watch setup before this transfer begins.
             basis: proposed
+          initial-sync-actions:
+            when: A watch rule requests initial_sync.
+            expect: Only sync, sync+restart and sync+exec can copy files during setup. Rebuild
+              and restart rules skip this step.
+            basis: proposed
+            links:
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/internal/devwatch/watch.go#L321-L329
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/internal/devwatch/watch.go#L386-L388
+          initial-sync-errors:
+            when: A deletion or copy fails during the initial transfer.
+            expect: After a failed delete, skip remaining deletes on that replica but still try
+              its copy. Retry a directory conflict without implied directory headers. Finish the
+              other replicas. If errors remain, report them and abort watch setup. Keep completed
+              copies.
+            basis: proposed
+            links:
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/internal/sync/tar.go#L101-L112
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/internal/sync/tar.go#L128-L135
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/internal/sync/tar.go#L139-L140
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/internal/devwatch/watch.go#L250-L253
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/internal/sync/tar.go#L114-L124
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/internal/devwatch/watch.go#L321-L326
         actions:
           initialSync:
             kind: command
@@ -2670,6 +2754,27 @@ features:
               orphans. For an unselected service, only exited or dead one-off containers count as
               orphans.
             basis: proposed
+          provider-teardown:
+            when: The selected services include a provider-backed service.
+            expect: Finish selected dependents first. Stop the service’s containers and, for
+              down, remove them. Run the provider’s stop or down operation last, before any
+              selected upstream dependency.
+            basis: proposed
+            links:
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/reconcile.go#L1844-L1851
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/reconcile.go#L1865-L1876
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/reconcile.go#L1885-L1896
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/reconcile.go#L1898-L1903
+          unknown-down-service:
+            when: The operator names an unknown service in down.
+            expect: With a supplied project, fail before teardown. With a reconstructed project,
+              ignore unknown names and tear down known services with their dependents. If no name
+              matches, succeed without removing anything.
+            basis: proposed
+            links:
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/down.go#L97-L108
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/down.go#L110-L115
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/reconcile.go#L1807-L1815
         actions:
           stopProject:
             kind: command
@@ -3011,6 +3116,15 @@ features:
             basis: observed
             links:
               - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/cmd/compose/compose.go#L617-L621
+          orphan-removal-conflict:
+            when: The project sets COMPOSE_IGNORE_ORPHANS to true.
+            expect: Reject up if orphan removal is enabled. An explicit --remove-orphans=false
+              overrides COMPOSE_REMOVE_ORPHANS=true.
+            basis: proposed
+            links:
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/cmd/compose/up.go#L124-L132
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/cmd/compose/compose.go#L85-L90
+              - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/cmd/compose/compose.go#L99-L104
         actions:
           # Each action links to the pinned CLI reference for defaults, aliases and usage.
           cli.compose:
@@ -3162,7 +3276,8 @@ features:
             with: [invocation, projectFlags]
             inputs: {remove-orphans: Flag, rmi: Text, timeout: Integer, volumes: Flag}
             checks: [volume-lifetime, dependent-first, remove-orphans, invalid-image-removal,
-              cleanup-after-failure, teardown-scope, orphan-order]
+              cleanup-after-failure, teardown-scope, orphan-order, provider-teardown,
+              unknown-down-service]
             links:
               - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/docs/reference/docker_compose_down.yaml#L1-L93
           cli.events:
@@ -3290,7 +3405,8 @@ features:
             with: [invocation]
             inputs: {no-deps: Flag}
             checks: [resize-service, preserve-dependency-count, provider-scale,
-              scale-with-running-replica, shrink-replicas, grow-replicas, fixed-container-name]
+              scale-with-running-replica, shrink-replicas, grow-replicas, fixed-container-name,
+              provider-handoff]
             links:
               - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/docs/reference/docker_compose_scale.yaml#L1-L35
           cli.start:
@@ -3314,7 +3430,7 @@ features:
             with: [invocation]
             inputs: {timeout: Integer}
             checks: [retained, immediate-shutdown, teardown-scope, dependent-first,
-              stop-through-dependencies]
+              stop-through-dependencies, provider-teardown]
             links:
               - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/docs/reference/docker_compose_stop.yaml#L1-L37
           cli.top:
@@ -3345,8 +3461,9 @@ features:
               no-local-replicas, health-check-required, local-build-image, shrink-replicas,
               grow-replicas, abort-only-on-failure, selected-exit-status, bypass-hook-validation,
               partial-hook-failure, fixed-container-name, optional-deadline, replica-health,
-              scale-without-recreation, initial-sync, initial-include, watch-bind-mount,
-              sync-target-path, source-disappears]
+              provider-handoff, orphan-removal-conflict, scale-without-recreation,
+              initial-sync, initial-include, watch-bind-mount,
+              sync-target-path, source-disappears, initial-sync-actions, initial-sync-errors]
             links:
               - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/docs/reference/docker_compose_up.yaml#L1-L365
           cli.version:
@@ -3372,7 +3489,7 @@ features:
             with: [invocation]
             inputs: {no-up: Flag, prune: Flag, quiet: Flag}
             checks: [start-watch, initial-sync, initial-include, watch-bind-mount,
-              sync-target-path, source-disappears]
+              sync-target-path, source-disappears, initial-sync-actions, initial-sync-errors]
             links:
               - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/docs/reference/docker_compose_watch.yaml#L1-L57
 

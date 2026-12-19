@@ -96,7 +96,7 @@ Runner.Worker.IEnvironmentContextData.GetRuntimeEnvironmentVariables	Runner.Work
 Runner.Worker.IExecutionContext.Add	Runner.Worker	handler	-
 Runner.Worker.IExecutionContext.AddIssue	Runner.Worker	issue,logOptions	-
 Runner.Worker.IExecutionContext.AddMatchers	Runner.Worker	matcher	-
-Runner.Worker.IExecutionContext.ApplyContinueOnError	Runner.Worker	continueOnError	tolerated blocking step-timeout invalid-override
+Runner.Worker.IExecutionContext.ApplyContinueOnError	Runner.Worker	continueOnError	tolerated blocking step-timeout invalid-override failure-policy-gate tolerated-failure-propagation
 Runner.Worker.IExecutionContext.CancelToken	Runner.Worker	-	-
 Runner.Worker.IExecutionContext.Complete	Runner.Worker	result,currentOperation,resultCode	-
 Runner.Worker.IExecutionContext.CreateChild	Runner.Worker	recordId,displayName,refName,scopeName,contextName,stage,intraActionState,recordOrder,logger,isEmbedded,embeddedIssueCollector,cancellationTokenSource,embeddedId,siblingScopeName,timeout,isBackground,backgroundControlType,backgroundControlStepIds,parallelGroupId	-
@@ -135,7 +135,7 @@ Runner.Worker.IHandler.PrepareExecution	Runner.Worker	stage	-
 Runner.Worker.IHandler.RunAsync	Runner.Worker	stage	-
 Runner.Worker.IHandlerFactory.Create	Runner.Worker	executionContext,action,stepHost,data,inputs,environment,runtimeVariables,actionDirectory,localActionContainerSetupSteps	-
 Runner.Worker.IHookArgs.IsRequireAlpineInResponse	Runner.Worker	-	-
-Runner.Worker.IJobExtension.FinalizeJob	Runner.Worker	jobContext,message,jobStartTimeUtc	omit-empty omit-masked withhold-only-secrets evaluate-outputs-expression no-partial-outputs
+Runner.Worker.IJobExtension.FinalizeJob	Runner.Worker	jobContext,message,jobStartTimeUtc	omit-empty omit-masked withhold-only-secrets evaluate-outputs-expression no-partial-outputs independent-output-evaluation
 Runner.Worker.IJobExtension.InitializeJob	Runner.Worker	jobContext,message	-
 Runner.Worker.IJobHookProvider.RunHook	Runner.Worker	executionContext,data	-
 Runner.Worker.IJobRunner.RunAsync	Runner.Worker	message,jobRequestCancellationToken	-
@@ -175,10 +175,10 @@ command/save-state	command	context,line,command,container	compatibility-output
 command/set-env	command	context,line,command,container	handle-legacy-writes
 command/set-output	command	context,line,command,container	compatibility-output
 command/warning	command	context,line,command,container	report-issue
-file/env	file	context,filePath,container	visibility malformed first-separator first-marker delimiter-line parse-file-unterminated parse-file-malformed-line
-file/output	file	context,filePath,container	identified-output first-separator first-marker delimiter-line parse-file-unterminated parse-file-malformed-line
+file/env	file	context,filePath,container	visibility malformed first-separator first-marker delimiter-line parse-file-unterminated parse-file-malformed-line final-delimiter assignment-spaces
+file/output	file	context,filePath,container	identified-output first-separator first-marker delimiter-line parse-file-unterminated parse-file-malformed-line final-delimiter assignment-spaces
 file/path	file	context,filePath,container	next-path
-file/state	file	context,filePath,container	isolated first-separator first-marker delimiter-line parse-file-unterminated parse-file-malformed-line
+file/state	file	context,filePath,container	isolated first-separator first-marker delimiter-line parse-file-unterminated parse-file-malformed-line final-delimiter assignment-spaces
 file/step_summary	file	context,filePath,container	attach-summary attach-summary-oversize summary-limit summary-destinations
 listener/configure	listener	disableupdate,ephemeral,generateServiceConfig,replace,runasservice,unattended,no-default-labels,auth,labels,monitorsocketaddress,name,pat,runnergroup,token,url,username,windowslogonaccount,windowslogonpassword,work	configure-runner
 listener/remove	listener	token,pat,local	remove-local-settings

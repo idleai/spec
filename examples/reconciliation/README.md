@@ -4,15 +4,34 @@ Open [the workspace](../open-source.yaml) or a product below. Read the condition
 
 ## Current behavior cases
 
-The five products now have **533 flows, 458 actions and 625 checks** across 67 features. All 52 checks added during the review apply to at least one action. The 970 calls include 470 explicit outcomes and 13 literal input bindings. Commands describe 94 state changes. Conditions remain prose. The compiler checks the calls and their types, and [implementation probes](../../tools/probe_results.py) check selected outcomes.
+The five products now have **544 flows, 459 actions and 652 checks** across 67 features. The 988 calls include 488 explicit outcomes and 46 literal input bindings. Commands describe 94 state changes. Conditions remain prose. The compiler checks the calls and their types, and [implementation probes](../../tools/probe_results.py) compare 53 literal results and exercise selected error paths.
 
 | Product | Boundary to inspect |
 |---|---|
-| [Redis](../redis/main.yaml#L534) | On a persistent string, a zero timeout with `GT` returns 0 and keeps the key. With `LT` it returns 1 and deletes the key. Both calls check the resulting TTL. |
-| [GitHub Actions runner](../github-actions-runner/main.yaml#L943) | Null and an unknown cleanup mode both select `preserve-workspace` on `prepareWorkspace`. |
-| [pandas](../pandas/main.yaml#L975) | A many-to-one merge with duplicate right keys raises `MergeError`. Only the retry uses the corrected table for the join. |
-| [Kubernetes](../kubernetes/main.yaml#L663) | Distinct `Namespace` and `Name` inputs prevent swapped deployment keys. A [scale poll](../kubernetes/main.yaml#L793) checks the requested, desired and reported counts. |
-| [Docker Compose](../docker-compose/main.yaml#L660) | With default options, `validateUp` rejects a wait timeout of −1 and accepts zero. |
+| [Redis](../redis/main.yaml#L573) | On a persistent string, a zero timeout with `GT` returns 0 and keeps the key. With `LT` it returns 1 and deletes the key. Both calls check the resulting TTL. |
+| [GitHub Actions runner](../github-actions-runner/main.yaml#L978) | Null and an unknown cleanup mode both select `preserve-workspace` on `prepareWorkspace`. |
+| [pandas](../pandas/main.yaml#L1017) | A many-to-one merge with duplicate right keys raises `MergeError`. Only the retry uses the corrected table for the join. |
+| [Kubernetes](../kubernetes/main.yaml#L668) | Distinct `Namespace` and `Name` inputs prevent swapped deployment keys. A [scale poll](../kubernetes/main.yaml#L798) checks the requested, desired and reported counts. |
+| [Docker Compose](../docker-compose/main.yaml#L670) | With default options, `validateUp` rejects a wait timeout of −1 and accepts zero. |
+
+## Typed cases from PR #6
+
+The [typed run](decisions-v3/) started from [533 flows and 625 checks](https://github.com/idleai/spec/tree/545269bb8e676f16c3149f110961310320095d63bea6c6451e3c7078f7c0f6cb/examples). It used an empty cache, the same pinned revisions and the same eight goals per product as PR #4. DeepSeek V4 Flash ran with xhigh reasoning and up to eight concurrent requests. Each second pass used a fresh context. One Compose review hit the output limit and succeeded on retry. The archives contain 40 draft responses and 35 review responses.
+
+Of 64 candidate rules, 57 passed the initial filters and all 57 received a review. The reconciler proposed 45 checks, including nine typed cases. The table separates these proposals from the changes in the primary examples. The last column counts the production lines linked by the edited products.
+
+| Product and case | Reviewed rules | Proposed checks | Typed cases | Net new checks | Linked lines |
+|---|---:|---:|---:|---:|---:|
+| [Compose option order](../docker-compose/main.yaml#L684) | 14 | 11 | 2 | 7 | 1,877 |
+| [Redis out-of-range balance](../redis/main.yaml#L1043) | 13 | 12 | 3 | 9 | 432 |
+| [pandas repeated missing IDs](../pandas/main.yaml#L156) | 6 | 5 | 1 | 2 | 304 |
+| [Kubernetes claim retention](../kubernetes/main.yaml#L1124) | 11 | 7 | 0 | 4 | 694 |
+| [Runner multiline file parsing](../github-actions-runner/main.yaml#L2189) | 13 | 10 | 3 | 5 | 1,588 |
+| **Total** | **57** | **45** | **9** | **27** | **4,895** |
+
+The review folded 18 proposals into existing checks and corrected 12 before adoption. Each archive’s `reviewed_checks` maps proposal IDs to the checks that now express the behavior. All mapped checks have a source link and apply to an action. The update adds 11 flows and one query that determines when the runner evaluates `continue-on-error`.
+
+One generated Compose case described a negative timeout but left it unbound and expected an attachment error. The pinned CLI rejected the timeout first. The reviewed flow now binds −1 and zero separately with identical conflicting flags. In Kubernetes, the timeout rule belongs to [waiting for scale](../kubernetes/main.yaml#L816), while claim adjustments precede scale-down. The compiler checks types, but runtime probes and source review are still needed to catch these distinctions.
 
 ## Archived PR #4 experiment
 
@@ -38,31 +57,32 @@ The line count is the union of pinned production ranges, excluding blank lines, 
 
 ## Read a decision
 
-- **Docker Compose** shares [`upCompatibility`](../docker-compose/main.yaml#L36) between option validation and `cli.up`. Follow [`scale-without-recreation`](../docker-compose/main.yaml#L1418) to predict which replica is removed.
-- **Redis** separates the previous bit returned by SETBIT from the change in string length. See [`clear-past-end`](../redis/main.yaml#L1800).
-- **pandas** explains which side of a join must be unique in [`merge-cardinality`](../pandas/main.yaml#L118). The `Validation` type lists both long names and aliases.
-- **Kubernetes** separates waiting for the replica count from rollout progress. See [`wait-for-scale`](../kubernetes/main.yaml#L793) and [`inspect-rollout`](../kubernetes/main.yaml#L818).
-- **GitHub Actions runner** distinguishes a timed-out step from a canceled job in [`step-timeout`](../github-actions-runner/main.yaml#L87). See [`background-before-cleanup`](../github-actions-runner/main.yaml#L1926) for the order of post steps.
+- **Docker Compose** shares [`upCompatibility`](../docker-compose/main.yaml#L36) between option validation and `cli.up`. Follow [`scale-without-recreation`](../docker-compose/main.yaml#L1453) to predict which replica is removed.
+- **Redis** separates the previous bit returned by SETBIT from the change in string length. See [`clear-past-end`](../redis/main.yaml#L1934).
+- **pandas** explains which side of a join must be unique in [`merge-cardinality`](../pandas/main.yaml#L133). The `Validation` type lists both long names and aliases.
+- **Kubernetes** separates waiting for the replica count from rollout progress. See [`wait-for-scale`](../kubernetes/main.yaml#L798) and [`inspect-rollout`](../kubernetes/main.yaml#L833).
+- **GitHub Actions runner** distinguishes a timed-out step from a canceled job in [`step-timeout`](../github-actions-runner/main.yaml#L112). See [`background-before-cleanup`](../github-actions-runner/main.yaml#L1983) for the order of post steps.
 
 ## Reproduce the generated proposals
 
-Use the [pinned checkouts](../../crates/reconciler/README.md#run-from-the-workspace-root) and a clone with the [input revision](https://github.com/idleai/spec/commit/36cd3db79acf6e70057269eeaeeecea4a67c0d0288ec19cc4761f5a613dedd16) in its history. Run from the repository root.
+Use the [pinned checkouts](../../crates/reconciler/README.md#run-from-the-workspace-root) and a clone with the [typed run’s input](https://github.com/idleai/spec/commit/545269bb8e676f16c3149f110961310320095d63bea6c6451e3c7078f7c0f6cb) or the [original input](https://github.com/idleai/spec/commit/36cd3db79acf6e70057269eeaeeecea4a67c0d0288ec19cc4761f5a613dedd16) in its history. Run from the repository root.
 
 ```sh
 cargo build --locked --release -p spec -p spec-reconciler
 target/release/spec check examples/open-source.yaml
-python3 tools/reconcile_examples.py --replay
+python3 tools/reconcile_examples.py --replay v3
+python3 tools/reconcile_examples.py --replay v2
 ```
 
 Use a YAML 1.2 reader for the generated files. For example, `on` is a pandas parameter and `YES` is a Redis token. Some YAML 1.1 readers interpret both as booleans.
 
-The five JSON files here store the focused flow IDs, response contents and digests. They include rejected candidates. They contain no private endpoint settings or reasoning traces. Replay reads the original seed tree, parses the pinned Git objects, regenerates the proposals offline and checks the seed, response and package hashes. The reconciler then verifies the output, including the per-file ranges. For a shallow clone, supply `--seeds PATH` pointing to a copy of the original examples directory. Use a fresh `--out` directory when repeating a replay.
+Each run’s five JSON files store the focused flow IDs, response contents and digests. They include rejected candidates. They contain no private endpoint settings or reasoning traces. Replay reads the original seed tree, parses the pinned Git objects, regenerates the proposals offline and checks the seed, response and package hashes. The reconciler then verifies the output, including the per-file ranges. For a shallow clone, supply `--seeds PATH` pointing to a copy of the original examples directory. Use a fresh `--out` directory when repeating a replay.
 
-Read the original proposals in `build/replay/<product>/main.yaml` and the verdicts in `report.json`. Compare them with the edited examples above. To run another live pass against today's edited products, configure [inference](../../crates/reconciler/README.md#inference) and run `python3 tools/reconcile_examples.py --live`. Add `--project redis` to limit either mode. The script treats exit code 3 as a completed run below the line target.
+Read the typed proposals in `build/replay-v3/<product>/main.yaml` and the verdicts in the adjacent `report.json`. The original check-only replay writes to `build/replay/`. The shorter `--replay` still selects v2. To run another live pass against today's edited products, configure [inference](../../crates/reconciler/README.md#inference) and run `python3 tools/reconcile_examples.py --live`. Add `--project redis` to limit either mode. The script treats exit code 3 as a completed run below the line target.
 
 ## Expand the typed interfaces
 
-Follow the [inventory instructions](../PHASES.md#reuse-shared-contracts-in-the-expanded-packages) to generate `build/full/workspace.yaml`. All 3,535 entries are retained. The current expanded products have 4,021 flows and 3,946 actions. Compose reuses the 47 commands declared in the reviewed product. The inventory generator checks every factored signature against the original before writing it.
+Follow the [inventory instructions](../PHASES.md#reuse-shared-contracts-in-the-expanded-packages) to generate `build/full/workspace.yaml`. All 3,535 entries are retained. The current expanded products have 4,032 flows and 3,947 actions. Compose reuses the 47 commands declared in the reviewed product. The inventory generator checks every factored signature against the original before writing it.
 
 Each product’s generated `interfaces.tsv` shows the action ID and separates related checks (`reviewed_checks`) from effective checks (`action_checks`). Their intersection is `linked_checks_on_action`. Of 283 interfaces with related checks, 40 Compose actions carry a linked check. The remaining 243 links provide context only. Kubernetes also has generated HTTP 401 checks.
 

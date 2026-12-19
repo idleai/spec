@@ -45,7 +45,7 @@ A new goal can pair `new_flow` with `case.declare` to introduce a query or comma
 
 The second pass must preserve the case. The compiler validates the candidate package before any of its changes or source lines count. The report records `case_flow` on accepted decisions, diagnostics for invalid cases, and totals for added calls, actions and changes. Prose-only proposals remain valid when the evidence supports no concrete example.
 
-Use `--strategy decisions-v2` for the archived check-only prompts. The five-product replay script sets this automatically. Verification always follows the saved strategy.
+The [five-product replay script](../../tools/reconcile_examples.py) selects the archived strategy automatically. Use `--replay v3` for typed cases and `--replay v2` for the original check-only prompts. Verification always follows the saved strategy.
 
 `--behavior-only` selects this policy explicitly and implies `--code-lines`. `--behavior-only=false` selects the old trace experiment. Verification follows the recorded policy, including earlier behavior packages. The search and historical results below describe the trace experiment.
 

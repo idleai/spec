@@ -1,0 +1,835 @@
+{
+  "focus": [
+    "increment-balance",
+    "change-lease",
+    "restore-record",
+    "run-cached-script",
+    "increment-watched-counter",
+    "wait-for-job",
+    "find-keys",
+    "grow-on-overflow"
+  ],
+  "revision": "3265c9f52ca35a0a8c8198073be947fb81a01b2a",
+  "package_sha256": "efc0d6e89eadf84c5f7be468569a0cc779976427828bdf81e29c38fa57fe7432",
+  "responses_sha256": "19b3e932f82fbca9e31dc9e87a97dbd844774018bfc1ecadc8ca4342ab330cc1",
+  "seed_sha256": "235476b26b4193f1f5250163aca3f6157e14d99fc7f2601c32659c87fe058ec7",
+  "answers": {
+    "0030c8df5606026500f36e96da21a3f21b40aad11f8a61d4867cb456542f194f": {
+      "proposal": {
+        "reviews": [
+          {
+            "id": "bit-extent-follows-target-offset",
+            "decision": "revise",
+            "challenge": "On the bitmap BITFIELD path, the extent is extended after executing the element operations, not before; only the final extent is invariant. Also, 'adds none' must mean no further growth, since a later write can change the bit value.",
+            "prediction": "For a 1-byte string, SETBIT at bit 25 with value 0 extends it to 4 bytes and returns 0; a following SETBIT at bit 7 with value 1 leaves the length at 4.",
+            "revision": {
+              "id": "bit-extent-follows-target-offset",
+              "when": "A representable bit write addresses beyond a stored string's or bitmap's current extent.",
+              "expect": "Redis grows the extent through the highest addressed byte, even if that element yields null under OVERFLOW FAIL or writes zero. A later write within that extent does not grow it again.",
+              "support": [
+                [
+                  4,
+                  829,
+                  836
+                ],
+                [
+                  29,
+                  2773,
+                  2779
+                ],
+                [
+                  29,
+                  2782,
+                  2789
+                ],
+                [
+                  33,
+                  2875,
+                  2886
+                ],
+                [
+                  7,
+                  1127,
+                  1137
+                ]
+              ]
+            }
+          },
+          {
+            "id": "invalid-bit-target-no-extension",
+            "decision": "revise",
+            "challenge": "A bitmap is itself not an ordinary string, so 'non-string value' would incorrectly include accepted bitmaps. The rejection applies to a wrong-type value, while an unrepresentable bitmap offset is rejected before its byte length can change.",
+            "prediction": "On a key holding a list, BITFIELD SET u1 1 at offset 0 returns a type error and the list remains; a representable BITFIELD on an empty string at offset 63 under OVERFLOW FAIL still leaves an 8-byte string.",
+            "revision": {
+              "id": "invalid-bit-target-no-extension",
+              "when": "A bit write names a value of the wrong type, or a bitmap offset the bitmap encoding cannot represent.",
+              "expect": "Redis rejects it before growing storage, leaving existing storage unchanged. By contrast, an overflow failure occurs after a representable target has established the extent.",
+              "support": [
+                [
+                  4,
+                  819,
+                  825
+                ],
+                [
+                  4,
+                  829,
+                  836
+                ],
+                [
+                  7,
+                  1120,
+                  1128
+                ]
+              ]
+            }
+          }
+        ]
+      },
+      "prompt_tokens": 11905,
+      "completion_tokens": 9375,
+      "reasoning_tokens": 8819
+    },
+    "028c2fa6d3e1e011592d1492db774dcbff88902ac026f13e026a1648cde57444": {
+      "proposal": {
+        "reviews": [
+          {
+            "id": "out-of-range-balance-refused",
+            "decision": "revise",
+            "challenge": "The unconditional not_integer outcome breaks when delta is DECRBY's unrepresentable minimum: that amount is rejected as overflow before the key is inspected, so an out-of-range stored balance is never classified. Narrowing the condition to an accepted delta preserves the useful rule and the existing -1 example.",
+            "prediction": "For an in-range balance of 9223372036854775807 with accepted delta 1, the result check applies and returns overflow while preserving the balance, unlike an out-of-range stored string.",
+            "revision": {
+              "id": "out-of-range-balance-refused",
+              "when": "A stored balance is an integer string outside the signed 64-bit range while delta is an accepted amount, even if their sum would be in range.",
+              "expect": "Reject as not_integer and leave the balance unchanged, including for zero delta; the result-range check never applies.",
+              "support": [
+                [
+                  1,
+                  1269,
+                  1276
+                ],
+                [
+                  2,
+                  912,
+                  921
+                ],
+                [
+                  2,
+                  932,
+                  940
+                ],
+                [
+                  7,
+                  966,
+                  972
+                ]
+              ],
+              "case": {
+                "perform": "addBalance",
+                "values": {
+                  "delta": -1
+                },
+                "expect": {
+                  "error": "not_integer"
+                }
+              }
+            }
+          }
+        ]
+      },
+      "prompt_tokens": 14579,
+      "completion_tokens": 4665,
+      "reasoning_tokens": 4407
+    },
+    "0fec43dbfaa7505d74dfba95a69faa5908b475339976589a6269f4f879a636f6": {
+      "proposal": {
+        "rules": [
+          {
+            "id": "execution-errors-keep-later-writes",
+            "when": "Queued commands were allowed when submitted, then an ACL change revokes permission for one before EXEC, with no queue failure or watched-key change or expiry.",
+            "expect": "EXEC proceeds without EXECABORT. The revoked command gets a permission error in its reply slot, and later queued commands still run.",
+            "support": [
+              [
+                4,
+                4888,
+                4895
+              ],
+              [
+                6,
+                150,
+                158
+              ],
+              [
+                6,
+                185,
+                190
+              ],
+              [
+                7,
+                227,
+                238
+              ]
+            ]
+          },
+          {
+            "id": "rejected-outside-multi-keeps-watches",
+            "when": "A connection has watched keys but no active MULTI, and EXEC or DISCARD is sent.",
+            "expect": "The command is rejected and the watches remain. DISCARD with MULTI active instead clears the transaction and all watches.",
+            "support": [
+              [
+                6,
+                134,
+                136
+              ],
+              [
+                9,
+                101,
+                107
+              ],
+              [
+                1,
+                77,
+                81
+              ]
+            ]
+          }
+        ]
+      },
+      "prompt_tokens": 7476,
+      "completion_tokens": 8180,
+      "reasoning_tokens": 7979
+    },
+    "1a4f75858236bd30c7338bde4d2891409a8ee3c799940cd986959fd0244f6944": {
+      "proposal": {
+        "reviews": [
+          {
+            "id": "busykey-precedes-value-checks",
+            "decision": "keep",
+            "challenge": "I tested the boundary where a malformed option and a malformed dump are both present on an existing key without REPLACE: option parsing runs first and rejects the request before BUSYKEY, so only TTL/payload validation defers to BUSYKEY.",
+            "prediction": "On an existing key without REPLACE, RESTORE with a negative TTL and an otherwise valid dump returns BUSYKEY rather than an invalid-TTL error. With an unknown option present, the same request instead fails with a syntax error before checking the key."
+          }
+        ]
+      },
+      "prompt_tokens": 14024,
+      "completion_tokens": 1222,
+      "reasoning_tokens": 1086
+    },
+    "2dd8710c5b00f73f591f41989cb180002e77ce99c28d24039bf9505a3090531a": {
+      "proposal": {
+        "rules": [
+          {
+            "id": "out-of-range-balance-refused",
+            "when": "A stored balance is an integer string outside the signed 64-bit range, even if delta would bring the result inside.",
+            "expect": "Reject as not_integer and leave the balance unchanged, including with zero delta; the result-range check never applies.",
+            "support": [
+              [
+                1,
+                1269,
+                1276
+              ],
+              [
+                2,
+                912,
+                921
+              ],
+              [
+                2,
+                932,
+                940
+              ]
+            ],
+            "case": {
+              "perform": "addBalance",
+              "values": {
+                "delta": -1
+              },
+              "expect": {
+                "error": "not_integer"
+              }
+            }
+          }
+        ]
+      },
+      "prompt_tokens": 9594,
+      "completion_tokens": 7833,
+      "reasoning_tokens": 7664
+    },
+    "427a994a13ee981344de92140253e8e69558d318039c761356bfc1124f80ec42": {
+      "proposal": {
+        "rules": [
+          {
+            "id": "validate-before-queue-scan",
+            "when": "A wait request supplies a timeout or count that validation rejects.",
+            "expect": "The request is refused before any queue type or content is checked. An earlier wrong-type queue does not win, and no ready job is removed.",
+            "support": [
+              [
+                6,
+                1312,
+                1323
+              ],
+              [
+                9,
+                1451,
+                1459
+              ]
+            ]
+          },
+          {
+            "id": "deny-blocking-returns-null",
+            "when": "A connection that denies blocking waits on listed queues when none is currently nonempty.",
+            "expect": "The wait returns a null reply immediately instead of blocking until the timeout. A ready list is still popped first, so only the empty case is shortened.",
+            "support": [
+              [
+                6,
+                1321,
+                1327
+              ],
+              [
+                6,
+                1365,
+                1372
+              ],
+              [
+                7,
+                1375,
+                1377
+              ]
+            ]
+          }
+        ]
+      },
+      "prompt_tokens": 9295,
+      "completion_tokens": 7535,
+      "reasoning_tokens": 7361
+    },
+    "498acbcd5c3c5c0dcf563d6e7a018b982eb4d89652d5569142e925e4ee21e88f": {
+      "proposal": {
+        "rules": [
+          {
+            "id": "failed-replace-preserves-target",
+            "when": "REPLACE is supplied for an existing destination, but RESTORE rejects the TTL value or serialized payload.",
+            "expect": "Reject the restore and leave the existing destination unchanged.",
+            "support": [
+              [
+                1,
+                264,
+                268
+              ],
+              [
+                13,
+                1267,
+                1274
+              ],
+              [
+                1,
+                272,
+                277
+              ],
+              [
+                1,
+                296,
+                307
+              ],
+              [
+                1,
+                323,
+                326
+              ]
+            ]
+          },
+          {
+            "id": "busykey-precedes-value-checks",
+            "when": "REPLACE is omitted for an existing destination and the RESTORE TTL or payload is malformed.",
+            "expect": "Return BUSYKEY without validating the TTL or payload. A malformed RESTORE option is rejected before BUSYKEY.",
+            "support": [
+              [
+                1,
+                250,
+                261
+              ],
+              [
+                1,
+                264,
+                268
+              ],
+              [
+                1,
+                272,
+                277
+              ],
+              [
+                13,
+                1267,
+                1274
+              ]
+            ],
+            "case": {
+              "perform": "restoreRecord",
+              "values": {
+                "payload": "not-a-dump",
+                "replace": false
+              },
+              "expect": {
+                "error": "BUSYKEY"
+              }
+            }
+          }
+        ]
+      },
+      "prompt_tokens": 9162,
+      "completion_tokens": 8281,
+      "reasoning_tokens": 8065
+    },
+    "59146419d333dee210eb8367e63f65950b2c1c1bd32dda69298db535ef961a44": {
+      "proposal": {
+        "rules": [
+          {
+            "id": "comparison-gates-elapsed-deadline",
+            "when": "A live primary key has a future deadline later than an already-elapsed proposed deadline, and the client sends that deadline with GT or LT.",
+            "expect": "GT returns 0 and preserves the key and deadline; LT returns 1 and deletes the key immediately.",
+            "support": [
+              [
+                1,
+                675,
+                676
+              ],
+              [
+                6,
+                800,
+                807
+              ],
+              [
+                6,
+                811,
+                819
+              ],
+              [
+                6,
+                823,
+                827
+              ],
+              [
+                6,
+                835,
+                836
+              ]
+            ],
+            "case": {
+              "perform": "extendLease",
+              "values": {
+                "comparison": "GT",
+                "seconds": 0
+              },
+              "expect": {
+                "result": 0
+              }
+            }
+          },
+          {
+            "id": "primary-only-immediate-elapsed-deletion",
+            "when": "An accepted proposed deadline is already elapsed.",
+            "expect": "A normal client command on a primary deletes the key and returns 1. On a replica, during loading, or from the replication master, the deadline is recorded instead and 1 is returned.",
+            "support": [
+              [
+                1,
+                675,
+                676
+              ],
+              [
+                6,
+                823,
+                827
+              ],
+              [
+                6,
+                835,
+                839
+              ]
+            ]
+          }
+        ]
+      },
+      "prompt_tokens": 10106,
+      "completion_tokens": 7275,
+      "reasoning_tokens": 6963
+    },
+    "683814e379e3fa66c53ac232537e71333aabd8af7b04822bfc632259cbb54ac1": {
+      "proposal": {
+        "rules": [
+          {
+            "id": "evalsha-gate-order",
+            "when": "Any client calls EVALSHA, including with an invalid digest length or key count, or while debugging Lua.",
+            "expect": "The earliest failing gate wins in order: digest length, debugging refusal, key count, then cache miss as NOSCRIPT. A debugger's wrong-length digest is NOSCRIPT; a 40-byte debugger request is refused before key count.",
+            "support": [
+              [
+                6,
+                698,
+                704
+              ],
+              [
+                6,
+                706,
+                710
+              ],
+              [
+                1,
+                605,
+                612
+              ],
+              [
+                1,
+                626,
+                635
+              ]
+            ],
+            "case": {
+              "perform": "runCached",
+              "values": {
+                "digest": ""
+              },
+              "expect": {
+                "error": "NOSCRIPT"
+              }
+            }
+          },
+          {
+            "id": "failed-run-keeps-script-cached",
+            "when": "A non-debugging EVALSHA finds its digest cached, but script preparation refuses the run or Lua execution returns an error.",
+            "expect": "The refusal or error is reported without removing the digest. An immediate retry with the same digest reaches cache lookup and run preparation again instead of reporting NOSCRIPT.",
+            "support": [
+              [
+                1,
+                648,
+                659
+              ],
+              [
+                1,
+                670,
+                674
+              ],
+              [
+                3,
+                1708,
+                1718
+              ],
+              [
+                3,
+                1733,
+                1744
+              ]
+            ]
+          }
+        ]
+      },
+      "prompt_tokens": 9417,
+      "completion_tokens": 9739,
+      "reasoning_tokens": 9483
+    },
+    "6f957ff613744d7193507593dd64fd15e558d75b0af7d2e89f41190dc08d123f": {
+      "proposal": {
+        "reviews": [
+          {
+            "id": "execution-errors-keep-later-writes",
+            "decision": "keep",
+            "challenge": "Boundary: if the ACL change also denies EXEC itself, processCommand rejects EXEC and invokes execCommandAbort, clearing the watches and returning EXECABORT. The claim holds only when EXEC remains permitted and the revoked permission targets a queued command.",
+            "prediction": "If SET, INCR and DEL were queued for an unchanged watched counter, and ACL revokes SET while leaving EXEC and INCR allowed, EXEC returns an array with a permission-error slot for SET followed by the INCR and DEL results; no EXECABORT occurs."
+          },
+          {
+            "id": "rejected-outside-multi-keeps-watches",
+            "decision": "revise",
+            "challenge": "Counterexample: a watched connection without MULTI sends EXEC that an earlier check rejects, such as when ACL denies EXEC. rejectCommand routes EXEC to execCommandAbort, whose discardTransaction clears all watches, so the original blanket claim is false.",
+            "prediction": "If a watched connection without MULTI sends a permitted EXEC, it reports EXEC without MULTI and retains its watches; an accepted DISCARD with MULTI active clears the queued transaction and watches.",
+            "revision": {
+              "id": "rejected-outside-multi-keeps-watches",
+              "when": "A watched connection without MULTI sends DISCARD, or EXEC that passes earlier checks.",
+              "expect": "The handler error leaves watches intact. An EXEC rejected earlier, or an accepted DISCARD with MULTI active, clears the transaction and watches.",
+              "support": [
+                [
+                  6,
+                  134,
+                  136
+                ],
+                [
+                  9,
+                  101,
+                  107
+                ],
+                [
+                  1,
+                  77,
+                  81
+                ],
+                [
+                  33,
+                  4566,
+                  4568
+                ],
+                [
+                  8,
+                  115,
+                  119
+                ]
+              ]
+            }
+          }
+        ]
+      },
+      "prompt_tokens": 12192,
+      "completion_tokens": 10670,
+      "reasoning_tokens": 10299
+    },
+    "71215288ead7d0c32984c79532811eda82c7c6db92f2701b4b3133e4b87aaf53": {
+      "proposal": {
+        "reviews": [
+          {
+            "id": "validate-before-queue-scan",
+            "decision": "revise",
+            "challenge": "The count-rejection range proves the parser returns on an invalid count, but it does not show the blocking scan is reached only afterward; add the call at lines 1468-1471. Timeout rejection at 1312 already precedes the key scan at 1316-1323.",
+            "prediction": "BLMPOP 1 2 wrong ready LEFT COUNT 0 returns the count error before inspecting the wrong-type key and leaves ready untouched.",
+            "revision": {
+              "id": "validate-before-queue-scan",
+              "when": "A wait request supplies a timeout or count that validation rejects.",
+              "expect": "The request is refused before any queue type or content is checked. An earlier wrong-type queue does not win, and no ready job is removed.",
+              "support": [
+                [
+                  6,
+                  1312,
+                  1323
+                ],
+                [
+                  9,
+                  1451,
+                  1459
+                ],
+                [
+                  9,
+                  1468,
+                  1471
+                ]
+              ]
+            }
+          },
+          {
+            "id": "deny-blocking-returns-null",
+            "decision": "revise",
+            "challenge": "The cited empty-key and deny-blocking ranges do not include the pop-and-return block, so they do not by themselves establish that a ready list wins first; add those ranges.",
+            "prediction": "With blocking denied, BLPOP ready other 5 pops and returns the ready job when ready is nonempty, but returns null immediately when both lists are empty.",
+            "revision": {
+              "id": "deny-blocking-returns-null",
+              "when": "A connection that denies blocking waits on listed queues when none is currently nonempty.",
+              "expect": "The wait returns a null reply immediately instead of blocking until the timeout. A ready list is still popped first, so only the empty case is shortened.",
+              "support": [
+                [
+                  6,
+                  1316,
+                  1327
+                ],
+                [
+                  6,
+                  1344,
+                  1354
+                ],
+                [
+                  6,
+                  1357,
+                  1360
+                ],
+                [
+                  6,
+                  1365,
+                  1372
+                ],
+                [
+                  7,
+                  1375,
+                  1377
+                ]
+              ]
+            }
+          }
+        ]
+      },
+      "prompt_tokens": 12139,
+      "completion_tokens": 6405,
+      "reasoning_tokens": 5995
+    },
+    "746e963899a88feff6f30acdb3429d08b6390d565959f114e1011b2be535ccb8": {
+      "proposal": {
+        "reviews": [
+          {
+            "id": "evalsha-gate-order",
+            "decision": "keep",
+            "challenge": "Boundary tested: an empty digest returns NOSCRIPT before key-count parsing, while a 40-byte digest with the debugger flag is refused before key-count parsing. The cache-miss NOSCRIPT is reached only after the digest and key count pass.",
+            "prediction": "A debugger client sending a 40-byte digest with a negative key count receives the EVALSHA-for-debugging refusal, not the key-count or NOSCRIPT error."
+          },
+          {
+            "id": "failed-run-keeps-script-cached",
+            "decision": "keep",
+            "challenge": "Boundary tested: a later SCRIPT FLUSH or eviction before retry could produce NOSCRIPT, but the failure itself does not remove the cached script. OOM, read-only, stale-replica and Lua-error paths all leave the digest available.",
+            "prediction": "A writable cached script refused because memory exceeds maxmemory returns OOM; an immediate retry under the same memory state is refused again during preparation rather than reporting NOSCRIPT."
+          }
+        ]
+      },
+      "prompt_tokens": 13605,
+      "completion_tokens": 7237,
+      "reasoning_tokens": 7007
+    },
+    "90bba05281b82f66f04e0312f842271c781d320e7a403991768e890757685463": {
+      "proposal": {
+        "reviews": [
+          {
+            "id": "comparison-gates-elapsed-deadline",
+            "decision": "keep",
+            "challenge": "Boundary: when the proposed deadline equals an existing future deadline, both GT and LT return 0 and leave the deadline unchanged; GT on a persistent key also returns 0, treating its lifetime as infinite.",
+            "prediction": "With an existing deadline 10 seconds ahead, LT with 5 seconds returns 1 and shortens it to 5 seconds; GT with 20 seconds returns 1 and extends it to 20 seconds."
+          },
+          {
+            "id": "primary-only-immediate-elapsed-deletion",
+            "decision": "keep",
+            "challenge": "Boundary: this presupposes an existing key and that execution reaches expiry handling. A missing key returns 0, and a default read-only replica may refuse the write before this path.",
+            "prediction": "On a writable replica, LT with zero timeout on a live persistent key records an already-elapsed deadline and returns 1, while the key remains immediately present; the equivalent primary command deletes the key and returns 1."
+          }
+        ]
+      },
+      "prompt_tokens": 15140,
+      "completion_tokens": 6441,
+      "reasoning_tokens": 6220
+    },
+    "9a4aa8bfaa40f209d3093d01ccfd9e8bf7ed0541bd42eb3aa4499dcfb9e8cf39": {
+      "proposal": {
+        "reviews": [
+          {
+            "id": "scan-count-default-and-minimum",
+            "decision": "keep",
+            "challenge": "Boundary: COUNT 1 passes the count<1 check, COUNT 0 is rejected even though it is numeric, and omitting COUNT bypasses parsing entirely and retains the initial target of 10.",
+            "prediction": "SCAN 0 COUNT -1 returns an error without producing a key page, while SCAN 0 COUNT 1 is accepted and performs the scan."
+          }
+        ]
+      },
+      "prompt_tokens": 14258,
+      "completion_tokens": 1023,
+      "reasoning_tokens": 923
+    },
+    "a8013887e666272878f378fa57d838fa0b0f8933980167968f3f58736a5d63f4": {
+      "proposal": {
+        "rules": [
+          {
+            "id": "scan-count-default-and-minimum",
+            "when": "A top-level SCAN has a valid cursor and either omits COUNT or supplies COUNT with a nonnumeric, out-of-range, zero, or negative argument.",
+            "expect": "Omission uses a work target of 10. A supplied COUNT must be an integer within the supported range and at least 1; otherwise the scan is rejected.",
+            "support": [
+              [
+                1,
+                1918,
+                1918
+              ],
+              [
+                1,
+                1936,
+                1947
+              ],
+              [
+                17,
+                1284,
+                1294
+              ]
+            ]
+          }
+        ]
+      },
+      "prompt_tokens": 9410,
+      "completion_tokens": 7272,
+      "reasoning_tokens": 7158
+    },
+    "eaad1ce1692e21e1888e63a61cdc46f61e9cf857a07b245acfe1e2c330e53545": {
+      "proposal": {
+        "rules": [
+          {
+            "id": "bit-extent-follows-target-offset",
+            "when": "A valid bit write addresses past the current string or bitmap extent.",
+            "expect": "Redis extends storage through that addressed byte before applying the bit operation. A failed OVERFLOW FAIL or clearing write keeps that extension, while another write inside the extended extent adds none.",
+            "support": [
+              [
+                4,
+                823,
+                826
+              ],
+              [
+                4,
+                829,
+                836
+              ],
+              [
+                4,
+                840,
+                841
+              ],
+              [
+                7,
+                1127,
+                1138
+              ]
+            ]
+          },
+          {
+            "id": "invalid-bit-target-no-extension",
+            "when": "A bit request targets a non-string value or an offset the bitmap encoding cannot represent.",
+            "expect": "Redis refuses the request before extending storage, so existing storage stays unchanged. This differs from an overflow failure after a representable target has already extended storage.",
+            "support": [
+              [
+                4,
+                819,
+                821
+              ],
+              [
+                7,
+                1120,
+                1125
+              ]
+            ]
+          }
+        ]
+      },
+      "prompt_tokens": 7967,
+      "completion_tokens": 6305,
+      "reasoning_tokens": 6122
+    }
+  },
+  "reviewed_checks": {
+    "increment-balance.out-of-range-balance-refused": [
+      "balance-out-of-range"
+    ],
+    "change-lease.comparison-gates-elapsed-deadline": [
+      "compare-before-expiry"
+    ],
+    "change-lease.primary-only-immediate-elapsed-deletion": [
+      "elapsed-lease"
+    ],
+    "restore-record.busykey-precedes-value-checks": [
+      "restore-validation-order"
+    ],
+    "run-cached-script.failed-run-keeps-script-cached": [
+      "cached-after-error"
+    ],
+    "increment-watched-counter.execution-errors-keep-later-writes": [
+      "permission-changed"
+    ],
+    "increment-watched-counter.rejected-outside-multi-keeps-watches": [
+      "watch-without-transaction"
+    ],
+    "wait-for-job.validate-before-queue-scan": [
+      "queue-type-order"
+    ],
+    "wait-for-job.deny-blocking-returns-null": [
+      "nonblocking-pop"
+    ],
+    "find-keys.scan-count-default-and-minimum": [
+      "scan-count"
+    ],
+    "grow-on-overflow.bit-extent-follows-target-offset": [
+      "storage-grew"
+    ],
+    "grow-on-overflow.invalid-bit-target-no-extension": [
+      "invalid-bit-target"
+    ]
+  }
+}

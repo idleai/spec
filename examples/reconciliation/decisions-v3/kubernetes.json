@@ -1,0 +1,772 @@
+{
+  "focus": [
+    "watch-objects",
+    "own-fields",
+    "replace-revision",
+    "avoid-overlap",
+    "default-resources",
+    "restart-container",
+    "inspect-rollout",
+    "expose-node-port"
+  ],
+  "revision": "0e29604183f53c11154cbe6d48b7a4ab79f06fd4",
+  "package_sha256": "e658ab1a79d7d9e6b8e586d26d353a9de1af7155d4794a2e45f82cb78b583012",
+  "responses_sha256": "b8a9be1e2aff7b488d6b021bdc46675acb8c9f9d60e727e4524fae76b7b1f11b",
+  "seed_sha256": "3d7d67857a16b36692d6ec51243e3fb77cfd9ccfad1deb5600981e35edb82746",
+  "answers": {
+    "0497a68e2818ed0ec859f68b22db7d02ba61fc6665ca19db0913505ce45c1fdb": {
+      "proposal": {
+        "reviews": [
+          {
+            "id": "default-field-manager-follows-apply-mode",
+            "decision": "revise",
+            "challenge": "With --applyset-ref and no --field-manager, the ApplySet parent is written under <tooling>-applyset rather than either default, so the original command-wide wording overpredicts.",
+            "prediction": "Applying a ConfigMap without --field-manager resolves to the server-side default under --server-side and to the client-side default otherwise.",
+            "revision": {
+              "id": "default-field-manager-follows-apply-mode",
+              "when": "Kubectl applies objects without an explicit --field-manager.",
+              "expect": "It selects the server-side default field manager when --server-side is set, otherwise the client-side default.",
+              "support": [
+                [
+                  2,
+                  1113,
+                  1124
+                ],
+                [
+                  9,
+                  247,
+                  248
+                ],
+                [
+                  9,
+                  259,
+                  259
+                ]
+              ]
+            }
+          },
+          {
+            "id": "applyset-parent-retries-conflict-with-force",
+            "decision": "keep",
+            "challenge": "A conflict from the single forced retry is not retried again; client-side dry-run returns before any request, so no conflict can occur.",
+            "prediction": "If the first ApplySet parent patch gets a 409 Conflict, kubectl resends the same patch with Force true; a 500 on the first call is returned without forcing."
+          }
+        ]
+      },
+      "prompt_tokens": 13579,
+      "completion_tokens": 5971,
+      "reasoning_tokens": 5701
+    },
+    "13219e530a11917782e084e2cd04a02db7f5144c9834f097d39730b975346c7e": {
+      "proposal": {
+        "rules": [
+          {
+            "id": "stale-active-ignored-for-concurrency",
+            "when": "Reconciliation sees an active-listed Job as finished or missing.",
+            "expect": "It is removed before concurrency is applied. Forbid blocks only if an unfinished existing Job remains active, and Replace targets only those remaining Jobs.",
+            "support": [
+              [
+                3,
+                59,
+                65
+              ],
+              [
+                6,
+                475,
+                479
+              ],
+              [
+                6,
+                500,
+                511
+              ],
+              [
+                1,
+                596,
+                605
+              ],
+              [
+                1,
+                611,
+                612
+              ]
+            ]
+          },
+          {
+            "id": "replace-partial-delete-stops-launch",
+            "when": "Under Replace, one active Job has already been deleted and deletion of another fails.",
+            "expect": "The earlier deletion stands; the failed and later Jobs stay active, and no replacement Job is created in that pass.",
+            "support": [
+              [
+                1,
+                611,
+                622
+              ],
+              [
+                12,
+                771,
+                782
+              ],
+              [
+                1,
+                626,
+                632
+              ]
+            ]
+          }
+        ]
+      },
+      "prompt_tokens": 8939,
+      "completion_tokens": 8606,
+      "reasoning_tokens": 8363
+    },
+    "220b23f8df3e65e3eceab3c11391da79243ef9cb6b43c2252151377d51db32de": {
+      "proposal": {
+        "rules": [
+          {
+            "id": "default-field-manager-follows-apply-mode",
+            "when": "Kubectl apply runs without an explicit --field-manager.",
+            "expect": "Kubectl selects the server-side default field manager when --server-side is set, otherwise the client-side default.",
+            "support": [
+              [
+                2,
+                1113,
+                1124
+              ],
+              [
+                9,
+                247,
+                248
+              ],
+              [
+                9,
+                259,
+                259
+              ]
+            ]
+          },
+          {
+            "id": "applyset-parent-retries-conflict-with-force",
+            "when": "An ApplySet parent update returns Conflict.",
+            "expect": "Kubectl retries the same update once with conflicts forced. Any other error is returned without that forced retry.",
+            "support": [
+              [
+                10,
+                444,
+                453
+              ],
+              [
+                1,
+                465,
+                475
+              ]
+            ]
+          }
+        ]
+      },
+      "prompt_tokens": 8445,
+      "completion_tokens": 4726,
+      "reasoning_tokens": 4575
+    },
+    "26f05efbda723b9f82342523eb4cea24b3fbabaf59534a04435593c622f3d7e3": {
+      "proposal": {
+        "rules": [
+          {
+            "id": "nodeport-address-family-fallback",
+            "when": "The configured NodePort address ranges contain no CIDR for the proxier's IP family.",
+            "expect": "The proxier uses its family's wildcard range and ignores other-family addresses; a loopback range from another family does not activate localhost NodePort handling.",
+            "support": [
+              [
+                2,
+                52,
+                63
+              ],
+              [
+                2,
+                75,
+                78
+              ],
+              [
+                6,
+                301,
+                303
+              ]
+            ]
+          },
+          {
+            "id": "localhost-nodeport-endpoint-withdrawal",
+            "when": "Localhost NodePort handling is active for a TCP NodePort Service, and a sync finds no eligible endpoint for it (under externalTrafficPolicy Local, no local endpoint).",
+            "expect": "Its localhost listener is shut down or not created; while an eligible endpoint remains, an existing listener is kept and updated.",
+            "support": [
+              [
+                8,
+                1527,
+                1532
+              ],
+              [
+                8,
+                1537,
+                1544
+              ],
+              [
+                3,
+                102,
+                110
+              ],
+              [
+                3,
+                116,
+                121
+              ],
+              [
+                3,
+                125,
+                129
+              ]
+            ]
+          }
+        ]
+      },
+      "prompt_tokens": 9709,
+      "completion_tokens": 8310,
+      "reasoning_tokens": 8102
+    },
+    "2a21529867a0c4656f4c3381ae1f5c54b7c3a882bc2d32c74df42065fac9d76c": {
+      "proposal": {
+        "rules": [
+          {
+            "id": "replacement-revision-follows-active-boundary",
+            "when": "A StatefulSet creates a replacement member using Recreate or RollingUpdate.",
+            "expect": "Only RollingUpdate selects the old template and revision, for ordinals below the range start plus partition, or below the start plus current replicas when partition is absent. Otherwise the replacement uses the updated template and revision.",
+            "support": [
+              [
+                24,
+                535,
+                545
+              ],
+              [
+                1,
+                111,
+                111
+              ],
+              [
+                1,
+                127,
+                127
+              ]
+            ]
+          },
+          {
+            "id": "claim-adjustment-precedes-member-removal",
+            "when": "Old members are pending removal while one or more claims do not match the StatefulSet's retention policy.",
+            "expect": "The controller tries to align pending members’ claims before removal processing begins. If an update fails, the failure is returned and removal processing does not begin.",
+            "support": [
+              [
+                14,
+                551,
+                555
+              ],
+              [
+                14,
+                557,
+                561
+              ],
+              [
+                14,
+                566,
+                568
+              ],
+              [
+                14,
+                582,
+                582
+              ],
+              [
+                15,
+                585,
+                596
+              ]
+            ]
+          }
+        ]
+      },
+      "prompt_tokens": 7767,
+      "completion_tokens": 9192,
+      "reasoning_tokens": 8983
+    },
+    "3113fb2b72146d9f4d0c59ab1fd3a812456c2d00f520e140942a5e2f28b7522f": {
+      "proposal": {
+        "rules": [
+          {
+            "id": "defaults-annotation-reflects-current-pass",
+            "when": "A defaulting pass fills at least one missing request or limit, or fills none while the Pod already has a defaults annotation.",
+            "expect": "A pass that fills something replaces the defaults annotation with every affected ordinary or init container and the request and limit resources filled now. A pass that fills nothing leaves the annotation unchanged.",
+            "support": [
+              [
+                1,
+                325,
+                330
+              ],
+              [
+                1,
+                333,
+                338
+              ],
+              [
+                6,
+                293,
+                299
+              ],
+              [
+                6,
+                300,
+                305
+              ],
+              [
+                6,
+                307,
+                315
+              ]
+            ]
+          }
+        ]
+      },
+      "prompt_tokens": 10061,
+      "completion_tokens": 5730,
+      "reasoning_tokens": 5612
+    },
+    "400ab7a71aadd4d6ef15abebef4fd0a2d299965c29b5cc559547a20a7ad36207": {
+      "proposal": {
+        "reviews": [
+          {
+            "id": "replacement-revision-follows-active-boundary",
+            "decision": "revise",
+            "challenge": "An explicit rollingUpdate block with partition 0 is not the same as an absent rollingUpdate block: it sends no ordinal below start+0 to the old revision, whereas a nil block falls back to status.currentReplicas. The printed OR also applies the partition boundary when the strategy type is not RollingUpdate, although valid Recreate objects should not carry that block.",
+            "prediction": "For a Recreate StatefulSet starting at ordinal 5 with three replicas, no replacement is created while an old-revision Pod remains; after all old Pods terminate, every replacement for ordinals 5, 6 or 7 uses the updated template and revision.",
+            "revision": {
+              "id": "replacement-revision-follows-active-boundary",
+              "when": "A StatefulSet creates a replacement member while using RollingUpdate or Recreate.",
+              "expect": "Under RollingUpdate, ordinals below the ordinal-range start plus partition use the old template and revision; if the rollingUpdate block is absent, the boundary uses status.currentReplicas instead. Otherwise, including Recreate, use the updated template and revision.",
+              "support": [
+                [
+                  24,
+                  535,
+                  545
+                ],
+                [
+                  1,
+                  111,
+                  111
+                ],
+                [
+                  1,
+                  127,
+                  127
+                ]
+              ]
+            }
+          },
+          {
+            "id": "claim-adjustment-precedes-member-removal",
+            "decision": "revise",
+            "challenge": "The original wording also covers old-revision Pods during Recreate, but that path deletes them in recreateDeleteAndWait before processCondemnedPods; only Pods outside the ordinal range reach this claim-first sequence. Also, in a parallel batch one claim may be updated before another fails, and the successful update is not rolled back.",
+            "prediction": "On a scale-down from three members to one with condemned ordinals 2 and 1, if ordinal 2's claim update succeeds and ordinal 1's fails, the reconcile returns an error with both Pods still present and ordinal 2's claim update retained.",
+            "revision": {
+              "id": "claim-adjustment-precedes-member-removal",
+              "when": "A StatefulSet leaves members outside its current ordinal range pending removal, and a claim for one mismatches the retention policy.",
+              "expect": "On success, the controller aligns all their mismatched claims before removing any. A check or update failure returns an error and defers removal; already-applied claim changes remain.",
+              "support": [
+                [
+                  30,
+                  649,
+                  657
+                ],
+                [
+                  14,
+                  551,
+                  561
+                ],
+                [
+                  14,
+                  566,
+                  576
+                ],
+                [
+                  14,
+                  582,
+                  582
+                ],
+                [
+                  15,
+                  585,
+                  596
+                ]
+              ]
+            }
+          }
+        ]
+      },
+      "prompt_tokens": 12810,
+      "completion_tokens": 19058,
+      "reasoning_tokens": 18424
+    },
+    "44ead4e8e28b34111f4c0c2f13fa85776f447c4fc76e4e50d88e191436f3e9c8": {
+      "proposal": {
+        "rules": [
+          {
+            "id": "scale-wait-times-out-on-unmatched-status",
+            "when": "A kubectl scale wait targets a Deployment with a nonzero timeout, the requested count remains the desired count, and status replicas never reach it.",
+            "expect": "The wait ends with a timeout error rather than success.",
+            "support": [
+              [
+                3,
+                196,
+                200
+              ],
+              [
+                4,
+                211,
+                215
+              ]
+            ]
+          }
+        ]
+      },
+      "prompt_tokens": 9792,
+      "completion_tokens": 4582,
+      "reasoning_tokens": 4502
+    },
+    "5c08be4c03bfe9426feb7b35c5ac52ec7021477db9a1b12c4b205941003feaf3": {
+      "proposal": {
+        "reviews": [
+          {
+            "id": "nodeport-address-family-fallback",
+            "decision": "keep",
+            "challenge": "Tried an IPv6 proxier configured only with an IPv4 loopback range: family filtering leaves no CIDR, so it falls back to ::/0 and explicit-loopback detection never sees the IPv4 range; enabling the feature gate alone cannot activate localhost NodePort handling.",
+            "prediction": "An IPv4 proxier configured only with ::1/128 uses 0.0.0.0/0; even with the localhost feature gate enabled, it does not create localhost NodePort listeners."
+          },
+          {
+            "id": "localhost-nodeport-endpoint-withdrawal",
+            "decision": "revise",
+            "challenge": "If the nftables transaction fails, syncProxyRules returns before SyncNodePorts, so a previously active listener survives despite having no eligible endpoints. The original unconditional wording is too broad.",
+            "prediction": "On a later successful sync for an ETP Local TCP NodePort with only remote endpoints, the local endpoint list is empty, so its existing localhost listener is removed; when a local endpoint reappears, creation is attempted.",
+            "revision": {
+              "id": "localhost-nodeport-endpoint-withdrawal",
+              "when": "Localhost NodePort handling is active for a TCP NodePort Service, and a successful proxy sync finds no eligible endpoint for it (for externalTrafficPolicy Local, no local endpoint).",
+              "expect": "Its localhost listener is shut down or not created; while an eligible endpoint remains, an existing listener is kept and updated.",
+              "support": [
+                [
+                  8,
+                  1527,
+                  1532
+                ],
+                [
+                  8,
+                  1828,
+                  1838
+                ],
+                [
+                  8,
+                  1868,
+                  1870
+                ],
+                [
+                  3,
+                  102,
+                  110
+                ],
+                [
+                  3,
+                  119,
+                  129
+                ]
+              ]
+            }
+          }
+        ]
+      },
+      "prompt_tokens": 15479,
+      "completion_tokens": 5275,
+      "reasoning_tokens": 4919
+    },
+    "63fed27efb3ed250ada018b7b2f36283ff3220711e9b3b707620c291b05390f3": {
+      "proposal": {
+        "rules": [
+          {
+            "id": "watch-list-bookmark-commits",
+            "when": "A watch-list attempt ends before its initial-events bookmark.",
+            "expect": "Its temporary objects remain uncommitted. Retriable failures retry with a fresh store; non-retriable failures return an error; cancellation exits without committing. Only the initial-events bookmark replaces the live cache and saves its version.",
+            "support": [
+              [
+                6,
+                848,
+                853
+              ],
+              [
+                6,
+                883,
+                890
+              ],
+              [
+                6,
+                900,
+                906
+              ],
+              [
+                8,
+                1059,
+                1066
+              ],
+              [
+                8,
+                1076,
+                1082
+              ]
+            ]
+          },
+          {
+            "id": "zero-version-additions-stay-uncommitted",
+            "when": "An ordinary watch starts from an empty or zero resource version and receives only new ADDED events.",
+            "expect": "Each new object enters the live store, but the saved resume version stays unchanged; the next watch therefore requests that same version.",
+            "support": [
+              [
+                1,
+                590,
+                591
+              ],
+              [
+                1,
+                599,
+                604
+              ],
+              [
+                1,
+                632,
+                638
+              ],
+              [
+                8,
+                1039,
+                1043
+              ],
+              [
+                8,
+                1076,
+                1077
+              ]
+            ]
+          }
+        ]
+      },
+      "prompt_tokens": 9906,
+      "completion_tokens": 14170,
+      "reasoning_tokens": 13949
+    },
+    "66deff447e307fc3d73003da4d4be65e54a52a47ecda5102156dba789ffcc023": {
+      "proposal": {
+        "reviews": [
+          {
+            "id": "retry-probe-errors-not-failures",
+            "decision": "revise",
+            "challenge": "[18,87,93] is a component-status check, not the kubelet retry loop, and it returns the first probe error without retrying. The original also omits that an exhausted or canceled error is discarded by the worker before the probe result is recorded, so it cannot count toward a liveness failure threshold.",
+            "prediction": "Two errored attempts followed by a no-error Failure stop retries and record that Failure; if every attempt errors, the final error is returned and discarded without recording a probe failure.",
+            "revision": {
+              "id": "retry-probe-errors-not-failures",
+              "when": "A kubelet probe attempt returns an error.",
+              "expect": "The kubelet retries the attempt up to its limit. Any no-error result, including Failure, stops retries immediately. Cancellation after an error ends retries and returns cancellation. Errors reaching the caller are discarded rather than recorded as probe failures.",
+              "support": [
+                [
+                  14,
+                  149,
+                  159
+                ],
+                [
+                  1,
+                  172,
+                  176
+                ],
+                [
+                  1,
+                  218,
+                  220
+                ],
+                [
+                  28,
+                  381,
+                  389
+                ]
+              ]
+            }
+          }
+        ]
+      },
+      "prompt_tokens": 13347,
+      "completion_tokens": 5647,
+      "reasoning_tokens": 5352
+    },
+    "7b73bdfdca665fa76729d597ba5ed806f020c3b2768130eb2a5caf874a806108": {
+      "proposal": {
+        "rules": [
+          {
+            "id": "retry-probe-errors-not-failures",
+            "when": "A kubelet probe attempt returns an error, whether from request construction, execution, or a missing handler.",
+            "expect": "The retry loop repeats errored attempts within its limit; the first no-error result, even Failure, ends retries immediately. Cancellation after an error ends retries and is returned.",
+            "support": [
+              [
+                1,
+                172,
+                176
+              ],
+              [
+                1,
+                218,
+                220
+              ],
+              [
+                14,
+                149,
+                159
+              ],
+              [
+                18,
+                87,
+                93
+              ]
+            ]
+          }
+        ]
+      },
+      "prompt_tokens": 9745,
+      "completion_tokens": 8978,
+      "reasoning_tokens": 8831
+    },
+    "9565b8f5470eb03e1c074de4504659a5e51345bc826214f8b84f013c5d5d7e5b": {
+      "proposal": {
+        "reviews": [
+          {
+            "id": "scale-wait-times-out-on-unmatched-status",
+            "decision": "keep",
+            "challenge": "If another writer changes the desired count away from the requested count before a poll, the condition returns success immediately even when status replicas are stale; the claim excludes this by requiring the requested count to remain desired. If a status read fails, the returned error is not the timeout translation; the claim assumes successful polling.",
+            "prediction": "Requesting 4 replicas with a 30-second timeout while spec replicas stays 4 and status replicas remains 3, or jumps to 5, causes the wait to end with the timeout error \"timed out waiting for ... to be synced\"."
+          }
+        ]
+      },
+      "prompt_tokens": 14697,
+      "completion_tokens": 1686,
+      "reasoning_tokens": 1537
+    },
+    "d91d3b7fb5b7058b36336cb1afc023712ed3a5f106e7b430fe53a20d96da23ee": {
+      "proposal": {
+        "reviews": [
+          {
+            "id": "stale-active-ignored-for-concurrency",
+            "decision": "revise",
+            "challenge": "The missing-Job citation [6,500,509] stops before the actual removal at line 513, and an existing active entry omitted from the child list is retained when GetJob succeeds, even if the Job is finished. The revision therefore limits the claim to entries reconciliation actually identifies and removes.",
+            "prediction": "If the only active entry belongs to a finished Job and a new tick is due, that entry is removed first; the Forbid branch does not fire, and Replace has no active Job to delete before creating the replacement.",
+            "revision": {
+              "id": "stale-active-ignored-for-concurrency",
+              "when": "Reconciliation identifies an active-listed Job as finished or confirms it is missing.",
+              "expect": "Its active entry is removed before concurrency is applied. Forbid then blocks on any remaining active entry, and Replace deletes only those remaining Jobs.",
+              "support": [
+                [
+                  6,
+                  475,
+                  479
+                ],
+                [
+                  6,
+                  507,
+                  514
+                ],
+                [
+                  1,
+                  596,
+                  596
+                ],
+                [
+                  1,
+                  606,
+                  609
+                ],
+                [
+                  1,
+                  611,
+                  612
+                ]
+              ]
+            }
+          },
+          {
+            "id": "replace-partial-delete-stops-launch",
+            "decision": "revise",
+            "challenge": "A successful DeleteJob establishes that the delete request was accepted and its active entry removed, not that the Job has finished disappearing. If deletion fails for the first active Job, no earlier entry is removed; the revision avoids overstating completed deletion.",
+            "prediction": "With three active Jobs under Replace, if deletion succeeds for the first and fails for the second, the first request stands and its active entry is removed; the second and unvisited third stay active, and no replacement Job is created in that pass.",
+            "revision": {
+              "id": "replace-partial-delete-stops-launch",
+              "when": "Under Replace, deletion succeeds for one active Job and then fails for another.",
+              "expect": "The earlier deletion request stands and its active entry is removed. The failed and unvisited Jobs stay active; no replacement Job is created in that pass.",
+              "support": [
+                [
+                  1,
+                  611,
+                  622
+                ],
+                [
+                  12,
+                  771,
+                  782
+                ],
+                [
+                  1,
+                  626,
+                  632
+                ]
+              ]
+            }
+          }
+        ]
+      },
+      "prompt_tokens": 13579,
+      "completion_tokens": 9661,
+      "reasoning_tokens": 9212
+    },
+    "eebf93c20d263024c733032b522a0c025ad460e266a35ac0dd20cb9b213d8aa7": {
+      "proposal": {
+        "reviews": [
+          {
+            "id": "defaults-annotation-reflects-current-pass",
+            "decision": "keep",
+            "challenge": "I tested a Pod whose explicit CPU request equals the namespace default: the resource key is already present, so the pass records no request annotation. A pass that only initializes nil resource maps also records nothing and preserves any existing defaults annotation.",
+            "prediction": "If a Pod already carries a defaults annotation and a later pass fills only a memory limit for init container init0, the annotation is replaced with that init container's memory-limit entry; the earlier pass's entries do not remain."
+          }
+        ]
+      },
+      "prompt_tokens": 14474,
+      "completion_tokens": 2480,
+      "reasoning_tokens": 2356
+    }
+  },
+  "reviewed_checks": {
+    "own-fields.default-field-manager-follows-apply-mode": [
+      "applyset-manager"
+    ],
+    "own-fields.applyset-parent-retries-conflict-with-force": [
+      "applyset-parent-conflict"
+    ],
+    "replace-revision.claim-adjustment-precedes-member-removal": [
+      "claims-before-removal"
+    ],
+    "avoid-overlap.replace-partial-delete-stops-launch": [
+      "replace-seen"
+    ],
+    "default-resources.defaults-annotation-reflects-current-pass": [
+      "defaults-annotation"
+    ],
+    "inspect-rollout.scale-wait-times-out-on-unmatched-status": [
+      "scale-wait-timeout"
+    ],
+    "expose-node-port.nodeport-address-family-fallback": [
+      "localhost-node-ports"
+    ]
+  }
+}

@@ -1,0 +1,953 @@
+{
+  "focus": [
+    "wait-for-startup",
+    "resize-service",
+    "teardown-in-order",
+    "start-watch",
+    "initial-sync",
+    "reject-conflicting-options",
+    "run-startup-hooks",
+    "return-test-status"
+  ],
+  "revision": "7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5",
+  "package_sha256": "6dc9cabc5a03072fbb45b138cd5a65795af7974d59ca48bb6fb8ffc7524030a5",
+  "responses_sha256": "0194ec630b92d9804ac33cce748ae88192edf641b6dc561f22b666a42acc42ee",
+  "seed_sha256": "faab28f9a19ddb6ba7efa428a9cf02fb9a559b693a745b761d8f0b3cb3aba743",
+  "answers": {
+    "0464be14afb169f3dac2cf8276f10dc56c99e7fcd91e54d2dc62aca81227729b": {
+      "proposal": {
+        "rules": [
+          {
+            "id": "hook-cleanup-failure-preserves-outcome",
+            "when": "Automatic removal of a pre_start hook container fails.",
+            "expect": "Compose warns without replacing the primary outcome: a successful setup continues, down continues past hook cleanup, and a canceled hook still returns its wait error.",
+            "support": [
+              [
+                1,
+                249,
+                253
+              ],
+              [
+                3,
+                611,
+                620
+              ],
+              [
+                6,
+                140,
+                144
+              ],
+              [
+                15,
+                162,
+                166
+              ]
+            ]
+          },
+          {
+            "id": "running-replica-suppresses-missing-runner",
+            "when": "A replica is already running when Compose evaluates pre_start, and a fresh runner for a declared hook is missing.",
+            "expect": "Compose skips the hooks without reporting the missing runner; the running replica takes precedence over hook-runner availability.",
+            "support": [
+              [
+                2,
+                1095,
+                1097
+              ],
+              [
+                4,
+                300,
+                308
+              ],
+              [
+                6,
+                124,
+                130
+              ]
+            ]
+          }
+        ]
+      },
+      "prompt_tokens": 10725,
+      "completion_tokens": 21711,
+      "reasoning_tokens": 21529
+    },
+    "2eb1d8263993be83cb297ea1a9f4707b36341fb0bc260a8bf088ff531887ec00": {
+      "proposal": {
+        "rules": [
+          {
+            "id": "selected-test-exit-status",
+            "when": "An attached up uses --exit-code-from and the selected service's first exit is 42, with any other errors collected.",
+            "expect": "Return 42. A nonzero selected exit status wins and its message includes the other errors; a zero selected status still fails when other errors were collected.",
+            "support": [
+              [
+                9,
+                159,
+                161
+              ],
+              [
+                2,
+                185,
+                187
+              ],
+              [
+                7,
+                668,
+                675
+              ],
+              [
+                8,
+                431,
+                439
+              ]
+            ],
+            "case": {
+              "perform": "runTestStack",
+              "values": {
+                "target": "test"
+              },
+              "expect": {
+                "result": 42
+              }
+            }
+          },
+          {
+            "id": "exit-code-from-abort-mode",
+            "when": "An attached up uses --exit-code-from, with or without --abort-on-container-failure.",
+            "expect": "Without the failure flag, any container exit stops the others. With it, successful exits leave others running; the first failed exit stops them, even after the selected service succeeded.",
+            "support": [
+              [
+                2,
+                185,
+                189
+              ],
+              [
+                6,
+                604,
+                615
+              ],
+              [
+                6,
+                616,
+                623
+              ],
+              [
+                9,
+                159,
+                161
+              ]
+            ]
+          }
+        ]
+      },
+      "prompt_tokens": 9705,
+      "completion_tokens": 4335,
+      "reasoning_tokens": 4112
+    },
+    "3a0517cd404e20681439c6d730ca17882b0b739022279638c54a6bda879271f7": {
+      "proposal": {
+        "reviews": [
+          {
+            "id": "provider-replaces-local-replicas",
+            "decision": "revise",
+            "challenge": "A relay container among the service's observed containers is skipped at lines 901-902, so not every local replica is stopped or made a dependency; the original claim is too broad.",
+            "prediction": "When a provider-backed service has ordinary replicas 1 and 2 plus a relay container, Compose stops and removes replicas 1 and 2 and then runs one provider operation after those removals; the relay container is excluded from that chain.",
+            "revision": {
+              "id": "provider-replaces-local-replicas",
+              "when": "A service is reconciled as provider-backed while ordinary local replica containers exist.",
+              "expect": "Compose stops and removes each non-relay local replica before its one provider operation runs; none of those ordinary replicas survives the handoff. Relay containers are skipped.",
+              "support": [
+                [
+                  6,
+                  899,
+                  902
+                ],
+                [
+                  6,
+                  912,
+                  917
+                ],
+                [
+                  6,
+                  921,
+                  921
+                ],
+                [
+                  6,
+                  923,
+                  930
+                ],
+                [
+                  21,
+                  194,
+                  203
+                ]
+              ]
+            }
+          }
+        ]
+      },
+      "prompt_tokens": 15561,
+      "completion_tokens": 2797,
+      "reasoning_tokens": 2578
+    },
+    "4118db727781049da232262e52a19b3071ede1f937efdf98d326d9f014e1c019": {
+      "proposal": {
+        "reviews": [
+          {
+            "id": "selected-test-exit-status",
+            "decision": "keep",
+            "challenge": "I tested the zero-status boundary: when the selected service exits 0 but another collected error exists, the nonzero branch is skipped and the joined error is returned, so it still fails. An earlier successful exit from another container does not erase the selected code.",
+            "prediction": "If the selected service first exits 17 while another error is collected, the caller receives status 17 with the collected error text; if it exits 0 with no collected errors, up succeeds."
+          },
+          {
+            "id": "exit-code-from-abort-mode",
+            "decision": "revise",
+            "challenge": "The claim 'any container' is too broad when the up selection excludes a service: the exit watcher runs as a monitor listener and only sees the services the monitor watches, so an exit from an unwatched dependency does not trigger shutdown.",
+            "prediction": "With --abort-on-container-failure, if the selected test exits 0 and a monitored worker later exits 7, the successful test leaves the worker running; the worker's failure then triggers shutdown and supplies status 7.",
+            "revision": {
+              "id": "exit-code-from-abort-mode",
+              "when": "An attached up uses --exit-code-from, with or without --abort-on-container-failure.",
+              "expect": "Without the failure flag, the first exit of a monitored container stops the others. With it, successful exits leave others running; the first failed exit stops them, even after the selected service succeeded.",
+              "support": [
+                [
+                  2,
+                  185,
+                  189
+                ],
+                [
+                  6,
+                  604,
+                  615
+                ],
+                [
+                  6,
+                  616,
+                  623
+                ],
+                [
+                  8,
+                  350,
+                  355
+                ],
+                [
+                  8,
+                  431,
+                  439
+                ]
+              ]
+            }
+          }
+        ]
+      },
+      "prompt_tokens": 14103,
+      "completion_tokens": 10672,
+      "reasoning_tokens": 10328
+    },
+    "44257db3b05ea172a0659fb1cc6f10e3a6fa9a551600190f88453b120da5c0ca": {
+      "proposal": {
+        "rules": [
+          {
+            "id": "final-readiness-conditions",
+            "when": "Any dependent requires completed-successfully, or a service is optional to one dependent, during up --wait.",
+            "expect": "The requested service must complete successfully; every other project service uses running-or-healthy. Being optional to one dependent does not exempt a service from final readiness.",
+            "support": [
+              [
+                1,
+                199,
+                208
+              ],
+              [
+                2,
+                203,
+                209
+              ],
+              [
+                3,
+                155,
+                164
+              ]
+            ],
+            "case": {
+              "perform": "upAndWait",
+              "values": {
+                "timeout": 30
+              },
+              "expect": {
+                "success": true
+              }
+            }
+          },
+          {
+            "id": "wait-timeout-ownership",
+            "when": "Up --wait has a positive timeout and a required service remains unready.",
+            "expect": "The timeout starts after current containers are listed. If Compose's timer expires while the caller remains active, report application not healthy after the configured duration; caller cancellation or deadline does not.",
+            "support": [
+              [
+                2,
+                180,
+                182
+              ],
+              [
+                2,
+                196,
+                201
+              ],
+              [
+                2,
+                210,
+                214
+              ],
+              [
+                10,
+                460,
+                470
+              ]
+            ],
+            "case": {
+              "perform": "upAndWait",
+              "values": {
+                "timeout": 30
+              },
+              "expect": {
+                "error": "timeout"
+              }
+            }
+          }
+        ]
+      },
+      "prompt_tokens": 9605,
+      "completion_tokens": 11834,
+      "reasoning_tokens": 11496
+    },
+    "5ec3917405698fe1e4ac33142718e2089c67553951dd53ea056c318c4c660af1": {
+      "proposal": {
+        "reviews": [
+          {
+            "id": "hook-cleanup-failure-preserves-outcome",
+            "decision": "keep",
+            "challenge": "A failure to list retained hook containers, rather than to remove one, still aborts down; only ContainerRemove failures are downgraded to warnings.",
+            "prediction": "A service with hooks 0 and 1: hook 0 exits successfully but its container removal fails. Compose warns, still runs hook 1, and starts the service if hook 1 succeeds."
+          },
+          {
+            "id": "running-replica-suppresses-missing-runner",
+            "decision": "keep",
+            "challenge": "If the existing running replica is scheduled for removal or recreation before the hook step, it is no longer running when checked, so hooks still require a fresh runner and can block startup.",
+            "prediction": "With replica 1 kept running, the service scaled to 2, and no created hook runner available, Compose starts replica 2 without running the hooks or reporting the missing runner."
+          }
+        ]
+      },
+      "prompt_tokens": 14458,
+      "completion_tokens": 7325,
+      "reasoning_tokens": 7126
+    },
+    "659b1771fafc53c14ac0dad5b7bde0ee0be4ae3223c1f4176b86aca7ab47592c": {
+      "proposal": {
+        "reviews": [
+          {
+            "id": "provider-final-teardown-barrier",
+            "decision": "revise",
+            "challenge": "Stopping a provider-backed Web service by itself does not stop its dependents: unselected dependents are left running, because only selected services receive stop nodes. The original wording incorrectly implies dependents always finish first for stop.",
+            "prediction": "With API depending on provider-backed Web, down web stops and removes API before stopping and removing Web replicas, then takes Web's provider down. Adding stop web leaves API running.",
+            "revision": {
+              "id": "provider-final-teardown-barrier",
+              "when": "A provider-backed service is torn down directly or as a down dependent.",
+              "expect": "Selected dependents finish first. All its replicas then stop and, for down, are removed; its provider stops or goes down last. Any selected dependency of that service waits for the provider step.",
+              "support": [
+                [
+                  7,
+                  1807,
+                  1815
+                ],
+                [
+                  8,
+                  1844,
+                  1851
+                ],
+                [
+                  8,
+                  1865,
+                  1876
+                ],
+                [
+                  8,
+                  1885,
+                  1896
+                ],
+                [
+                  8,
+                  1898,
+                  1903
+                ]
+              ]
+            }
+          },
+          {
+            "id": "unknown-down-service-selection",
+            "decision": "keep",
+            "challenge": "Boundary: an all-absent list is a successful no-op only after a project is resolved without an explicit model. When options.Project is supplied, the first unknown name returns an error before planning; a mixed list without a model skips only the unknown name.",
+            "prediction": "With no supplied project, down web ghost stops and removes web and its dependents while ignoring ghost. With a supplied project, down web ghost returns an error before removing anything; an all-ghost list without a model logs and exits successfully."
+          }
+        ]
+      },
+      "prompt_tokens": 14235,
+      "completion_tokens": 8181,
+      "reasoning_tokens": 7829
+    },
+    "6af6fc40707c3851e99f4a8004923fa1575de222b92556bbbb6341d1b448aa68": {
+      "proposal": {
+        "reviews": [
+          {
+            "id": "final-readiness-conditions",
+            "decision": "revise",
+            "challenge": "The case expects success, but the stated condition does not ensure that any service becomes ready before the 30-second deadline. Also, a dependency required completed-successfully is not waited on when it has zero scale or is provider-backed, so the original claim that it must complete is too broad.",
+            "prediction": "A zero-scale migration that web requires completed-successfully is skipped by final readiness; web alone determines the result, and up --wait succeeds when web is healthy or running without a health check.",
+            "revision": {
+              "id": "final-readiness-conditions",
+              "when": "During up --wait, a dependency is required completed-successfully or a service is optional, and every waited service passes before the timeout.",
+              "expect": "A waited completed-successfully dependency must exit with code zero; others need to be healthy when checked, otherwise running. Optionality does not exempt a service; zero-scale and provider-backed dependencies are skipped.",
+              "support": [
+                [
+                  2,
+                  203,
+                  209
+                ],
+                [
+                  3,
+                  155,
+                  164
+                ],
+                [
+                  9,
+                  288,
+                  294
+                ]
+              ]
+            }
+          },
+          {
+            "id": "wait-timeout-ownership",
+            "decision": "revise",
+            "challenge": "The original condition says only that a required service remains unready. If it is unhealthy or has exited, the check fails immediately instead of waiting for Compose's timer, so the timeout case is not guaranteed. The rule also needs to target the final readiness check rather than any earlier dependency wait.",
+            "prediction": "If a required service reports unhealthy on the first final-check poll, up --wait fails immediately with the health-check failure rather than waiting 30 seconds; only a service still Starting at Compose's deadline yields application not healthy after 30s.",
+            "revision": {
+              "id": "wait-timeout-ownership",
+              "when": "In the final up --wait check with a positive timeout, a waited required service stays pending until Compose's timer expires while the caller is active.",
+              "expect": "Report application not healthy after the configured duration; the timer starts after containers are listed. Caller cancellation or deadline instead never produces that message.",
+              "support": [
+                [
+                  2,
+                  180,
+                  182
+                ],
+                [
+                  2,
+                  196,
+                  201
+                ],
+                [
+                  2,
+                  210,
+                  214
+                ],
+                [
+                  15,
+                  409,
+                  418
+                ],
+                [
+                  10,
+                  460,
+                  470
+                ]
+              ]
+            }
+          }
+        ]
+      },
+      "prompt_tokens": 12728,
+      "completion_tokens": 18313,
+      "reasoning_tokens": 17751
+    },
+    "74c7fd8573f50c93550493f09c7766a7b3f75fd77ff58c7fb023772710211c04": {
+      "proposal": {
+        "reviews": [
+          {
+            "id": "startup-sync-only-for-sync-actions",
+            "decision": "keep",
+            "challenge": "The action test is necessary, not sufficient: even a sync rule is skipped when a bind mount covers its root, while a rebuild rule with initial_sync enabled can still register its path for monitoring despite copying nothing.",
+            "prediction": "With two rules on one service, a sync+restart rule with initial_sync enabled copies its eligible files before watch starts, while a rebuild rule with initial_sync enabled only registers its path for later events."
+          },
+          {
+            "id": "container-sync-failure-aborts-watch-setup",
+            "decision": "revise",
+            "challenge": "A first copy error containing 'cannot overwrite non-directory' is not yet a failure: Compose retries without implied directories and returns no error if the retry succeeds. Also, only replicas of the current service are attempted before Watch returns; later services are not reached.",
+            "prediction": "If one replica's delete fails and another replica's copy succeeds, Compose skips the failed replica's remaining deletes but still attempts its copy, reports the error after other replicas finish, and never starts monitoring.",
+            "revision": {
+              "id": "container-sync-failure-aborts-watch-setup",
+              "when": "During initial sync, a container-side delete fails or a copy still fails after retry.",
+              "expect": "Compose continues with other eligible replicas, returns the joined errors, and aborts watch setup before monitoring. A failed delete skips later deletes for that container but still attempts its copy; completed copies remain in place.",
+              "support": [
+                [
+                  2,
+                  101,
+                  112
+                ],
+                [
+                  2,
+                  128,
+                  135
+                ],
+                [
+                  2,
+                  139,
+                  140
+                ],
+                [
+                  15,
+                  250,
+                  253
+                ],
+                [
+                  15,
+                  267,
+                  274
+                ]
+              ]
+            }
+          }
+        ]
+      },
+      "prompt_tokens": 12484,
+      "completion_tokens": 9642,
+      "reasoning_tokens": 9209
+    },
+    "77c1143ccb9cc590751a1103f883ba55697bd497d1b52c63cbc74cd1aa42ba98": {
+      "proposal": {
+        "rules": [
+          {
+            "id": "no-up-skips-build-and-start",
+            "when": "The operator runs docker compose watch with --no-up.",
+            "expect": "Compose skips the build and up step and begins watching services already running. Without --no-up, Compose builds and starts the selected services first and watches only if that succeeds.",
+            "support": [
+              [
+                7,
+                63,
+                65
+              ],
+              [
+                1,
+                105,
+                110
+              ],
+              [
+                1,
+                128,
+                139
+              ]
+            ]
+          },
+          {
+            "id": "up-watch-failure-blocks-start",
+            "when": "During docker compose up --watch, Compose cannot create or start the watcher.",
+            "expect": "Compose reports the watcher error and returns before the start phase, so no service is started.",
+            "support": [
+              [
+                2,
+                285,
+                288
+              ],
+              [
+                2,
+                326,
+                332
+              ],
+              [
+                2,
+                409,
+                410
+              ],
+              [
+                3,
+                128,
+                134
+              ]
+            ]
+          }
+        ]
+      },
+      "prompt_tokens": 9123,
+      "completion_tokens": 3856,
+      "reasoning_tokens": 3682
+    },
+    "7958a65dcf044591f4aa5441974e443814c3212180bee3bc103e3d5995b7de4a": {
+      "proposal": {
+        "rules": [
+          {
+            "id": "startup-sync-only-for-sync-actions",
+            "when": "A selected service's watch rule has initial_sync enabled.",
+            "expect": "Initial sync runs only for sync, sync+restart, or sync+exec actions; rebuild and restart rules never populate their targets at startup.",
+            "support": [
+              [
+                8,
+                321,
+                329
+              ],
+              [
+                16,
+                335,
+                337
+              ],
+              [
+                21,
+                386,
+                388
+              ]
+            ]
+          },
+          {
+            "id": "container-sync-failure-aborts-watch-setup",
+            "when": "A container-side delete or copy fails during initial sync.",
+            "expect": "Compose still attempts the sync on every eligible service container, then returns the joined error; watch setup aborts before monitoring, and successful copies remain.",
+            "support": [
+              [
+                2,
+                101,
+                107
+              ],
+              [
+                2,
+                135,
+                140
+              ],
+              [
+                15,
+                250,
+                253
+              ],
+              [
+                15,
+                267,
+                274
+              ]
+            ]
+          }
+        ]
+      },
+      "prompt_tokens": 8864,
+      "completion_tokens": 7115,
+      "reasoning_tokens": 6938
+    },
+    "86065f4faa5e447405315e9c5c3dd0a899c8647aa3a5b89b5ca551ffbc8e3993": {
+      "proposal": {
+        "reviews": [
+          {
+            "id": "no-up-skips-build-and-start",
+            "decision": "revise",
+            "challenge": "With --no-up, Compose does not jump directly to watching: it still loads the project, applies platforms, takes the project lock, and then calls the watch backend. That call can fail if watchable sources are missing, so 'begins watching' must mean proceeds to watch setup, not guaranteed watch startup.",
+            "prediction": "With --no-up and a selected service that has no existing container, Compose does not build or start it; it proceeds to watch setup, where the absent container or watch configuration can instead produce an error.",
+            "revision": {
+              "id": "no-up-skips-build-and-start",
+              "when": "The operator runs docker compose watch with --no-up.",
+              "expect": "Compose skips build and start and proceeds to watch setup for already-running services. Without --no-up, Compose builds and starts the selected services first and does not watch if that phase fails.",
+              "support": [
+                [
+                  7,
+                  63,
+                  65
+                ],
+                [
+                  1,
+                  105,
+                  110
+                ],
+                [
+                  1,
+                  128,
+                  139
+                ]
+              ]
+            }
+          }
+        ]
+      },
+      "prompt_tokens": 13265,
+      "completion_tokens": 2333,
+      "reasoning_tokens": 2060
+    },
+    "8e8851198599599c58f0d981a3d7eedbf93442d46484725ea23540ba2698095f": {
+      "proposal": {
+        "reviews": [
+          {
+            "id": "first-up-conflict-wins",
+            "decision": "keep",
+            "challenge": "Tried forcing all three named conflicts: with --wait-timeout -1, --wait --attach web, --force-recreate and --no-recreate, negative_wait_timeout wins. Adding build/no-build could preempt wait, but that conflict is outside the three classes named.",
+            "prediction": "With --detach --attach web --force-recreate --no-recreate and no negative timeout or earlier conflict, validation returns attached_wait, not conflicting_recreate."
+          },
+          {
+            "id": "orphan-removal-conflict",
+            "decision": "keep",
+            "challenge": "The conflict is checked only after the project loads, so a malformed or missing Compose project can fail first; the orphan conflict therefore assumes a loadable project.",
+            "prediction": "With COMPOSE_IGNORE_ORPHANS=true and explicit --remove-orphans=true, up rejects even when COMPOSE_REMOVE_ORPHANS is false or unset, because the explicit flag wins over the environment."
+          }
+        ]
+      },
+      "prompt_tokens": 14070,
+      "completion_tokens": 7885,
+      "reasoning_tokens": 7662
+    },
+    "a8e8c0403f4214ce89b835b4cfa14c8361bc1d39f7d0d7b7f5073dbf5c079a93": {
+      "proposal": {
+        "rules": [
+          {
+            "id": "provider-final-teardown-barrier",
+            "when": "A provider-backed service is selected for stop or down.",
+            "expect": "Its dependents finish first, then all replicas stop (and are removed for down), then its provider stops or goes down. Services this service depends on wait for that provider step.",
+            "support": [
+              [
+                7,
+                1807,
+                1815
+              ],
+              [
+                8,
+                1844,
+                1851
+              ],
+              [
+                8,
+                1885,
+                1896
+              ],
+              [
+                8,
+                1898,
+                1903
+              ]
+            ]
+          },
+          {
+            "id": "unknown-down-service-selection",
+            "when": "down names services, some of which may be absent from the project.",
+            "expect": "Without an explicit project model, absent names are ignored, known names tear down with dependents, and an all-absent list succeeds without teardown. With a project model, any absent name aborts before teardown.",
+            "support": [
+              [
+                12,
+                97,
+                108
+              ],
+              [
+                12,
+                110,
+                115
+              ],
+              [
+                12,
+                147,
+                154
+              ],
+              [
+                7,
+                1807,
+                1815
+              ]
+            ]
+          }
+        ]
+      },
+      "prompt_tokens": 9682,
+      "completion_tokens": 12724,
+      "reasoning_tokens": 12450
+    },
+    "b08a28a3b83c6dcb043769c92751c198022f0312016068cadef3e163d4a1f269": {
+      "proposal": {
+        "rules": [
+          {
+            "id": "recreation-consumes-scale",
+            "when": "A local service grows while an existing replica is due for recreation.",
+            "expect": "Compose recreates that replica and counts all observed replicas toward the requested total, creating only the shortfall above the highest existing replica number.",
+            "support": [
+              [
+                7,
+                938,
+                939
+              ],
+              [
+                7,
+                1003,
+                1007
+              ],
+              [
+                7,
+                1050,
+                1060
+              ],
+              [
+                8,
+                170,
+                179
+              ],
+              [
+                8,
+                180,
+                186
+              ]
+            ],
+            "case": {
+              "perform": "scaleService",
+              "values": {
+                "count": 3
+              },
+              "expect": {
+                "success": true
+              }
+            }
+          },
+          {
+            "id": "provider-replaces-local-replicas",
+            "when": "A service is reconciled as provider-backed while local replicas exist.",
+            "expect": "Compose makes the single provider operation depend on stopping and removing every local replica; those local replicas do not survive the provider handoff.",
+            "support": [
+              [
+                6,
+                899,
+                902
+              ],
+              [
+                6,
+                912,
+                917
+              ],
+              [
+                6,
+                921,
+                921
+              ],
+              [
+                6,
+                923,
+                930
+              ],
+              [
+                21,
+                194,
+                203
+              ]
+            ]
+          }
+        ]
+      },
+      "prompt_tokens": 10264,
+      "completion_tokens": 14268,
+      "reasoning_tokens": 14056
+    },
+    "ba07fcf36be81029f1a37aa3f1d41d04a621e0dab6f1ad7f23d75eef42be7d0b": {
+      "proposal": {
+        "rules": [
+          {
+            "id": "first-up-conflict-wins",
+            "when": "Several validateUp conflicts coincide: a negative wait timeout, a wait- or detach-incompatible selection, and a recreate conflict.",
+            "expect": "Reject with the first failing check in that order: negative timeout, then wait/detach conflict, then recreate conflict.",
+            "support": [
+              [
+                1,
+                120,
+                126
+              ],
+              [
+                6,
+                182,
+                190
+              ],
+              [
+                6,
+                194,
+                200
+              ],
+              [
+                6,
+                201,
+                209
+              ]
+            ],
+            "case": {
+              "perform": "validateUp",
+              "values": {
+                "attach": [
+                  "web"
+                ],
+                "force-recreate": true,
+                "no-recreate": true,
+                "wait": true
+              },
+              "expect": {
+                "error": "attached_wait"
+              }
+            }
+          },
+          {
+            "id": "orphan-removal-conflict",
+            "when": "COMPOSE_IGNORE_ORPHANS is true and orphan removal is enabled either explicitly or by COMPOSE_REMOVE_ORPHANS.",
+            "expect": "Reject up. Explicit --remove-orphans=false overrides a true COMPOSE_REMOVE_ORPHANS, disabling removal and avoiding the conflict.",
+            "support": [
+              [
+                1,
+                124,
+                132
+              ],
+              [
+                7,
+                85,
+                90
+              ],
+              [
+                8,
+                99,
+                104
+              ]
+            ]
+          }
+        ]
+      },
+      "prompt_tokens": 9102,
+      "completion_tokens": 10587,
+      "reasoning_tokens": 10343
+    }
+  },
+  "reviewed_checks": {
+    "resize-service.provider-replaces-local-replicas": [
+      "provider-handoff"
+    ],
+    "teardown-in-order.provider-final-teardown-barrier": [
+      "provider-teardown"
+    ],
+    "teardown-in-order.unknown-down-service-selection": [
+      "unknown-down-service"
+    ],
+    "start-watch.no-up-skips-build-and-start": [
+      "start-watch"
+    ],
+    "initial-sync.startup-sync-only-for-sync-actions": [
+      "initial-sync-actions"
+    ],
+    "initial-sync.container-sync-failure-aborts-watch-setup": [
+      "initial-sync-errors"
+    ],
+    "reject-conflicting-options.first-up-conflict-wins": [
+      "up-conflict-order"
+    ],
+    "reject-conflicting-options.orphan-removal-conflict": [
+      "orphan-removal-conflict"
+    ],
+    "run-startup-hooks.hook-cleanup-failure-preserves-outcome": [
+      "interrupted-setup",
+      "cleanup-after-failure"
+    ],
+    "run-startup-hooks.running-replica-suppresses-missing-runner": [
+      "missing-hook-runner"
+    ],
+    "return-test-status.selected-test-exit-status": [
+      "selected-exit-status"
+    ]
+  }
+}

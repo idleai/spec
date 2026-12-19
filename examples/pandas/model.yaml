@@ -175,6 +175,7 @@ types:
     type: 'null'
 
   Truth: {type: [boolean, 'null']}
+  LogicalScalar: {type: [boolean, 'null', number, string]}
   DateOperand: {type: array, items: {type: [string, 'null']}}
 
 storage:

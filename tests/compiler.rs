@@ -217,6 +217,27 @@ fn open_source_examples_link_their_claims_to_the_reviewed_revision() -> Result<(
         let revision = model["notes"]["revision"].as_str().unwrap();
         assert_eq!(revision.len(), 40, "{package}");
         let pin = format!("/blob/{revision}/");
+        let archive: Value = serde_json::from_slice(&fs::read(format!(
+            "examples/reconciliation/decisions-v3/{package}.json"
+        ))?)?;
+        assert_eq!(archive["revision"], revision);
+        for (proposal, ids) in archive["reviewed_checks"].as_object().unwrap() {
+            let ids = ids.as_array().unwrap();
+            assert!(!ids.is_empty(), "{package} missing review for {proposal}");
+            for id in ids {
+                let check = &spec.view()["checks"][id.as_str().unwrap()];
+                assert!(
+                    check["actions"].as_array().is_some_and(|a| !a.is_empty()),
+                    "{package} {proposal} maps to {id} without an action"
+                );
+                assert!(
+                    check["links"].as_array().is_some_and(|links| links
+                        .iter()
+                        .any(|link| link["code"].as_str().is_some_and(|url| url.contains(&pin)))),
+                    "{package} {proposal} maps to {id} without pinned code"
+                );
+            }
+        }
         let mut supported = BTreeSet::new();
         for source in model["sources"].as_object().unwrap().values() {
             if source["url"].as_str().is_some_and(|url| url.contains(&pin)) {

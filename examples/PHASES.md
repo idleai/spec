@@ -204,10 +204,11 @@ python -m unittest tools.test_expansion
 
 The generator follows inherited inputs when binding calls. It only factors fields with identical types and values, and expands every changed signature to compare it with the original. Compose already declares its CLI actions. Its inventory points to those actions and the `choose-command` flow. The other profiles generate typed interface flows. Interface signatures and behavioral checks have separate counts.
 
-For the literal comparison, install the Python Redis client in the environment running the script. Use the pinned Go toolchains and set `REDIS_SERVER` and `COMPOSE_CLI` to local binaries built at the recorded commits. The harness starts a temporary server, runs the pandas cases and Compose CLI, and executes three Go overlays.
+For the literal comparison, install the Python Redis client in the environment running the script. Use the pinned Go toolchains and set `REDIS_SERVER` and `COMPOSE_CLI` to local binaries built at the recorded commits. Set `RUNNER_WORKER` to the pinned Runner build’s `Runner.Worker.dll` with its dependencies alongside it. The harness starts a temporary Redis server, runs the pandas and Compose CLI cases, executes Go overlays, and passes the literal assignment files through the Runner parser.
 
 ```sh
-python tools/probe_results.py --redis "$REDIS_SERVER" --compose "$COMPOSE_CLI" --pandas-python "$PANDAS_PYTHON"
+python tools/probe_results.py --redis "$REDIS_SERVER" --compose "$COMPOSE_CLI" \
+  --pandas-python "$PANDAS_PYTHON" --runner-worker "$RUNNER_WORKER"
 ```
 
 For the before/after experiments, extract the original commit into a separate directory. The first commit on the draft branch preserves the original source studies. The comparison writes `counts.csv` and `experiments.csv` under `build/comparison/`. Generate `build/expanded` first to include that third layer in the counts.
