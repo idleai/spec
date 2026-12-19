@@ -1,6 +1,6 @@
 # Product specification
 
-Start with the [drafting checklist](README.md#checklist-for-drafting-a-new-spec) or open [Eventbrite’s main.yaml](examples/eventbrite/main.yaml).
+Start with the [hands-on tutorial](tutorial/README.md) to write a spec from scratch. For a quick review, use the [drafting checklist](README.md#checklist-for-drafting-a-new-spec) or open [Eventbrite’s main.yaml](examples/eventbrite/main.yaml).
 
 [CDDL with examples](schema/spec.cddl) · [Swift-style grammar](schema/spec.grammar) · [JSON Schema](schema/spec.schema.json)
 

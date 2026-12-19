@@ -60,18 +60,17 @@ fn grammar_outputs_match_the_source() -> Result<()> {
     Ok(())
 }
 
+fn yaml_blocks(markdown: &str) -> impl Iterator<Item = &str> {
+    markdown
+        .split("```yaml\n")
+        .skip(1)
+        .map(|block| block.split_once("\n```").expect("unclosed YAML block").0)
+}
+
 #[test]
 fn guide_yaml_matches_the_compiler_and_product_examples() -> Result<()> {
-    fn examples(markdown: &str) -> Result<Vec<Value>> {
-        markdown
-            .split("```yaml\n")
-            .skip(1)
-            .map(|block| parse_yaml(block.split_once("\n```").expect("unclosed YAML block").0))
-            .collect()
-    }
-
-    for entry in examples(include_str!("../README.md"))? {
-        resolve(entry)?;
+    for entry in yaml_blocks(include_str!("../README.md")) {
+        resolve(parse_yaml(entry)?)?;
     }
 
     // FORMAT.md quotes parts of the same documents that `spec check examples` validates.
@@ -84,13 +83,64 @@ fn guide_yaml_matches_the_compiler_and_product_examples() -> Result<()> {
         &web["flows"]["buy-ticket"],
         &compose["features"]["resolve-project"]["flows"]["validate-wait-timeout"],
     ];
-    for excerpt in examples(include_str!("../FORMAT.md"))? {
+    for block in yaml_blocks(include_str!("../FORMAT.md")) {
+        let excerpt = parse_yaml(block)?;
         let fields = excerpt.as_object().expect("expected a YAML mapping");
         assert!(
             sources.iter().any(|source| fields
                 .iter()
                 .all(|(key, value)| source.get(key) == Some(value))),
             "FORMAT.md differs from the product examples: {excerpt}"
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn tutorial_builds_the_finished_product_one_edit_at_a_time() -> Result<()> {
+    let blocks: Vec<_> = yaml_blocks(include_str!("../tutorial/README.md")).collect();
+    let [
+        draft,
+        types,
+        command,
+        change,
+        flows @ ..,
+        context,
+        web,
+        platforms,
+    ] = blocks.as_slice()
+    else {
+        panic!("Update the tutorial checkpoints to match the YAML blocks");
+    };
+    let dir = tempfile::tempdir()?;
+    let entry = dir.path().join("main.yaml");
+    let model = dir.path().join("model.yaml");
+    let check = |source: &str, flows: usize, actions: usize| -> Result<()> {
+        fs::write(&entry, source)?;
+        let spec = Spec::load(&entry)?;
+        assert_eq!(spec.view()["flows"].as_object().unwrap().len(), flows);
+        assert_eq!(spec.actions().as_object().unwrap().len(), actions);
+        Ok(())
+    };
+
+    check(draft, 1, 0)?;
+    fs::write(&model, types)?;
+    check(command, 1, 1)?;
+    let mut main = format!("{command}\n{change}");
+    check(&main, 1, 1)?;
+    for (i, flow) in flows.iter().enumerate() {
+        main.push_str(&format!("\n\n{flow}"));
+        check(&main, i + 2, 2)?;
+    }
+
+    fs::write(&model, format!("{types}\n\n{context}"))?;
+    fs::write(dir.path().join("web.yaml"), web)?;
+    check(&format!("{main}\n\n{platforms}"), 5, 2)?;
+    for name in ["main.yaml", "model.yaml", "web.yaml"] {
+        assert_eq!(
+            read_yaml(&dir.path().join(name))?,
+            read_yaml(&Path::new("tutorial/coffee-card").join(name))?,
+            "Tutorial differs from {name}"
         );
     }
     Ok(())

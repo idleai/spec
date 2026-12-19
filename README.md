@@ -2,6 +2,8 @@
 
 `spec` is a format for **spec-driven development**. Our goal is to build a library of static product blueprints that humans and AI agents can read, refine and use as a shared source of truth for what to build.
 
+**[Write your first spec by hand](tutorial/README.md)** · [Format reference](FORMAT.md) · [Example products](examples/README.md)
+
 Each blueprint should capture as much product behavior as possible in files you can review without running the application. In `main.yaml`, flows describe what each role does and define the actions that read or change state. An optional [shared model](FORMAT.md#shared-model) defines types, storage, services, context and sources. Write these fields under `model` or point to a separate file with `model: {file: model.yaml}`.
 
 The CLI checks structure, references, permissions and types without running the product. The [Rust library](src/lib.rs) also traces dependencies and exports self-contained packages.
@@ -74,6 +76,8 @@ The [five reviewed specs](examples/README.md#non-visual-products) contain **67 f
 The [original Phase 1–3 study](examples/PHASES.md) explains the grammar experiments. The separate [interface inventory](examples/reconciliation/README.md#expand-the-typed-interfaces) covers 3,535 entries and distinguishes related checks from checks that actually apply to each action.
 
 ## Author a product
+
+The [step-by-step tutorial](tutorial/README.md) builds Coffee Card from a blank file. It covers the questions to ask, the rules to write, how to check a failed scan and how to connect a web screen. Here is a short version you can try in one file.
 
 Imagine a café that gives customers one stamp per paid order. Sometimes the register retries a request after a timeout. How do you make sure the same order never earns two stamps?
 
@@ -171,7 +175,7 @@ The generator supports the CDDL constructs used here, including named group choi
 
 ## Tests
 
-`cargo test --locked` checks the [15 product packages](examples/README.md), compiles each YAML example in this README and compares the [format guide](FORMAT.md) YAML excerpts with Eventbrite and Docker Compose. Use `--workspace` to include Mobbin capture and source reconciliation.
+`cargo test --locked` checks the [15 product packages](examples/README.md), compiles each YAML example in this README, rebuilds the [tutorial](tutorial/README.md) in stages and compares the [format guide](FORMAT.md) YAML excerpts with Eventbrite and Docker Compose. Use `--workspace` to include Mobbin capture and source reconciliation.
 
 ```sh
 cargo test --locked --workspace
