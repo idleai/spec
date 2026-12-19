@@ -51,7 +51,7 @@ Keep the scope small. A card already exists, the payment system knows which orde
 Save this entire block as **`my-coffee/main.yaml`**.
 
 ```yaml
-format: spec/product
+format: idle-spec/0.1/product
 product:
   name: Coffee Card
   purpose: Give regulars one stamp for each paid order.
@@ -75,6 +75,7 @@ features:
 
 Read the file aloud from the outside in.
 
+- **Format** tells the compiler how to read the file. `idle-spec/0.1` is the version and `product` is the [document kind](../FORMAT.md#format-version). Use the same header for every product you write in this version.
 - **Product** names the thing you are describing and explains why it exists. A role is a participant with a distinct responsibility. Here the barista scans and the member reads.
 - **Feature** groups work around a goal. Ask what the customer should be able to rely on after the work is done.
 - **Flow** tells one story from a role’s point of view. `as: barista` refers to a key in `product.roles`.
@@ -137,7 +138,7 @@ The register performs the same operation twice. Give one scan a name and a resul
 **Replace all of `my-coffee/main.yaml`** with this version. This is the only whole-file replacement in the tutorial.
 
 ```yaml
-format: spec/product
+format: idle-spec/0.1/product
 product:
   name: Coffee Card
   purpose: Give regulars one stamp for each paid order.

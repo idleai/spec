@@ -74,8 +74,10 @@ fn take_apis(doc: &mut Value) -> Result<(Value, Value)> {
     );
     Ok((catalog, wrappers))
 }
+const STUDY_FORMAT: &str = "idle-spec/0.1/interfaces-study";
+
 fn sidecar(slug: &str, catalog: &Value, features: &Value) -> Result<Value> {
-    let mut out = json!({"format":"spec/interfaces-study","interfaces":{}});
+    let mut out = json!({"format":STUDY_FORMAT,"interfaces":{}});
     for (name, spec) in catalog.obj() {
         let section = spec["section"].text();
         let area = &features[format!("interface.{}", ident(section))];
@@ -121,10 +123,7 @@ fn sidecar(slug: &str, catalog: &Value, features: &Value) -> Result<Value> {
     Ok(out)
 }
 fn restore(slug: &str, side: &Value) -> Result<(Value, Value)> {
-    ensure!(
-        side["format"] == "spec/interfaces-study",
-        "unknown study version"
-    );
+    ensure!(side["format"] == STUDY_FORMAT, "unknown study version");
     let mut wrappers = json!({});
     let mut catalog = json!({});
     for (section, group) in side["interfaces"].obj() {

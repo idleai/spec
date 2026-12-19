@@ -17,10 +17,39 @@ CLI = Path("target/release/spec-reconciler")
 PROJECTS = ("docker-compose", "redis", "pandas", "kubernetes", "github-actions-runner")
 
 
-def restore(tree, relative, root):
-    path = root / relative
-    path.parent.mkdir(exist_ok=True, parents=True)
-    path.write_bytes(subprocess.check_output(["git", "show", f"{tree}:examples/{relative}"]))
+def version_header(data):
+    # These pinned documents all start with a plain, unquoted format line.
+    return re.sub(rb"\Aformat: spec/(product|workspace)(?=\r?\n)", rb"format: idle-spec/0.1/\1", data)
+
+
+def replay_seeds(tree, source, selected, root):
+    """Version the original experiment's headers in a disposable copy."""
+    manifest = source is None or source.is_file()
+    if source is not None:
+        entry = source if manifest else source / selected[0] / "main.yaml"
+        data = entry.read_bytes()
+        if version_header(data) == data:
+            return source
+
+    def read(relative):
+        if source is None:
+            return subprocess.check_output(["git", "show", f"{tree}:examples/{relative}"])
+        folder = source.parent if manifest else source
+        return (folder / relative).read_bytes()
+
+    # A manifest resolves every member path even when --project selects only one.
+    for member in PROJECTS if manifest else selected:
+        folder = root / member
+        folder.mkdir(exist_ok=True)
+        entry = read(f"{member}/main.yaml")
+        (folder / "main.yaml").write_bytes(version_header(entry))
+        (folder / "model.yaml").write_bytes(read(f"{member}/model.yaml"))
+    if not manifest:
+        return root
+    seeds = root / "open-source.yaml"
+    data = read(seeds.name) if source is None else source.read_bytes()
+    seeds.write_bytes(version_header(data))
+    return seeds
 
 
 def invoke(command):
@@ -36,12 +65,7 @@ def run(args, tmp):
     selected = args.projects or PROJECTS
     archive, tree = RUNS[args.replay or "v3"]
     if args.replay:
-        if not args.seeds:
-            seeds = tmp / "open-source.yaml"
-            restore(tree, seeds.name, tmp)
-            for member in PROJECTS:
-                for name in ("main.yaml", "model.yaml"):
-                    restore(tree, f"{member}/{name}", tmp)
+        seeds = replay_seeds(tree, args.seeds, selected, tmp)
         cache = tmp / "cache"
         cache.mkdir()
     for slug in selected:

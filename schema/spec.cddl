@@ -11,7 +11,7 @@
 ; Bring the product, its features and any model or platform files into one document.
 ; e.g. examples/eventbrite/main.yaml links model.yaml, web.yaml and ios.yaml.
 spec = {
-  format: "spec/product",
+  format: "idle-spec/0.1/product",
   product: product,
   ? contracts: {+ id => contract},
   features: {+ id => feature},
@@ -213,7 +213,7 @@ effect = (
 ; A workspace assigns named modules to products. Paths start at the manifest.
 ; Products keep their own roles, checks, platforms and local IDs.
 workspace = {
-  format: "spec/workspace",
+  format: "idle-spec/0.1/workspace",
   ? modules: {+ id => {file: plain-text}},
   products: {+ id => member}
 }
@@ -225,7 +225,7 @@ member = {
 ; A module contributes declarations to each product that selects it.
 ; The compiler checks references in the context of each assembled product.
 module = {
-  format: "spec/module",
+  format: "idle-spec/0.1/module",
   ? contracts: {+ id => contract},
   ? features: {+ id => feature},
   ? model: model

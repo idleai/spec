@@ -23,6 +23,11 @@ pub use surface::screen as validate_screen_references;
 pub use workspace::{Entry, Workspace};
 type Object = Map<String, Value>;
 
+/// Versioned `format` values from the product, workspace and module rules in spec.cddl.
+pub const PRODUCT_FORMAT: &str = env!("IDLE_SPEC_PRODUCT_FORMAT");
+pub const WORKSPACE_FORMAT: &str = env!("IDLE_SPEC_WORKSPACE_FORMAT");
+pub const MODULE_FORMAT: &str = env!("IDLE_SPEC_MODULE_FORMAT");
+
 /// The portable document and its derived indexes. All references are checked at construction.
 pub struct Spec {
     source: Value,

@@ -1,6 +1,6 @@
 use anyhow::Result;
 use serde_json::{Value, json};
-use spec::{Spec, Workspace, read_yaml};
+use spec::{Entry, Spec, Workspace, read_yaml};
 use std::{fs, path::Path, process::Command};
 
 const K8S: &str = "workspaces/kubernetes/workspace.yaml";
@@ -59,6 +59,47 @@ fn write(dir: &Path, file: &str, data: Value) -> Result<()> {
 }
 
 #[test]
+fn all_three_document_kinds_require_the_exact_format_version() -> Result<()> {
+    assert_eq!(spec::PRODUCT_FORMAT, "idle-spec/0.1/product");
+    assert_eq!(spec::WORKSPACE_FORMAT, "idle-spec/0.1/workspace");
+    assert_eq!(spec::MODULE_FORMAT, "idle-spec/0.1/module");
+
+    let tmp = tempfile::tempdir()?;
+    let dir = tmp.path();
+    let product = read_yaml(Path::new("tests/fixtures/reading-list/main.yaml"))?;
+    let module = json!({"format":spec::MODULE_FORMAT,"model":{"types":{"Id":{"type":"string"}}}});
+    let manifest = json!({
+        "format":spec::WORKSPACE_FORMAT,
+        "modules":{"shared":{"file":"shared.yaml"}},
+        "products":{"reader":{"file":"main.yaml","modules":["shared"]}}
+    });
+    write(dir, "main.yaml", product.clone())?;
+    write(dir, "shared.yaml", module.clone())?;
+    let ws = Workspace::resolve(manifest.clone(), dir)?;
+    assert_eq!(
+        ws.product("reader")?.state()["format"],
+        spec::PRODUCT_FORMAT
+    );
+
+    for prefix in ["spec", "idle-spec/0.2", "idle-spec/0.1.0"] {
+        let mut old = product.clone();
+        old["format"] = json!(format!("{prefix}/product"));
+        assert!(Spec::resolve(old, dir).is_err());
+        let mut old = manifest.clone();
+        old["format"] = json!(format!("{prefix}/workspace"));
+        write(dir, "workspace.yaml", old)?;
+        let error = Entry::load(&dir.join("workspace.yaml")).err().unwrap();
+        assert!(error.to_string().contains(spec::WORKSPACE_FORMAT));
+        let mut old = module.clone();
+        old["format"] = json!(format!("{prefix}/module"));
+        write(dir, "shared.yaml", old)?;
+        assert!(Workspace::resolve(manifest.clone(), dir).is_err());
+        write(dir, "shared.yaml", module.clone())?;
+    }
+    Ok(())
+}
+
+#[test]
 fn only_selected_modules_enter_a_product_and_its_platforms() -> Result<()> {
     let tmp = tempfile::tempdir()?;
     let dir = tmp.path();
@@ -78,7 +119,7 @@ fn only_selected_modules_enter_a_product_and_its_platforms() -> Result<()> {
     write(
         dir,
         "identity.yaml",
-        json!({"format":"spec/module","model":{
+        json!({"format":"idle-spec/0.1/module","model":{
             "types":{"Id":id,"Owner":{"type":"object","properties":{"id":{"$ref":"#/$defs/Id"}}}},
             "storage":{"resources":["Owner"], "keys":{"Owner":["id"]}}
         }}),
@@ -86,14 +127,14 @@ fn only_selected_modules_enter_a_product_and_its_platforms() -> Result<()> {
     write(
         dir,
         "separate.yaml",
-        json!({"format":"spec/module","model":{"types":{"Id":false}}}),
+        json!({"format":"idle-spec/0.1/module","model":{"types":{"Id":false}}}),
     )?;
     fs::copy(
         "tests/fixtures/reading-list/main.yaml",
         dir.join("reader.yaml"),
     )?;
     let mut root = json!({
-        "format":"spec/workspace",
+        "format":"idle-spec/0.1/workspace",
         "modules":{"identity":{"file":"identity.yaml"},"separate":{"file":"separate.yaml"}},
         "products":{
             "mobile":{"file":"mobile/main.yaml","modules":["identity"]},
@@ -156,7 +197,7 @@ fn workspace_paths_cannot_escape() -> Result<()> {
     write(
         tmp.path(),
         "part.yaml",
-        json!({"format":"spec/module","model":{}}),
+        json!({"format":"idle-spec/0.1/module","model":{}}),
     )?;
     fs::copy(
         "tests/fixtures/reading-list/main.yaml",
@@ -164,7 +205,7 @@ fn workspace_paths_cannot_escape() -> Result<()> {
     )?;
     let reject = |path: &str| {
         let manifest = json!({
-            "format":"spec/workspace", "products":{"app":{"file":"product.yaml"}},
+            "format":"idle-spec/0.1/workspace", "products":{"app":{"file":"product.yaml"}},
             "modules":{"outside":{"file":path}}
         });
         let err = Workspace::resolve(manifest, &dir)

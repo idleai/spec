@@ -4,11 +4,25 @@ Start with the [hands-on tutorial](tutorial/README.md) to write a spec from scra
 
 [CDDL with examples](schema/spec.cddl) · [Swift-style grammar](schema/spec.grammar) · [JSON Schema](schema/spec.schema.json)
 
+## Format version
+
+The first version is `idle-spec/0.1`. The required top-level `format` identifies both the version and the kind of document. Use the exact value for each file.
+
+| Document | Header | Example |
+|---|---|---|
+| Product or self-contained export | `format: idle-spec/0.1/product` | [Coffee Card](tutorial/coffee-card/main.yaml) |
+| Workspace manifest | `format: idle-spec/0.1/workspace` | [Five open-source products](examples/open-source.yaml) |
+| Shared module | `format: idle-spec/0.1/module` | [Kubernetes label selectors](workspaces/kubernetes/modules/labels.yaml) |
+
+To migrate an unversioned package, replace the top-level `format` in each product, workspace and module. Keep separate model and platform files as they are. They inherit the product’s format. Leave JSON Schema fields such as `format: date` and the product’s optional `revision` unchanged.
+
+The compiler accepts only the exact identifiers above. Run `spec check` on the workspace manifest to validate each product with its modules, or pass a standalone product’s `main.yaml`.
+
 ## Entry
 
 | In `main.yaml` | What to write |
 |---|---|
-| `format` | `spec/product` |
+| `format` | `idle-spec/0.1/product` |
 | `product` | A `name`, a `purpose` and at least one role in `roles`. |
 | `features` | At least one feature. Each needs a `goal` and at least one flow, declared in `flows` or shared through `uses`. |
 | `contracts` | Optional [shared action contracts](#shared-action-contracts) for signatures and rules. |
@@ -201,11 +215,11 @@ A [workspace](workspaces/kubernetes/workspace.yaml) groups products that live in
 
 | Declaration | Meaning |
 |---|---|
-| `format: spec/workspace` | A manifest, conventionally `workspace.yaml` |
+| `format: idle-spec/0.1/workspace` | A manifest, conventionally `workspace.yaml` |
 | `modules.<id>.file` | A relative path to a reusable [module](workspaces/kubernetes/modules/labels.yaml) |
 | `products.<id>.file` | A relative path to a [product entry](workspaces/kubernetes/kubectl/main.yaml) |
 | `products.<id>.modules` | An optional ordered list of distinct module IDs used by this product |
-| `format: spec/module` | A file containing one or more of `features`, `contracts` and inline `model` |
+| `format: idle-spec/0.1/module` | A file containing one or more of `features`, `contracts` and inline `model` |
 
 A module can serve many products. The product supplies its roles, product checks, local features and platforms. Its own model and platform files stay relative to its directory. Workspace references stay inside the manifest directory, including after resolving symbolic links.
 
@@ -213,7 +227,7 @@ The compiler adds the selected declarations to each product before checking refe
 
 IDs stay local to the resulting product. Two products may each declare a check named `parse-failure`. Two modules selected by the same product must have distinct names within each declaration group, including type names and top-level note keys. Shared storage resources, per-resource keys and relationships are combined. Conflicting global keys or partitions fail validation. Give each declaration one owner and use a dotted ID such as `labels.parse` if needed.
 
-Use `spec check workspaces/kubernetes --product kubectl` to check one member in context. Checking its file directly treats it as a standalone product. In Rust, `Workspace::load` resolves the manifest, `members()` lists the products and `product(id)` compiles one. Each resulting `Spec::state()` is an independent `spec/product` document. The [schema](schema/spec.schema.json) exposes the workspace and module rules at `#/$defs/workspace` and `#/$defs/module`.
+Use `spec check workspaces/kubernetes --product kubectl` to check one member in context. Checking its file directly treats it as a standalone product. In Rust, `Workspace::load` resolves the manifest, `members()` lists the products and `product(id)` compiles one. Each resulting `Spec::state()` is an independent `idle-spec/0.1/product` document. The [schema](schema/spec.schema.json) exposes the workspace and module rules at `#/$defs/workspace` and `#/$defs/module`.
 
 ## Package files
 

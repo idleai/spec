@@ -4,6 +4,8 @@
 
 **[Write your first spec by hand](tutorial/README.md)** · [Format reference](FORMAT.md) · [Example products](examples/README.md)
 
+The first format version is **`idle-spec/0.1`**. Start a product with `format: idle-spec/0.1/product`. A [workspace or module](FORMAT.md#format-version) uses the same version with its own document kind.
+
 Each blueprint should capture as much product behavior as possible in files you can review without running the application. In `main.yaml`, flows describe what each role does and define the actions that read or change state. An optional [shared model](FORMAT.md#shared-model) defines types, storage, services, context and sources. Write these fields under `model` or point to a separate file with `model: {file: model.yaml}`.
 
 The CLI checks structure, references, permissions and types without running the product. The [Rust library](src/lib.rs) also traces dependencies and exports self-contained packages.
@@ -11,7 +13,7 @@ The CLI checks structure, references, permissions and types without running the 
 In this small version of [Eventbrite’s ticket flow](examples/eventbrite/main.yaml), an attendee looks up a ticket by order ID. The `retrieveTicket` query inherits the flow’s `matching-ticket` check. Save the block as `my-product/main.yaml`.
 
 ```yaml
-format: spec/product
+format: idle-spec/0.1/product
 product:
   name: Eventbrite
   purpose: Help attendees find the right ticket at the door.
@@ -84,7 +86,7 @@ Imagine a café that gives customers one stamp per paid order. Sometimes the reg
 Create a `coffee/` directory at the repository root and save this as `coffee/main.yaml`. The `stampOrder` command inherits the flow’s `one-per-order` check. Both [typed calls](FORMAT.md#typed-calls) pass the same literal order ID and expect the same stamp count.
 
 ```yaml
-format: spec/product
+format: idle-spec/0.1/product
 product:
   name: Coffee Card
   purpose: Help regulars earn a free coffee.

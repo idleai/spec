@@ -76,6 +76,8 @@ python3 tools/reconcile_examples.py --replay v2
 
 Use a YAML 1.2 reader for the generated files. For example, `on` is a pandas parameter and `YES` is a Redis token. Some YAML 1.1 readers interpret both as booleans.
 
+Both runs predate [`idle-spec/0.1`](../../FORMAT.md#format-version). Replay updates the product and workspace headers in a temporary copy of the original inputs. The archived seed and package hashes cover the versioned documents. The model responses and their hashes are unchanged.
+
 Each run’s five JSON files store the focused flow IDs, response contents and digests. They include rejected candidates. They contain no private endpoint settings or reasoning traces. Replay reads the original seed tree, parses the pinned Git objects, regenerates the proposals offline and checks the seed, response and package hashes. The reconciler then verifies the output, including the per-file ranges. For a shallow clone, supply `--seeds PATH` pointing to a copy of the original examples directory. Use a fresh `--out` directory when repeating a replay.
 
 Read the typed proposals in `build/replay-v3/<product>/main.yaml` and the verdicts in the adjacent `report.json`. The original check-only replay writes to `build/replay/`. The shorter `--replay` still selects v2. To run another live pass against today's edited products, configure [inference](../../crates/reconciler/README.md#inference) and run `python3 tools/reconcile_examples.py --live`. Add `--project redis` to limit either mode. The script treats exit code 3 as a completed run below the line target.

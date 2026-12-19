@@ -1,4 +1,4 @@
-format: spec/module
+format: idle-spec/0.1/module
 model:
   types:
     SelectorText: {type: string}

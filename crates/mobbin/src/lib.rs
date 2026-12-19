@@ -280,7 +280,7 @@ fn build(
     fs::create_dir_all(&dir)?;
     let sizes = front.media.values().map(|m| m.size).collect::<Vec<_>>();
     let fingerprint = hash(&serde_json::to_vec(&json!([
-        "spec/product",
+        spec::PRODUCT_FORMAT,
         report,
         vision.base,
         front.moves,

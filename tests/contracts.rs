@@ -6,7 +6,7 @@ use std::path::Path;
 fn fixture() -> Value {
     parse_yaml(
         r#"
-format: spec/product
+format: idle-spec/0.1/product
 product:
   name: Catalog
   purpose: Look up products.

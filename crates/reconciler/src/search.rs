@@ -367,7 +367,7 @@ impl Search<'_> {
                 )
             });
             let mut proposal =
-                json!({"format":"spec/product","product":doc["product"],"features":{}});
+                json!({"format":spec::PRODUCT_FORMAT,"product":doc["product"],"features":{}});
             proposal["product"]
                 .as_object_mut()
                 .unwrap()
@@ -451,7 +451,7 @@ mod tests {
         }));
         let base = "https://github.com/owner/project/blob/abc/";
         let doc = json!({
-            "format":"spec/product",
+            "format":"idle-spec/0.1/product",
             "product":{"name":"Items","purpose":"Select items.","roles":{"user":"Choose a quantity."}},
             "features":{"existing":{"goal":"Select.","flows":{"choose":{
                 "as":"user","story":"Select an allowed quantity.",
