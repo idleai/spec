@@ -10,9 +10,9 @@
     "expose-node-port"
   ],
   "revision": "0e29604183f53c11154cbe6d48b7a4ab79f06fd4",
-  "package_sha256": "e658ab1a79d7d9e6b8e586d26d353a9de1af7155d4794a2e45f82cb78b583012",
+  "package_sha256": "5270a8c2cee039752b242b3076d9916bce3812a7a49781c9a4a092a313817826",
   "responses_sha256": "b8a9be1e2aff7b488d6b021bdc46675acb8c9f9d60e727e4524fae76b7b1f11b",
-  "seed_sha256": "3d7d67857a16b36692d6ec51243e3fb77cfd9ccfad1deb5600981e35edb82746",
+  "seed_sha256": "cd6c1b85360e9edca5c0abdd85f03c8fc77cc3b9168d5bd2876b2d184f543e0f",
   "answers": {
     "0497a68e2818ed0ec859f68b22db7d02ba61fc6665ca19db0913505ce45c1fdb": {
       "proposal": {

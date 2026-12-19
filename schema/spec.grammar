@@ -1,4 +1,4 @@
-spec                  → "{" "format:" "spec/product" "product:" product contracts? features platforms? spec-model? "}"
+spec                  → "{" "format:" "idle-spec/0.1/product" "product:" product contracts? features platforms? spec-model? "}"
 contract-entries      → id ":" contract contract-entries?
 contracts             → "contracts:" "{" contract-entries "}"
 feature-entries       → id ":" feature feature-entries?
@@ -124,7 +124,7 @@ effect                → "field:" id "add:" input-ref
 effect                → "field:" id "remove:" input-ref
 field                 → "field:" id
 
-workspace             → "{" "format:" "spec/workspace" modules? products "}"
+workspace             → "{" "format:" "idle-spec/0.1/workspace" modules? products "}"
 modules-item          → "{" "file:" plain-text "}"
 modules-item-entries  → id ":" modules-item modules-item-entries?
 modules               → "modules:" "{" modules-item-entries "}"
@@ -134,7 +134,7 @@ products              → "products:" "{" member-entries "}"
 member                → "{" "file:" plain-text member-modules? "}"
 member-modules        → "modules:" ids
 
-module                → "{" "format:" "spec/module" contracts? features? model-field? "}"
+module                → "{" "format:" "idle-spec/0.1/module" contracts? features? model-field? "}"
 model-field           → "model:" model
 
 model-source          → model

@@ -10,7 +10,7 @@
   ],
   "properties": {
     "format": {
-      "const": "spec/product"
+      "const": "idle-spec/0.1/product"
     },
     "product": {
       "$ref": "#/$defs/product"
@@ -943,7 +943,7 @@
       ],
       "properties": {
         "format": {
-          "const": "spec/workspace"
+          "const": "idle-spec/0.1/workspace"
         },
         "modules": {
           "type": "object",
@@ -999,7 +999,7 @@
       ],
       "properties": {
         "format": {
-          "const": "spec/module"
+          "const": "idle-spec/0.1/module"
         },
         "contracts": {
           "type": "object",

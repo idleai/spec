@@ -75,7 +75,7 @@ impl Fixture {
         ]);
         let rev = git(&["rev-parse", "HEAD"]);
         fs::write(files.join("items.go"), "edited working copy").unwrap();
-        let seed = json!({"format":"spec/product","product":{"name":"Items","purpose":"Select items.","roles":{"user":"Chooses items."}},
+        let seed = json!({"format":"idle-spec/0.1/product","product":{"name":"Items","purpose":"Select items.","roles":{"user":"Chooses items."}},
             "features":{"existing":{"goal":"Choose.","flows":{"choose":{"as":"user","story":"Select a count.","checks":{"available":"Keep existing items."}}}}},
             "model":{"notes":{"revision":rev}}});
         fs::write(
@@ -810,14 +810,14 @@ fn workspace_counts_overlapping_product_and_module_links_once() {
     }
     put(
         "shared.yaml",
-        &json!({"format":"spec/module",
+        &json!({"format":"idle-spec/0.1/module",
             "features":{"limit":{"goal":"Limit the count.","links":[{"code":format!("{base}#L3-L4")}],"uses":["choose"]}}
         }),
     );
     put(
         "workspace.yaml",
         &json!({
-            "format":"spec/workspace","modules":{"shared":{"file":"shared.yaml"}},
+            "format":"idle-spec/0.1/workspace","modules":{"shared":{"file":"shared.yaml"}},
             "products":{"a":{"file":"a.yaml","modules":["shared"]},"b":{"file":"b.yaml","modules":["shared"]}}
         }),
     );
@@ -1096,11 +1096,11 @@ fn workspace_seeds_resolve_modules_preserve_review_and_replay_for_another_profil
     fs::rename(checkout.join("docker-compose"), checkout.join("kubernetes")).unwrap();
     fs::write(
         root.join("examples/workspace.yaml"),
-        "format: spec/workspace\nmodules:\n  shared: {file: shared.yaml}\nproducts:\n  kubernetes: {file: docker-compose/main.yaml, modules: [shared]}\n",
+        "format: idle-spec/0.1/workspace\nmodules:\n  shared: {file: shared.yaml}\nproducts:\n  kubernetes: {file: docker-compose/main.yaml, modules: [shared]}\n",
     ).unwrap();
     fs::write(
         root.join("examples/shared.yaml"),
-        "format: spec/module\ncontracts:\n  shared: {kind: query, note: Human only, lock: true}\n",
+        "format: idle-spec/0.1/module\ncontracts:\n  shared: {kind: query, note: Human only, lock: true}\n",
     )
     .unwrap();
     let run = |args: &[&str]| {

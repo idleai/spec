@@ -1,6 +1,9 @@
 //! Workspace membership is explicit. Only selected declarations enter a product's indexes.
-use crate::{Fields, Object, Spec, grammar, local_path, parent, read_entry, validation_error};
-use anyhow::{Context, Result, ensure};
+use crate::{
+    Fields, Object, PRODUCT_FORMAT, Spec, WORKSPACE_FORMAT, grammar, local_path, parent,
+    read_entry, validation_error,
+};
+use anyhow::{Context, Result, bail, ensure};
 use serde_json::{Value, json};
 use std::{
     path::{Path, PathBuf},
@@ -16,10 +19,13 @@ pub enum Entry {
 impl Entry {
     pub fn load(path: &Path) -> Result<Self> {
         let root = read_entry(path)?;
-        if root["format"] == "spec/workspace" {
-            Ok(Self::Workspace(Workspace::resolve(root, parent(path))?))
-        } else {
-            Ok(Self::Product(Box::new(Spec::resolve(root, parent(path))?)))
+        match root["format"].as_str() {
+            Some(WORKSPACE_FORMAT) => Ok(Self::Workspace(Workspace::resolve(root, parent(path))?)),
+            Some(PRODUCT_FORMAT) => Ok(Self::Product(Box::new(Spec::resolve(root, parent(path))?))),
+            Some(crate::MODULE_FORMAT) => {
+                bail!("Check this module through its {WORKSPACE_FORMAT} manifest")
+            }
+            _ => bail!("/format: expected {PRODUCT_FORMAT} or {WORKSPACE_FORMAT}"),
         }
     }
 }

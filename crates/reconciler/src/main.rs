@@ -54,7 +54,7 @@ struct Args {
     project: Vec<String>,
     #[arg(long, global = true, default_value = "data/checkouts")]
     checkouts: PathBuf,
-    /// A directory of <slug>/main.yaml packages or a spec/workspace manifest.
+    /// A directory of <slug>/main.yaml packages or a workspace manifest.
     #[arg(long, default_value = "examples")]
     seeds: PathBuf,
     #[arg(long, global = true, default_value = "build/reconciled")]

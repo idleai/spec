@@ -176,6 +176,17 @@ fn main() -> Result<()> {
         );
     }
     let json = schema::generate(&rules)?;
+    // Keep entry dispatch and package writers on the same formats as the validator.
+    for (kind, record) in [
+        ("PRODUCT", &json),
+        ("WORKSPACE", &json["$defs"]["workspace"]),
+        ("MODULE", &json["$defs"]["module"]),
+    ] {
+        let format = record["properties"]["format"]["const"]
+            .as_str()
+            .with_context(|| format!("Expected a literal format for {kind}"))?;
+        println!("cargo:rustc-env=IDLE_SPEC_{kind}_FORMAT={format}");
+    }
     let grammar = swift::generate(&rules)?;
     let out = PathBuf::from(env::var_os("OUT_DIR").context("missing Cargo output directory")?);
     fs::write(

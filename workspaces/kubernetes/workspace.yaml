@@ -1,4 +1,4 @@
-format: spec/workspace
+format: idle-spec/0.1/workspace
 modules:
   labels: {file: modules/labels.yaml}
 products:

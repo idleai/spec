@@ -10,9 +10,9 @@
     "return-test-status"
   ],
   "revision": "7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5",
-  "package_sha256": "6dc9cabc5a03072fbb45b138cd5a65795af7974d59ca48bb6fb8ffc7524030a5",
+  "package_sha256": "a2848b3a39c2af201f9c9d974b767ca0e0df19b9197b3c0bbd5615b160871b89",
   "responses_sha256": "0194ec630b92d9804ac33cce748ae88192edf641b6dc561f22b666a42acc42ee",
-  "seed_sha256": "faab28f9a19ddb6ba7efa428a9cf02fb9a559b693a745b761d8f0b3cb3aba743",
+  "seed_sha256": "3ec3d29ac47ea4fb9a9fcf5621f1c600da7f38866da69fb09ef5b1201c61aac6",
   "answers": {
     "0464be14afb169f3dac2cf8276f10dc56c99e7fcd91e54d2dc62aca81227729b": {
       "proposal": {

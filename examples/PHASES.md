@@ -211,7 +211,7 @@ python tools/probe_results.py --redis "$REDIS_SERVER" --compose "$COMPOSE_CLI" \
   --pandas-python "$PANDAS_PYTHON" --runner-worker "$RUNNER_WORKER"
 ```
 
-For the before/after experiments, extract the original commit into a separate directory. The first commit on the draft branch preserves the original source studies. The comparison writes `counts.csv` and `experiments.csv` under `build/comparison/`. Generate `build/expanded` first to include that third layer in the counts.
+To reproduce the historical before/after numbers, run the comparison in a checkout of the [original study](https://github.com/idleai/spec/tree/e439fafb13809d6e9db58fffc74740f2364096863227e06b8eb9a6a71f9dd3ee). Both sets of inputs use the unversioned grammar from that time. The current compiler requires [`idle-spec/0.1`](../FORMAT.md#format-version). The comparison writes `counts.csv` and `experiments.csv` under `build/comparison/`. Generate `build/expanded` in the study checkout first to include that third layer in the counts.
 
 ```sh
 baseline=$(git log -1 --format=%H --fixed-strings --grep='Record five source-backed product specs')

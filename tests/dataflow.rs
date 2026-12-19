@@ -5,7 +5,7 @@ use std::path::Path;
 fn example() -> Value {
     parse_yaml(
         r#"
-format: spec/product
+format: idle-spec/0.1/product
 product:
   name: Stock
   purpose: Track stock by shop.

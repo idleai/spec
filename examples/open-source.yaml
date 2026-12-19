@@ -1,4 +1,4 @@
-format: spec/workspace
+format: idle-spec/0.1/workspace
 products:
   docker-compose: {file: docker-compose/main.yaml}
   redis: {file: redis/main.yaml}

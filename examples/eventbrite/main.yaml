@@ -1,4 +1,4 @@
-format: spec/product
+format: idle-spec/0.1/product
 
 product:
   name: Eventbrite
