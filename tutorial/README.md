@@ -1,498 +1,744 @@
 # Write a product spec by hand
 
-A barista scans a paid receipt. The register times out. The barista scans it again. When the customer opens their loyalty card, how many stamps should they see?
+Marta is on the train home. She opens **Matchday**, a service for following live European football scores. Lisbon Athletic and Rotterdam Union are level at 1–1. In the 68th minute, Lisbon take the lead. The page flashes **2–1**. Then the train enters a tunnel.
 
-You’ll build **Coffee Card** from a blank file, expanding the small example in the [README](../README.md#author-a-product). Start with a sentence you could read to the café owner. By the end, a developer can trace both scans and a tester can predict what should appear on the card.
+When Marta reconnects, the score is **1–1** again. Did the page load an old score, or was the goal ruled out?
 
-You can write the whole spec with a text editor. To check your work, use a checkout of this repository, stable Rust 1.89 or later and a native linker. You can work through the tutorial without an application, a database or an inference service.
+You’ll write Matchday’s spec from a blank file. Start with what Marta sees. Add a field or a rule each time you find a question the current draft can’t answer. By the end you’ll be able to tell a correction from a delayed message, explain what to display offline and check both the live list and the match page.
 
-| If you want to… | Start here |
+The European Clubs Cup, teams and match reports are fictional. You can write the spec with a text editor. To check it, use a checkout of this repository, stable Rust 1.89 or later and a native linker. No live feed or running website is required.
+
+| Where you are | What you’ll write |
 |---|---|
-| Turn a conversation into a first draft | [1. Decide what counts as success](#1-decide-what-counts-as-success) |
-| Give a step typed inputs, a result and a state change | [3. Choose what to remember](#3-choose-what-to-remember) |
-| Write examples that expose mistakes | [6. Make the retry concrete](#6-make-the-retry-concrete) |
-| Connect a screen to the behavior | [9. Add a web screen](#9-add-a-web-screen) |
-| Adapt the method to another product | [10. Review the spec with someone else](#10-review-the-spec-with-someone-else) |
+| [First draft](#1-start-with-the-fan) | A role, a goal, a flow and a check in one file |
+| [Reading a match](#2-decide-what-a-score-must-tell-you) | A typed score and a query that returns it |
+| [Choosing a match](#4-add-the-live-list) | Two queries sharing rules and a result passed from one call to another |
+| [Reporting a goal](#6-let-the-feed-change-one-match) | A command that identifies the right match and updates its score |
+| [Recovering the connection](#8-bring-marta-back-online) | Corrections, late messages, conditional steps and a fresh read |
+| [Full time](#10-blow-the-final-whistle) | An exercise with a worked answer |
+| [Checking the screens](#11-connect-the-live-list-to-the-match-page) | A web journey, typed bindings and a timed inspection |
 
-The finished [main.yaml](coffee-card/main.yaml), [model.yaml](coffee-card/model.yaml) and [web.yaml](coffee-card/web.yaml) are available for comparison. All shell commands below run from the repository root. Work in a new directory so you can compare your version with the finished files.
+Run all commands from the repository root. Work in `my-matchday/` so you can compare your files with the finished [main.yaml](matchday/main.yaml), [model.yaml](matchday/model.yaml) and [web.yaml](matchday/web.yaml).
 
 ```sh
-mkdir my-coffee
+mkdir my-matchday
 ```
 
-## 1. Decide what counts as success
+## 1. Start with the fan
 
-Suppose the café owner says, “Give a stamp whenever we scan a receipt.” Taken literally, that gives two stamps after the timeout. Before naming any fields, ask the owner to walk through the incident. A good follow-up is “Would the answer change if the second scan were a different purchase?”
+Ask Marta what she would look for first. “How long have they played, and who’s winning?” That’s enough for a first draft.
 
-For this exercise, we’ll make these product decisions.
-
-| Question | Decision |
-|---|---|
-| What earns a stamp? | A paid order earns one stamp on the member’s card. A repeat scan of that order on that card earns no extra stamp. |
-| What identifies a repeat? | The same card ID and order ID, even if the register sends a new request. |
-| What if the first reply disappears? | The credit survives. A retry returns the current count. |
-| What if payment is still pending? | The register reports `unpaid`. The card keeps its previous entries. |
-| Who can tell whether it worked? | The barista sees the count. The member can reopen the card and read the credited order IDs. |
-
-Write down examples **before** choosing types. Each row starts independently. The list in the last column is what the member should see on a fresh read.
-
-| Card C7 starts with | What the barista scans | Expected replies from the service | Card C7 ends with |
-|---|---|---|---|
-| `[]` | Paid A42, then A42 again | `1`, then `1`, even if the first reply never reaches the register | `[A42]` |
-| `[A42]` | Unpaid A43 | `unpaid` | `[A42]` |
-| `[A42]` | Paid A43 | `2` | `[A42, A43]` |
-
-The last two rows differ in one fact, the payment status. That makes them useful for catching a rule that accidentally rejects every second purchase.
-
-Keep the scope small. A card already exists, the payment system knows which orders are paid and the scans happen in sequence. Leave refunds, redemption, simultaneous scans and using the same receipt on another card for a later conversation. Record an open question if one of those decisions would change what you write today.
-
-## 2. Write a flow in ordinary language
-
-Save this entire block as **`my-coffee/main.yaml`**.
+Save this block as **`my-matchday/main.yaml`**.
 
 ```yaml
 format: idle-spec/0.1/product
 product:
-  name: Coffee Card
-  purpose: Give regulars one stamp for each paid order.
+  name: Matchday
+  purpose: Help fans follow live European football scores.
   roles:
-    barista: A staff member who scans receipts.
-    member: A customer who can view their own card.
+    fan: Someone following a match.
 
 features:
-  loyalty:
-    goal: Keep the right stamp count even when a receipt is scanned twice.
+  live-scores:
+    goal: See the current score without refreshing the page.
     flows:
-      earn-stamp:
-        as: barista
-        story: Scan a receipt and tell the member their stamp count.
+      show-score:
+        as: fan
+        story: Open a match and follow the score as play continues.
         steps:
-          - scan: Scan the paid receipt.
-          - retry: Scan it again after the register loses the reply.
+          - read: Look at the match clock and both teams’ scores.
         checks:
-          one-per-order: The second scan leaves the member's stamp count unchanged.
+          score-line: At 67 minutes, show Lisbon Athletic 1–1 Rotterdam Union.
 ```
 
-Read the file aloud from the outside in.
+Read it from the outside in.
 
-- **Format** tells the compiler how to read the file. `idle-spec/0.1` is the version and `product` is the [document kind](../FORMAT.md#format-version). Use the same header for every product you write in this version.
-- **Product** names the thing you are describing and explains why it exists. A role is a participant with a distinct responsibility. Here the barista scans and the member reads.
-- **Feature** groups work around a goal. Ask what the customer should be able to rely on after the work is done.
-- **Flow** tells one story from a role’s point of view. `as: barista` refers to a key in `product.roles`.
-- **Steps** record the order of events. Each dash starts a new step. `scan` and `retry` are local names you can refer to later.
-- **Checks** state what a reviewer could find wrong. “The second scan leaves the count unchanged” gives a reviewer something to measure. “Handle retries correctly” leaves the decision open.
+- `format` identifies the [version and document kind](../FORMAT.md#format-version). This file describes one product.
+- `product` tells us why Matchday exists. A role names a participant. `as: fan` refers to the role above.
+- The `live-scores` feature groups work around a goal. The `show-score` flow tells one story about reaching it.
+- Each item under `steps` has a local name. Later we’ll connect `read` to a screen.
+- `score-line` gives a reviewer something they can get wrong. Swap the teams or show 2–1 and the example fails.
 
-Use spaces for indentation. In this guide each level adds two spaces. Align `checks` with `steps` because both belong to the flow. Quote a sentence if it contains a colon followed by a space. Keep identifiers short and stable so you can revise the wording without changing callers.
+Use two spaces for each level in this guide. Keep `checks` aligned with `steps` because both belong to the flow. Choose IDs that can stay the same when you rewrite the sentences.
 
-Run this command now and again after each numbered section that changes files.
+Run this command after every checkpoint.
 
 ```sh
-cargo run --locked -- check my-coffee
+cargo run --locked -- check my-matchday
 ```
 
-The summary should show **1 feature, 1 flow and 0 actions**. This is a valid spec. You can stop here for a first conversation with the café owner. The command checks the structure of the file and the references inside it. It never runs a register or evaluates a sentence.
+**Checkpoint** — 1 feature, 1 flow, 0 actions. This is already a valid spec. The compiler checks structure and references. It can’t tell who scored.
 
-There’s a hole in this draft. A register that never gives *any* stamps would leave the count unchanged on a retry. We need to say what the first scan does and show that the credit was saved.
+The first draft has a problem. A page frozen at 67 minutes would keep showing the right numbers after the goal was ruled out. Marta still needs to know what happened in the tunnel.
 
-## 3. Choose what to remember
+## 2. Decide what a score must tell you
 
-Start with the question a later step must answer. If the only stored value were a count of `1`, could you tell whether A42 had already earned credit? Keeping the credited order IDs lets you answer that question and derive the count from the length of the list.
+Write the match as a sequence of deliveries before picking a data structure. Give the competition the ID `EC` and the fixture the ID `M17`. The provider assigns each new report for that match a higher **revision**. A retry carries the original revision.
 
-Create **`my-coffee/model.yaml`** with this content. The compiler will read the file once you connect it to `main.yaml` in section 4.
+| What happens | Incoming revision | What the service does | What Marta sees |
+|---|---:|---|---|
+| Marta opens the match | 41 | Read the current score | 67′ · 1–1 |
+| Lisbon score | 42 | Accept the new score | 68′ · 2–1 · Goal |
+| The feed repeats the message | 42 | Acknowledge the duplicate | Still 2–1, no second announcement |
+| The connection drops | — | Keep accepting feed updates | 2–1 · Reconnecting |
+| The goal is ruled out after review | 43 | Accept the correction | Still offline |
+| An old goal message arrives | 42 | Reject the late update | Still offline |
+| Marta reconnects | — | Read revision 43 | 70′ · 1–1 · Goal ruled out |
+| The match ends | 60 | Remove it from the live list | The saved match link shows FT · 1–1 |
+
+Two facts make the design easier. The provider sends the **whole current score** with every report. Each revision belongs to one match. We can therefore accept a newer report even after missing several, and ignore an older one even if it contains more goals.
+
+Create **`my-matchday/model.yaml`**. Start directly with `types`.
 
 ```yaml
 types:
-  CardId: {type: string, minLength: 1}
-  OrderId: {type: string, minLength: 1}
-  StampCount: {type: integer, minimum: 0}
-  Card:
+  CompetitionId: {type: string, minLength: 1}
+  MatchId: {type: string, minLength: 1}
+  Goals: {type: integer, minimum: 0}
+  Score:
     type: object
-    required: [id, orders]
+    required: [revision, status, clock, home, away, notice]
     additionalProperties: false
     properties:
-      id: {$ref: '#/$defs/CardId'}
-      orders:
-        type: array
-        items: {$ref: '#/$defs/OrderId'}
-        uniqueItems: true
-
-storage:
-  resources: [Card]
-  keys: {Card: [id]}
+      revision: {type: integer, minimum: 1}
+      status: {enum: [live, finished]}
+      clock: {type: string, minLength: 1}
+      home: {$ref: '#/$defs/Goals'}
+      away: {$ref: '#/$defs/Goals'}
+      notice: {enum: [null, goal, goal-ruled-out]}
 ```
 
-Read this as a sketch of one card, `{id: C7, orders: [A42]}`.
+Each field answers a different question.
 
-- `CardId` and `OrderId` both hold nonempty strings. Giving them different names lets the compiler catch a **reference** that passes a card ID where an order ID belongs. A literal like `C7` satisfies either string schema. The compiler needs more information to distinguish those literals.
-- `StampCount` accepts zero. It rejects negative numbers and strings such as `"1"`.
-- `Card` must have both fields. `orders` may be empty. `uniqueItems: true` rejects an example result containing the same ID twice. It cannot make a running register enforce that rule.
-- Inside a JSON Schema, `$ref: '#/$defs/OrderId'` reuses a named type. Quote the reference so YAML keeps the `#`. In a flow or action, write just `OrderId`.
-- `storage` says that the product keeps cards and identifies each one by `id`. The next step uses this key to identify the card to update.
+| Field | Why keep it? |
+|---|---|
+| `revision` | Distinguishes the 1–1 Marta saw before the goal from the 1–1 after review. |
+| `status` | Tells the live list whether to include the match. |
+| `clock` | Carries the provider’s display text, such as `68′`, `90+4′` or `FT`. Two reports can have the same clock. |
+| `home`, `away` | Keep the two totals separate. Either can be zero. |
+| `notice` | Explains the current report. An explicit `null` clears the previous notice. |
 
-A separate model file starts directly with `types` or another model field. The `model` key belongs in `main.yaml`. For a tiny product you can also [put the model inline](../FORMAT.md#shared-model).
+`required` makes a missing notice different from a notice whose value is null. `additionalProperties: false` catches extra fields such as a misspelled `hom`. The quoted `$ref` reuses the `Goals` schema. The quotes keep YAML from treating the `#` as a comment.
 
-## 4. Turn one scan into an action
+We’re following a match already in play through full time. Leave scheduling, abandoned matches, penalty shootouts and competing data providers for another design conversation. The next section connects the model to the product.
 
-The register performs the same operation twice. Give one scan a name and a result. Then a second flow can call it twice with the same arguments. We’ll use `earn-stamp` for the user’s goal, `scan` for the step and `stampOrder` for the operation the product provides.
+## 3. Give the match page a query
 
-**Replace all of `my-coffee/main.yaml`** with this version. This is the only whole-file replacement in the tutorial.
+The match page needs a way to ask for the current score. Match numbers can repeat across competitions, so a caller needs both IDs. We’ll also name the feed as a second participant. The feed can report a goal. A fan can read it.
+
+**Replace all of `my-matchday/main.yaml`** with the following. This is the only whole-file replacement. The 67th-minute example will return as a concrete call in section 5.
 
 ```yaml
 format: idle-spec/0.1/product
 product:
-  name: Coffee Card
-  purpose: Give regulars one stamp for each paid order.
+  name: Matchday
+  purpose: Help fans follow live European football scores.
   roles:
-    barista: A staff member who scans receipts.
-    member: A customer who can view their own card.
+    fan: Someone following a match.
+    feed: The provider that reports scores and corrections.
 
 model: {file: model.yaml}
 
 features:
-  loyalty:
-    goal: Keep the right stamp count even when a receipt is scanned twice.
+  live-scores:
+    goal: See the current score without refreshing the page.
     flows:
-      earn-stamp:
-        as: barista
-        story: Scan a receipt and tell the member their stamp count.
-        inputs: {card: CardId, order: OrderId}
-        returns: scan
-        steps:
-          - scan:
-              perform: stampOrder
-              inputs:
-                card: {input: card}
-                order: {input: order}
-              expect: {check: one-per-order}
-        checks:
-          one-per-order:
-            when: The order is paid.
-            expect: Append the order ID only if it is new to this card. Return the number of credited orders.
-            basis: proposed
-          paid-only:
-            when: The order is unpaid.
-            expect: Reject the receipt and leave the card unchanged.
-            basis: proposed
-        actions:
-          stampOrder:
-            kind: command
-            allow: [barista]
-            inputs: {card: CardId, order: OrderId}
-            result: StampCount
-            errors: {unpaid: paid-only}
-```
-
-Follow one value through the file. The flow accepts an `order` of type `OrderId`. In the `scan` step, the left side of `order: {input: order}` names the action parameter. The right side names the value supplied to this flow. The action’s `inputs` declare what it accepts. The step’s `inputs` tell the reader where those arguments come from.
-
-`stampOrder` is a **command** because a successful scan can change a card. Its `allow` list limits `perform` to a barista. The step inherits the flow’s role. The action returns a `StampCount`, and `returns: scan` makes that step’s result available to a caller of `earn-stamp`.
-
-Two places use the word `expect`. Under `checks`, write a sentence describing a rule. On a call, `expect: {check: one-per-order}` selects an applicable rule by ID. The command inherits both checks from its declaring flow. Its `errors` map connects the service’s `unpaid` code to the `paid-only` rule.
-
-### Identify the record that changes
-
-Append these lines to **`my-coffee/main.yaml`**, preserving the leading spaces. Align `changes` with `errors` under `stampOrder`.
-
-```yaml
-            changes:
-              - entity: Card
-                target: {input: card}
-                field: orders
-                add: {input: order}
-                when: The order is paid and its ID is absent from this card.
-```
-
-Read the change back to the owner. Find the card by its ID. If the order is paid and new to that card, add the order ID to the list. Both `input` references here name **command inputs**. The compiler checks `card` against the stored key type and `order` against the array’s element type. The `when` sentence records the condition the implementer must enforce.
-
-Run the check command again. Expect **1 feature, 1 flow and 1 action**. We’ll put the retry back in section 6, once we have a way to inspect the card.
-
-## 5. Let the member check the saved card
-
-The register could return `1` while saving nothing. Give the member an independent way to inspect the result.
-
-Append this block to **`my-coffee/main.yaml`** after a blank line. Align `inspect-card` with `earn-stamp`, six spaces in from the left. For the next three sections, each new flow goes at this same level.
-
-```yaml
-      inspect-card:
-        as: member
-        story: Open my card to see which orders earned stamps.
-        inputs: {card: CardId}
+      show-score:
+        as: fan
+        story: Open a match and follow the score as play continues.
+        inputs: {competition: CompetitionId, match: MatchId}
         returns: read
         steps:
           - read:
-              perform: readCard
-              inputs: {card: {input: card}}
-              expect: {success: true}
+              perform: readScore
+              inputs:
+                competition: {input: competition}
+                match: {input: match}
+              expect: {check: score-line}
         checks:
-          history:
-            expect: Return the member's card with all credited order IDs, oldest first.
+          score-line:
+            expect: Return the clock, both goal totals and the notice from one revision.
             basis: proposed
         actions:
-          readCard:
+          readScore:
             kind: query
-            allow: [member]
-            inputs: {card: CardId}
-            result: Card
+            allow: [fan]
+            inputs: {competition: CompetitionId, match: MatchId}
+            result: Score
 ```
 
-`readCard` is a **query**. It reads the card and leaves it unchanged. The step expects success, and `returns: read` exports the entire `Card` so a caller can inspect its fields. The `history` check defines the order of the list because the examples below compare exact arrays.
+Trace `match` through the file. The flow’s `inputs` declare the parameters a caller can supply. On the step, the left side of `match: {input: match}` names the action parameter. The right side pulls the value from the current flow. The action’s own `inputs` give the compiler the type to expect.
 
-A member can call the query. Knowing that a person is a member still leaves the question of *which* card belongs to them. The application must verify ownership. These examples assume the member owns C7.
+`readScore` is a **query** because reading leaves the score unchanged. The `read` step inherits `as: fan`, which satisfies `allow: [fan]`. The compiler checks the roles on `perform` calls. The running service still has to enforce permissions.
 
-**Checkpoint** — 1 feature, 2 flows and 2 actions. The query has a different purpose, role and result from the command. Giving it its own flow also keeps the payment checks off the query.
+The action returns a `Score`. Writing `returns: read` exports that step’s result to callers of `show-score`. Without it the flow could still describe a visit, but another flow couldn’t use the value it read.
 
-## 6. Make the retry concrete
+The sentence under `checks` defines a rule. On the call, `expect: {check: score-line}` selects that rule by ID. A rule about one revision matters here. Showing the corrected 1–1 beside the old “Goal” notice would mislead Marta even though the numbers were right.
 
-Return to the first row of the table. You know the starting card, the receipt number, both replies and what a later read should show. Write those values into one example.
+**Checkpoint** — 1 feature, 1 flow, 1 action.
 
-Append to **`my-coffee/main.yaml`**.
+## 4. Add the live list
+
+Marta usually starts on the competition page. To choose a match she needs team names, the score and a stable way to open the right row. The full list can change order while she’s looking at it.
+
+**First**, append this type to **`my-matchday/model.yaml`**. Align `Match` with `Score`, two spaces in. The team names stay with the fixture when the score changes.
 
 ```yaml
-      retry-after-timeout:
-        as: barista
-        story: Retry a scan after the first credit succeeds but its reply is lost.
-        when: The member owns empty card C7 and order A42 is paid.
-        steps:
-          - open:
-              as: member
-              use: inspect-card
-              inputs: {card: {value: C7}}
-              expect: {result: {id: C7, orders: []}}
-          - first:
-              use: earn-stamp
-              inputs: {card: {step: open, path: /id}, order: {value: A42}}
-              expect: {result: 1}
-          - retry:
-              use: earn-stamp
-              inputs: {card: {step: open, path: /id}, order: {value: A42}}
-              expect: {result: 1}
-          - verify:
-              as: member
-              use: inspect-card
-              inputs: {card: {step: open, path: /id}}
-              expect: {result: {id: C7, orders: [A42]}}
+  Match:
+    type: object
+    required: [competition, id, homeTeam, awayTeam, score]
+    properties:
+      competition: {$ref: '#/$defs/CompetitionId'}
+      id: {$ref: '#/$defs/MatchId'}
+      homeTeam: {type: string, minLength: 1}
+      awayTeam: {type: string, minLength: 1}
+      score: {$ref: '#/$defs/Score'}
 ```
 
-Follow the calls from left to right. Each `use` leads to a flow. Inside that flow, `perform` reaches the action.
+**Next**, compare the reads and the future write. A tick means the action needs that group of rules.
+
+| Action | Read the latest score as a fan | Identify one existing match by both IDs |
+|---|:---:|:---:|
+| List the live matches in a competition | ✓ | |
+| Open one match | ✓ | ✓ |
+| Publish a score | | ✓ |
+
+Each column is a reason to share a [contract](../FORMAT.md#shared-action-contracts). Insert the next block in **`my-matchday/main.yaml`** between `model` and `features`. Start `contracts` at the left edge.
+
+```yaml
+contracts:
+  fanRead:
+    kind: query
+    allow: [fan]
+    checks:
+      current-score:
+        expect: For each match shown, use its latest accepted revision.
+        basis: proposed
+  byMatch:
+    inputs: {competition: CompetitionId, match: MatchId}
+    checks:
+      known-match:
+        when: There is no match with this ID in this competition.
+        expect: Report an unknown match and leave all scores unchanged.
+        basis: proposed
+    errors: {unknown_match: known-match}
+```
+
+**Finally**, find `readScore:` under `actions:` at the bottom of **`main.yaml`**. Keep the `actions:` line. Replace `readScore:` and everything below it with the following block. The first line has ten spaces. The new flow `list-live` has six, just like `show-score`.
+
+```yaml
+          readScore:
+            extends: fanRead
+            with: [byMatch]
+            result: Score
+
+      list-live:
+        as: fan
+        story: Find the matches still in play in one competition.
+        inputs: {competition: CompetitionId}
+        returns: list
+        steps:
+          - list:
+              perform: listLive
+              inputs: {competition: {input: competition}}
+              expect: {check: live-only}
+        checks:
+          live-only:
+            expect: List each live match in this competition once. Remove finished matches.
+            basis: proposed
+        actions:
+          listLive:
+            extends: fanRead
+            inputs: {competition: CompetitionId}
+            result: 'Match[]'
+```
+
+Read the two declarations side by side.
+
+- `extends: fanRead` supplies the query kind, the fan role and the `current-score` rule to both actions. Use `extends` for one parent signature.
+- `with: [byMatch]` adds both inputs, a check and an error to `readScore`. A `with` group can supply these to a command too. It can’t impose a kind, result, service or permission list.
+- `listLive` only needs a competition. It returns an array of matches. Quote `'Match[]'` so the brackets stay in the type name.
+
+The list and detail page can disagree for a good reason. If a goal arrives between the two reads, the second read should be newer. Our first concrete case will hold the revision fixed so we can spot a disagreement that really is a mistake.
+
+**Checkpoint** — 1 feature, 2 flows, 2 actions.
+
+## 5. Open the match Marta selected
+
+Append this flow to **`my-matchday/main.yaml`**. Align `open-from-board` with `list-live`. We’ll make M17 the sole live match so the first row has a predictable meaning.
+
+```yaml
+      open-from-board:
+        as: fan
+        story: Select the Lisbon match from the live scores.
+        when: M17 is the only live match in EC and the score stays at revision 41.
+        returns: open
+        steps:
+          - board:
+              use: list-live
+              inputs: {competition: {value: EC}}
+              expect:
+                result:
+                  - competition: EC
+                    id: M17
+                    homeTeam: Lisbon Athletic
+                    awayTeam: Rotterdam Union
+                    score: {revision: 41, status: live, clock: 67′, home: 1, away: 1, notice: null}
+          - open:
+              use: show-score
+              inputs:
+                competition: {step: board, path: /0/competition}
+                match: {step: board, path: /0/id}
+              expect:
+                result: {revision: 41, status: live, clock: 67′, home: 1, away: 1, notice: null}
+```
+
+Follow the calls and values.
 
 ```text
-retry-after-timeout
-├── open    → inspect-card → readCard    → {id: C7, orders: []}
-├── first   → earn-stamp   → stampOrder  → 1
-├── retry   → earn-stamp   → stampOrder  → 1
-└── verify  → inspect-card → readCard    → {id: C7, orders: [A42]}
+open-from-board
+├── board → list-live → listLive → one Match
+│   ├── /0/competition → EC
+│   └── /0/id          → M17
+└── open → show-score → readScore(EC, M17) → 67′ · 1–1 · revision 41
 ```
 
-| Step | Where the data comes from | Why it matters |
+`perform` calls an action. `use` calls a flow and sees its exported result. The `board` step gets the array that `list-live` exports. Its private step `list` is out of scope here. `returns: open` passes the final score out through another level.
+
+| Binding | Where the value comes from |
+|---|---|
+| `{value: EC}` | A literal for this example. The compiler checks it against the destination schema. |
+| `{input: match}` | A named parameter of the current flow. |
+| `{step: board, path: /0/id}` | A field in the result of an earlier call. The [JSON Pointer](../FORMAT.md#1-bind-inputs-and-export-a-result) starts at array index zero. |
+
+The compiler can check the type of `/0/id`. It can’t guarantee the list has a first row. The `when` sentence explains why it does here. In the real interface, keep the IDs of the row Marta chose even if another match jumps to the top.
+
+**Checkpoint** — 1 feature, 3 flows, 2 actions. This is a useful stopping point for a read-only product. Try changing `/0/id` to `/0/competition`. Both IDs are strings, but the compiler knows that a `CompetitionId` cannot fill a `MatchId` parameter. Undo the edit.
+
+## 6. Let the feed change one match
+
+Back to the 68th minute. A feed message arrives with `home: 2` and `away: 1`. If the same message arrives twice, adding one goal each time would leave Marta looking at 3–1. If a review overturns the goal, keeping the largest total would leave her looking at 2–1 forever.
+
+We need to replace the whole score when a newer revision arrives. Before writing a command, decide what every comparison means. First look up the competition and match together. An unknown pair gets `unknown_match`. For a known match, use this table.
+
+| Incoming report compared with stored score | Reply to the feed | Stored score |
 |---|---|---|
-| `open` | The literal `C7` picks the card. The member reads it through `inspect-card`. | An empty starting card makes the first result predictable. |
-| `first` | `{step: open, path: /id}` selects the ID from the earlier `Card` result. The receipt is the literal `A42`. | The service credits one order. Its reply is lost on the way to the register. |
-| `retry` | The register still knows the original card and receipt. It can resend both without knowing the first result. | The count stays at one. A second credit would break the rule. |
-| `verify` | The member reads the original card again. | The stored list has one entry for A42, even after a fresh read. |
+| Higher revision | `applied` | Replace with the full incoming score |
+| Same revision, identical fields | `duplicate` | Unchanged |
+| Same revision, different fields | `revision_conflict` error | Unchanged |
+| Lower revision | `stale` error | Unchanged |
 
-Use `input` for a parameter of the current flow, `step` for a result from an earlier call and `value` for a specific example. A missing argument leaves the value unspecified. Writing `{value: null}` supplies an actual null and requires a type that accepts it.
-
-The `open` step can see the result that `inspect-card` exports. Its internal step `read` is private to that flow. The two `as: member` overrides show when the customer participates in the barista’s story.
-
-**Checkpoint** — 1 feature, 3 flows and 2 actions. The four calls reuse the work you already described.
-
-## 7. Write the failure and verify what survives
-
-Start with a nonempty card. If the application accidentally clears the history on failure, a test starting with an empty card would miss it.
-
-Append to **`my-coffee/main.yaml`**.
+Append this block to **`my-matchday/model.yaml`**. `Receipt` is the final entry under `types`. Start `storage` and `services` at the left edge.
 
 ```yaml
-      reject-unpaid:
-        as: barista
-        story: Try an unpaid receipt and check that the existing stamp survives.
-        when: The member's card C7 contains only A42 and order A43 is unpaid.
-        steps:
-          - refuse:
-              perform: stampOrder
-              inputs: {card: {value: C7}, order: {value: A43}}
-              expect: {error: unpaid}
-          - verify:
-              as: member
-              use: inspect-card
-              inputs: {card: {value: C7}}
-              expect: {result: {id: C7, orders: [A42]}}
+  Receipt: {enum: [applied, duplicate]}
+
+storage:
+  resources: [Match]
+  keys: {Match: [competition, id]}
+
+services:
+  scores: Keep the latest accepted score for each match.
 ```
 
-This time, call `stampOrder` directly. The action declares the error. A `use: earn-stamp` call exposes the flow’s checks and exported result, but it does not automatically expose its action’s error codes.
+The successful replies form a small type. A duplicate is a successful acknowledgement. The feed can stop retrying. A conflicting report needs attention, so it gets an error code.
 
-The failed `refuse` call has no result to pass on. The member already knows the card ID, so the final query can still look it up. The `when` sentence gives this example its own starting state. Flows do not run in file order.
+The two fields in `storage.keys` form a **compound key**. Imagine another competition also has a match called M17. Updating every M17 would put a Lisbon goal on someone else’s scoreboard.
 
-**Checkpoint** — 1 feature, 4 flows and 2 actions.
+Append a second feature to **`my-matchday/main.yaml`**. Align `score-updates` with `live-scores`, two spaces from the left.
 
-### Choose the most useful outcome
+```yaml
+  score-updates:
+    goal: Keep the score correct through retries, corrections and late deliveries.
+    uses: [show-score]
+    flows:
+      publish-score:
+        as: feed
+        story: Report a complete score for an existing match.
+        inputs: {competition: CompetitionId, match: MatchId, score: Score}
+        returns: send
+        steps:
+          - send:
+              perform: publishScore
+              inputs:
+                competition: {input: competition}
+                match: {input: match}
+                score: {input: score}
+        checks:
+          newer:
+            when: The revision is higher than the stored revision.
+            expect: Replace the entire score and return applied, even after a gap or a disallowed goal.
+            basis: proposed
+          repeat:
+            when: The revision and all score fields match the stored score.
+            expect: Return duplicate without changing the score or announcing another goal.
+            basis: proposed
+          conflict:
+            when: The revision matches but any score field differs.
+            expect: Reject the update and preserve the stored score.
+            basis: proposed
+          late:
+            when: The revision is lower than the stored revision.
+            expect: Reject the update and preserve the stored score.
+            basis: proposed
+        actions:
+          publishScore:
+            kind: command
+            service: scores
+            allow: [feed]
+            with: [byMatch]
+            inputs: {score: Score}
+            result: Receipt
+            errors: {revision_conflict: conflict, stale: late}
+            changes:
+              - entity: Match
+                target:
+                  keys:
+                    competition: {input: competition}
+                    id: {input: match}
+                field: score
+                set: {input: score}
+                when: The match exists and the incoming revision is higher.
+```
 
-A call can have at most one `expect`. Pick the form that would best expose the mistake you’re concerned about.
+Read this declaration in three passes.
 
-| What you know | What to write |
+1. **Who can write?** `publishScore` is a command owned by the `scores` service. Only the `feed` role may perform it. It shares `byMatch` with the fan’s query. It has its own result and permissions.
+2. **What can happen?** The action inherits the four checks of its declaring flow. Its two local errors point at `conflict` and `late`. The contract adds `unknown_match` and its check. The successful replies come from `Receipt`.
+3. **What changes?** `target.keys` maps the command’s `competition` and `match` inputs to the stored fields `competition` and `id`. The `set` operand takes the complete `Score` from the command. The compiler checks the key fields and the value type. The service must enforce the `when` condition.
+
+There are two ways to reuse a flow. The feature’s `uses: [show-score]` includes the existing read in this second goal. It adds no step. A step with `use: show-score` actually calls it.
+
+**Checkpoint** — 2 features, 4 flows, 3 actions. Try removing the `competition` line inside `target.keys`. You should see `Incomplete target for Match`. Restore it.
+
+## 7. Make one goal arrive twice
+
+The provider sent revision 42. Matchday saved it, but the acknowledgement got lost. The provider sends exactly the same report again. Ask two people what success means. The provider wants to know whether to retry. Marta wants one goal announcement and the right score.
+
+Append the following to **`my-matchday/main.yaml`**. Align `goal-twice` with `publish-score`, six spaces in. Each remaining flow in the tutorial goes at this level.
+
+```yaml
+      goal-twice:
+        as: fan
+        story: Watch Lisbon take the lead while the provider retries its delivery.
+        when: EC match M17 is open at 1–1, revision 41, and the fan is connected.
+        steps:
+          - goal:
+              as: feed
+              use: publish-score
+              inputs:
+                competition: {value: EC}
+                match: {value: M17}
+                score: {value: {revision: 42, status: live, clock: 68′, home: 2, away: 1, notice: goal}}
+              expect: {result: applied}
+          - retry:
+              as: feed
+              use: publish-score
+              inputs:
+                competition: {value: EC}
+                match: {value: M17}
+                score: {value: {revision: 42, status: live, clock: 68′, home: 2, away: 1, notice: goal}}
+              expect: {result: duplicate}
+          - watch:
+              use: show-score
+              inputs: {competition: {value: EC}, match: {value: M17}}
+              expect:
+                result: {revision: 42, status: live, clock: 68′, home: 2, away: 1, notice: goal}
+        checks:
+          one-goal:
+            when: The fan stays connected.
+            expect: Show 2–1 within five seconds of accepting the goal. Announce it once without a reload.
+            basis: proposed
+            metric: {from: score-accepted, to: score-visible, maxSeconds: 5}
+```
+
+The first two calls use `as: feed` because another participant acts during Marta’s story. The last step reads as the fan again. It checks the saved score independently. A service that returned both acknowledgements but forgot to save the goal would fail that read in a running test.
+
+The five-second target is a **proposed product decision**. Start timing when Matchday accepts the report. Stop when Marta sees 2–1. The interval excludes any delay before the provider reported the goal. `metric` records our chosen measurement fields. The compiler neither starts a timer nor counts announcements. We’ll give a tester a way to check those in section 11.
+
+**Checkpoint** — 2 features, 5 flows, 3 actions. Try changing the final `home` to `3`. It compiles because three is a valid total. A reviewer comparing the two deliveries with the read should catch the extra goal. Restore `2`.
+
+## 8. Bring Marta back online
+
+Marta’s train enters the tunnel. The feed can still reach Matchday. A review rules out Lisbon’s goal. The provider sends revision 43 followed by a delayed copy of revision 42.
+
+Pause before writing. Which score should Matchday keep? What can the phone honestly show while it’s offline? What must Marta see to understand why a goal disappeared?
+
+Append this flow to **`my-matchday/main.yaml`**.
+
+```yaml
+      recover-correction:
+        as: fan
+        story: Reconnect after Lisbon’s goal is ruled out and an old update arrives late.
+        when: EC has one live match, M17. Both the service and the fan have 2–1 at revision 42.
+        steps:
+          - disconnect: Lose the connection on the match page.
+          - overturn:
+              as: feed
+              use: publish-score
+              inputs:
+                competition: {value: EC}
+                match: {value: M17}
+                score: {value: {revision: 43, status: live, clock: 70′, home: 1, away: 1, notice: goal-ruled-out}}
+              expect: {result: applied}
+          - delayed:
+              as: feed
+              perform: publishScore
+              inputs:
+                competition: {value: EC}
+                match: {value: M17}
+                score: {value: {revision: 42, status: live, clock: 68′, home: 2, away: 1, notice: goal}}
+              expect: {error: stale}
+          - board:
+              when: The connection is back.
+              use: list-live
+              inputs: {competition: {value: EC}}
+              expect:
+                result:
+                  - competition: EC
+                    id: M17
+                    homeTeam: Lisbon Athletic
+                    awayTeam: Rotterdam Union
+                    score: {revision: 43, status: live, clock: 70′, home: 1, away: 1, notice: goal-ruled-out}
+          - reopen:
+              when: The connection is back.
+              use: show-score
+              inputs:
+                competition: {step: board, path: /0/competition}
+                match: {step: board, path: /0/id}
+              expect:
+                result: {revision: 43, status: live, clock: 70′, home: 1, away: 1, notice: goal-ruled-out}
+        checks:
+          offline:
+            expect: Label the last score as reconnecting until a fresh read succeeds.
+            basis: proposed
+          explain-correction:
+            expect: Show 1–1 with a goal ruled out notice on both the list and the match page.
+            basis: proposed
+```
+
+Follow the three participants separately.
+
+```text
+                          Feed delivery       Saved score       Marta’s screen
+Before the tunnel                              2–1  #42          2–1
+Connection drops                               2–1  #42          2–1  Reconnecting
+Goal ruled out            #43 → applied        1–1  #43          2–1  Reconnecting
+Delayed goal              #42 → stale          1–1  #43          2–1  Reconnecting
+Connection returns                             1–1  #43          1–1  Goal ruled out
+```
+
+**Why does the delayed step use `perform`?** The `stale` code belongs to `publishScore`. A flow can export a result with `returns`. It doesn’t automatically expose the error codes of its internal action. We call the action directly to name that error.
+
+**Why repeat the `when` sentence?** The `reopen` step needs the IDs from `board`. If that call was skipped, there is no row to read. The compiler requires identical condition text on both steps. A step with this kind of condition, called a guard, also can’t supply the flow’s unconditional `returns`.
+
+**Why check both pages?** A corrected detail page can coexist with a cached 2–1 in the list. The two exact results make that disagreement visible. The change from revision 41 to 43 also explains why showing the original 1–1 would be wrong.
+
+**Checkpoint** — 2 features, 6 flows, 3 actions. Remove only the `when` line under `reopen`. Look for `conditional step board needs the same guard`. Put the line back.
+
+## 9. Challenge the duplicate rule
+
+Someone suggests a shortcut. “If we’ve already seen revision 43, just return duplicate.” Think of a message that would make that shortcut dangerous.
+
+Keep the revision and clock fixed. Change the score and notice. A duplicate acknowledgement would tell the provider that Matchday had accepted something it never saved. Append the counterexample to **`my-matchday/main.yaml`**.
+
+```yaml
+      conflicting-score:
+        as: feed
+        story: Attempt to restore the goal without advancing the revision.
+        when: EC match M17 is 1–1 at revision 43 after the correction.
+        steps:
+          - dispute:
+              perform: publishScore
+              inputs:
+                competition: {value: EC}
+                match: {value: M17}
+                score: {value: {revision: 43, status: live, clock: 70′, home: 2, away: 1, notice: goal}}
+              expect: {error: revision_conflict}
+          - verify:
+              as: fan
+              use: show-score
+              inputs: {competition: {value: EC}, match: {value: M17}}
+              expect:
+                result: {revision: 43, status: live, clock: 70′, home: 1, away: 1, notice: goal-ruled-out}
+```
+
+A failed step has no result. The fan can still look up M17 using the two IDs known before the failure. This read checks that the rejected update left the correction intact.
+
+Each example establishes its own starting state with `when`. Flow order in the file doesn’t set up a database. The examples tell one story so you can follow them as a reader, and each case gives a tester enough information to run it independently.
+
+**Checkpoint** — 2 features, 7 flows, 3 actions.
+
+### Choose an outcome for each call
+
+A call can have at most one `expect`. Choose the most precise claim you can support.
+
+| What you want to pin down | What to write |
 |---|---|
-| The exact answer for these inputs | `expect: {result: 1}` |
-| A named rule that applies to the call | `expect: {check: one-per-order}` |
-| The specific error the action must report | `expect: {error: unpaid}` |
-| Only whether the call completes successfully | `expect: {success: true}` or `expect: {success: false}` |
+| The feed’s exact acknowledgement | `expect: {result: duplicate}` |
+| An error exposed by the action | `expect: {error: revision_conflict}` |
+| A rule that applies to the call | `expect: {check: current-score}` on `readScore` |
+| Whether a call completes when you don’t know the exact reply | `expect: {success: true}` or `expect: {success: false}` |
 
-A successful query can return the Boolean value `false`. Express that with `expect: {result: false}`. Use `success: false` when the invocation itself fails. When you need to check both a reply and saved state, follow the call with a read, as you did above.
+Try selecting `live-only` on the `readScore` step in `show-score`. The check exists, but only the list query inherits it. A finished match must remain readable by ID. Restore `score-line` after the experiment.
 
-## 8. Try a different purchase
+## 10. Blow the final whistle
 
-Imagine a broken implementation that always returns `1` for paid orders and only remembers the first receipt. It would do well on our examples so far.
+Marta saved a link to the match. At full time the fixture should disappear from Live, yet the link should still show the final score. This is a good way to catch an implementation that deletes the match when it leaves the list.
 
-Write a fifth flow called `credit-next-order` before opening the answer. Start with the same card and receipt as `reject-unpaid`. Change just the payment status. Predict the count and the complete list the member should see. Reuse `earn-stamp` and `inspect-card`.
+Write an eighth flow called `final-whistle` before looking at the answer.
+
+1. Start with M17 as the only live fixture in EC. The last stored revision is 43.
+2. The next report we receive is revision 60. It carries the complete 1–1 result, status `finished`, clock `FT` and a cleared notice.
+3. Ask for the competition’s live list. Then open the saved link. Where will the match ID come from if the list is empty?
 
 <details>
 <summary>Compare your flow with one possible answer</summary>
 
-Append this block to **`my-coffee/main.yaml`** if you have not already written the fifth flow.
+Append this block to **`my-matchday/main.yaml`** if you haven’t already written the flow.
 
 ```yaml
-      credit-next-order:
-        as: barista
-        story: Give the same member credit for a second purchase.
-        when: The member's card C7 contains only A42 and order A43 is paid.
+      final-whistle:
+        as: fan
+        story: Return to the saved match link after it leaves the live list.
+        when: M17 is the only live match in EC. The feed jumps from revision 43 to 60.
         steps:
-          - credit:
-              use: earn-stamp
-              inputs: {card: {value: C7}, order: {value: A43}}
-              expect: {result: 2}
-          - verify:
-              as: member
-              use: inspect-card
-              inputs: {card: {value: C7}}
-              expect: {result: {id: C7, orders: [A42, A43]}}
+          - finish:
+              as: feed
+              use: publish-score
+              inputs:
+                competition: {value: EC}
+                match: {value: M17}
+                score: {value: {revision: 60, status: finished, clock: FT, home: 1, away: 1, notice: null}}
+              expect: {result: applied}
+          - board:
+              use: list-live
+              inputs: {competition: {value: EC}}
+              expect: {result: []}
+          - saved-link:
+              use: show-score
+              inputs: {competition: {value: EC}, match: {value: M17}}
+              expect:
+                result: {revision: 60, status: finished, clock: FT, home: 1, away: 1, notice: null}
 ```
 
-The difference between the two A43 cases lives in `when`. The order ID identifies a purchase whose payment status the service can look up. If your real product takes a payment status as an argument, give it a type and bind it explicitly in each example.
+The missing revisions are safe to skip under our full-report rule. A feed that sent only changes such as “add one goal” would require a different recovery policy. `result: []` means the list request succeeded and found no live matches. The saved link supplies its own IDs. The explicit `notice: null` clears the earlier correction message.
 
 </details>
 
-Check your work. The summary should now end with **1 feature, 5 flows and 2 actions**. You have a complete product spec that can be read without a screen. You can [go straight to review](#10-review-the-spec-with-someone-else).
+**Checkpoint** — 2 features, 8 flows, 3 actions. You now have a complete product spec that you can review without choosing a user interface.
 
-### Test your understanding by breaking the spec
+## 11. Connect the live list to the match page
 
-Try each edit separately. Run `cargo run --locked -- check my-coffee` and undo the edit before the next experiment.
+A correct reply still allows a poor experience. The browser could announce the same goal twice, keep showing a stale score as live or bind a row to the wrong match. Give a tester a path through both screens.
 
-| Edit | What to expect | What it tells you |
-|---|---|---|
-| In `earn-stamp`, pass `order: {input: card}` to `stampOrder`. | The compiler expects `OrderId` and finds `CardId`. | A named reference retains its type even when both types accept strings. |
-| In `retry-after-timeout`, change the first `path: /id` to `path: /number`. | Unknown field. | A pointer must follow a field defined in the schema. |
-| In `reject-unpaid`, change `perform: stampOrder` to `use: earn-stamp`. | Unknown error on the flow call. | Only the action declares `unpaid`. |
-| In `retry-after-timeout`, change the retry result to `-1`. | Invalid expected result for `StampCount`. | A literal must satisfy the result schema. |
-| Change that same result to `2`. | The compiler accepts it. | Two is a valid count. A reviewer or a running test must catch the contradiction with the one-stamp rule. |
-
-For the third edit, look for `reject-unpaid.refuse error: unknown reference unpaid`. Read the message from left to right. Find the flow `reject-unpaid`, then its step `refuse`, then the error code in `expect`. Check which declaration owns the code. Here, restoring `perform: stampOrder` fixes the reference.
-
-If the file stops parsing after you paste a flow, check its indentation first. The flow ID lines up with `earn-stamp`. A step ID follows a dash inside `steps`. Each flow, action and check ID must be unique within its own group across the product. Step IDs only need to be unique within a flow, which is why several flows can have a `verify` step.
-
-## 9. Add a web screen
-
-This part is optional. Suppose a designer wants to know how a member can tell that a receipt counted once. We can map the existing `inspect-card` flow to a screen and give the designer a concrete inspection.
-
-**First**, append a top-level `context` section to **`my-coffee/model.yaml`**. Align it with `storage`.
+**First**, append these context slots to **`my-matchday/model.yaml`**. Align `context` with `services`.
 
 ```yaml
 context:
-  activeCard: {type: CardId, supplied_by: The signed-in member's card selector.}
+  selectedCompetition: {type: CompetitionId, supplied_by: The competition picker or saved URL.}
+  selectedMatch: {type: MatchId, supplied_by: The selected row or saved URL.}
 ```
 
-**Next**, create **`my-coffee/web.yaml`** with this content.
+**Next**, create **`my-matchday/web.yaml`**.
 
 ```yaml
 platform: web
 flows:
-  view-history:
-    title: Check my stamp history
+  follow-match:
+    title: Open the Lisbon match
     visits:
-      - screen: card
+      - screen: board
+      - screen: detail
+        via: {kind: control, control: match-link}
     implements:
-      inspect-card: {read: 1}
+      open-from-board: {board: 1, open: 2}
 
 screens:
-  card:
-    title: My coffee card
+  board:
+    title: Live scores
     regions:
-      - {id: order-list, name: Credited orders, parent: viewport}
-    controls: []
-    checks:
-      - ref: order-list
-        given: The barista scanned paid order A42 twice on an empty card.
-        probe: Open the card and count the rows for A42.
-        expect: A42 appears once.
+      - {id: fixtures, name: Matches in play, parent: viewport}
+    controls:
+      - {id: match-link, role: link, region: fixtures, label: Lisbon Athletic v Rotterdam Union}
     bindings:
-      - action: readCard
-        inputs: {card: activeCard}
+      - action: listLive
+        inputs: {competition: selectedCompetition}
+    checks:
+      - ref: fixtures
+        given: The feed has corrected the score to 1–1 at 70 minutes.
+        probe: Return to the live list after reconnecting.
+        expect: One Lisbon row shows 1–1 and Goal ruled out.
+  detail:
+    title: Match centre
+    regions:
+      - {id: score-line, name: Score and match status, parent: viewport}
+    controls: []
+    bindings:
+      - action: readScore
+        inputs: {competition: selectedCompetition, match: selectedMatch}
+    checks:
+      - ref: score-line
+        given: The page is open at 1–1 and the same Lisbon goal arrives twice.
+        probe: Time the update from acceptance of the first delivery and count the announcements.
+        expect: Show 2–1 within five seconds without a reload and announce the goal once.
+      - ref: score-line
+        given: The connection drops while the page shows 2–1.
+        probe: Interrupt updates, then reconnect after the goal is ruled out.
+        expect: Show Reconnecting with 2–1, then 1–1 with Goal ruled out.
 ```
 
-**Finally**, append this block to **`my-coffee/main.yaml`**. Start `platforms` at the left edge, aligned with `features`.
+**Finally**, append the following to **`my-matchday/main.yaml`**. Align `platforms` with `features` at the left edge.
 
 ```yaml
 platforms:
   web: {file: web.yaml, view_format: html}
 ```
 
-Read the mapping in three passes.
+Walk through the mapping as Marta.
 
-1. `visits` lists the screens in order. The entry under `implements` connects the `read` step of `inspect-card` to visit **1**. A second visit would need a `via` entry explaining how the member got there.
-2. A binding without a control runs a query on screen load. It supplies every action input from a named context slot of the same type. Here the card selector supplies `activeCard`. A button that performs a command would need a control.
-3. The screen check points to the `order-list` region, gives the tester a starting state and tells them what to inspect. A correct card can still render the same row twice. This inspection catches a different mistake from the earlier query check.
+1. Visit **1** opens the board. A binding without a control runs a query on load. It supplies the competition from the picker.
+2. Marta follows `match-link` on the board. The `via` entry names the control on the preceding screen. Visit **2** opens the detail page with the selected IDs.
+3. `implements` connects the `board` and `open` steps of `open-from-board` to those visit numbers. The checks under each screen tell a tester where to look, what to do and what to expect.
 
-Run the compiler again. The feature, flow and action counts stay the same. Compare the files with the finished example.
+A screen binding supplies **every** action input from a context slot of the same type. A story can leave an argument unspecified. A binding must tell the screen where to get it. Try changing `match: selectedMatch` to `match: selectedCompetition` and run the compiler. Then restore the binding.
+
+The screen mapping describes the initial reads and the behavior Marta should observe. An implementation can poll or subscribe to a stream. Either choice has to meet the same five-second goal and survive the tunnel.
+
+Check your work against the finished package.
 
 ```sh
-cargo run --locked -- check my-coffee
-cargo run --locked -- check tutorial/coffee-card
+cargo run --locked -- check my-matchday
+cargo run --locked -- check tutorial/matchday
 ```
 
-## 10. Review the spec with someone else
+Both summaries should report **2 features, 8 flows and 3 actions**. The screens reuse the behavior you’ve already described.
 
-Give a colleague the spec and ask them to play the barista. You play the member. For each row of the [opening table](#1-decide-what-counts-as-success), write down the starting card, the barista’s reply and the member’s final view separately. Compare answers. If you disagree, find the first step where your predictions diverge and revise that sentence or binding.
+## 12. Review the match with someone else
 
-Then ask someone to invent an implementation that satisfies your examples but breaks the promise. For instance, a register might compare a scan only with the *last* receipt. Try A42, A43, then A42 again, all paid, on an empty card. Write a sixth flow on your own. The final count should be `2` and the saved order IDs should still be `[A42, A43]`. This exposes a bug that two consecutive scans of A42 would miss.
+Give a teammate the [delivery table](#2-decide-what-a-score-must-tell-you) with the final two columns covered. You play the feed. They play the service. A third person can describe what Marta sees. At every delivery compare three answers independently.
 
-### Say how you know
+- What acknowledgement or error does the provider receive?
+- What revision and score can a fresh read return?
+- What can Marta see with her current connection?
 
-All three Coffee Card rules use `basis: proposed` because we chose the behavior for a fictional product. When documenting an existing product, keep the evidence close to the rule.
+If someone predicts a different answer, find the smallest edit that settles the disagreement. Compare `goal-twice.retry` with `conflicting-score.dispute`. Both reuse a revision. Only one repeats all the fields. That difference decides whether the feed receives an acknowledgement or an error.
 
-| What you have | What to record |
+### Record what you actually know
+
+The rules here use `basis: proposed` because we designed this service. As you learn more, keep the evidence beside the decision it supports.
+
+| Evidence about Matchday | How to record it |
 |---|---|
-| A design decision | Use `basis: proposed`. Capture a disputed assumption in a `note` on the flow. |
-| A result you reproduced | Use `basis: observed`. Describe the starting state, action and visible result precisely enough to repeat. |
-| A published requirement | Use `basis: documented`. Add a source under `model.sources` with a title, a URL and the check ID in `supports`. See [Eventbrite’s admission rule](../examples/eventbrite/main.yaml#L292-L299) and [its source](../examples/eventbrite/model.yaml#L169-L176). |
-| Implementation or test lines | Put [direct links](../FORMAT.md#direct-source-links) on the relevant declaration. Pin the revision and line range. A documented check still needs its source entry. |
+| The team chose a five-second target. | Keep `basis: proposed`. A `note` on the flow can explain why the clock starts at acceptance. |
+| A tester reproduced the reconnect sequence on a build. | Use `basis: observed` for the behavior they saw. Record the build, starting state, deliveries and visible result. |
+| The provider publishes a guarantee about revisions. | Use `basis: documented` for that guarantee. Add a [source](../FORMAT.md#checks) under `sources` in `model.yaml` with its title, URL and the check ID in `supports`. |
+| A test exercises two conflicting reports with the same revision. | Add a [direct test link](../FORMAT.md#direct-source-links) on the relevant check, pinned to the commit and line range. Keep the source entry for any documented rule. |
 
-If you later use the reconciler, [human notes and locks](../FORMAT.md#human-notes-and-locks) let you keep a decision’s rationale or protect a reviewed declaration. A hand-written spec works without either field.
+If the team uses reconciliation, [`note` and `lock`](../FORMAT.md#human-notes-and-locks) can preserve decisions. Locking `recover-correction` protects that flow’s steps and checks. The `publishScore` action it calls still belongs to `publish-score` and can change independently.
 
-### Choose where a new rule belongs
+### One last test
 
-- **Another step** fits when the same participant or a collaborator continues the current story. Add a **flow** when a case needs its own starting state, expected failure or reusable result.
-- **Another action** fits when the product offers a distinct operation. All three receipt scenarios call the same command. Changing the inputs or outcome is often enough.
-- **Another feature** fits when the user’s goal changes. Spending stamps on a free coffee would be a new goal. A feature can list existing flows in `uses`. A step calls one of them with `use`.
-- **A shared rule** belongs at the narrowest level that covers every intended action. A flow’s checks apply to its own actions by default. Use [action contracts](../FORMAT.md#shared-action-contracts) when a group of actions across flows shares a signature or a rule. Use [workspace modules](../FORMAT.md#workspaces-and-modules) when several products need the same declarations.
+Imagine the page shows 1–1 at 70′ after the tunnel, with no explanation. The totals are right. Would you ship it?
 
-### Take the method to your product
-
-Copy these prompts into your working notes. Fill them in with one person who uses the product before you reach for the [format reference](../FORMAT.md).
-
-```text
-Who is trying to do what?
-What must already be true?
-What do they do first, and which detail identifies the thing they act on?
-What reply would they see? What would still be true if they opened it again?
-Which single fact could change the answer?
-What must stay unchanged on failure?
-Which part did we observe, which part is documented, and which part did we decide?
-What would we have to run to tell whether the implementation agrees?
-```
-
-### Try it on an existing command-line tool
-
-When the product already exists, start with one decision a user needs to make. For Docker Compose, ask “If I fix the timeout, will this command succeed?” Work from a specific revision so another reader can check your answer.
-
-1. Read the [two timeout cases](../examples/docker-compose/main.yaml#L670-L706). With default flags, `-1` fails and `0` passes. With conflicting flags, `0` exposes the next error. Write down which flags stayed fixed in each comparison.
-2. Inspect [the shared input type](../examples/docker-compose/main.yaml#L36-L42). The timeout accepts an integer so the spec can describe someone entering `-1`. Restricting the input type to nonnegative values would make the rejection case impossible to write.
-3. Follow [the rule’s links](../examples/docker-compose/main.yaml#L78-L87) and compare the [implementation probe](../tools/probes/wait_timeout.go). The links tell you where to inspect the decision. The probe shows how to exercise it.
-
-A useful first draft lets a reader predict an outcome and name a way it could be wrong. Start with that one promise. Add types, links and screens as they help someone make or verify a decision.
+Compare `recover-correction.reopen` with the inspection on the match page. The first asks the service to return `notice: goal-ruled-out`. The second asks the interface to show “Goal ruled out”. If the service returns the notice and the page drops it, you know where to investigate. That’s the answer Marta needed when she came out of the tunnel.

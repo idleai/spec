@@ -1,0 +1,275 @@
+format: idle-spec/0.1/product
+product:
+  name: Matchday
+  purpose: Help fans follow live European football scores.
+  roles:
+    fan: Someone following a match.
+    feed: The provider that reports scores and corrections.
+
+model: {file: model.yaml}
+
+contracts:
+  fanRead:
+    kind: query
+    allow: [fan]
+    checks:
+      current-score:
+        expect: For each match shown, use its latest accepted revision.
+        basis: proposed
+  byMatch:
+    inputs: {competition: CompetitionId, match: MatchId}
+    checks:
+      known-match:
+        when: There is no match with this ID in this competition.
+        expect: Report an unknown match and leave all scores unchanged.
+        basis: proposed
+    errors: {unknown_match: known-match}
+
+features:
+  live-scores:
+    goal: See the current score without refreshing the page.
+    flows:
+      show-score:
+        as: fan
+        story: Open a match and follow the score as play continues.
+        inputs: {competition: CompetitionId, match: MatchId}
+        returns: read
+        steps:
+          - read:
+              perform: readScore
+              inputs:
+                competition: {input: competition}
+                match: {input: match}
+              expect: {check: score-line}
+        checks:
+          score-line:
+            expect: Return the clock, both goal totals and the notice from one revision.
+            basis: proposed
+        actions:
+          readScore:
+            extends: fanRead
+            with: [byMatch]
+            result: Score
+
+      list-live:
+        as: fan
+        story: Find the matches still in play in one competition.
+        inputs: {competition: CompetitionId}
+        returns: list
+        steps:
+          - list:
+              perform: listLive
+              inputs: {competition: {input: competition}}
+              expect: {check: live-only}
+        checks:
+          live-only:
+            expect: List each live match in this competition once. Remove finished matches.
+            basis: proposed
+        actions:
+          listLive:
+            extends: fanRead
+            inputs: {competition: CompetitionId}
+            result: 'Match[]'
+
+      open-from-board:
+        as: fan
+        story: Select the Lisbon match from the live scores.
+        when: M17 is the only live match in EC and the score stays at revision 41.
+        returns: open
+        steps:
+          - board:
+              use: list-live
+              inputs: {competition: {value: EC}}
+              expect:
+                result:
+                  - competition: EC
+                    id: M17
+                    homeTeam: Lisbon Athletic
+                    awayTeam: Rotterdam Union
+                    score: {revision: 41, status: live, clock: 67′, home: 1, away: 1, notice: null}
+          - open:
+              use: show-score
+              inputs:
+                competition: {step: board, path: /0/competition}
+                match: {step: board, path: /0/id}
+              expect:
+                result: {revision: 41, status: live, clock: 67′, home: 1, away: 1, notice: null}
+
+  score-updates:
+    goal: Keep the score correct through retries, corrections and late deliveries.
+    uses: [show-score]
+    flows:
+      publish-score:
+        as: feed
+        story: Report a complete score for an existing match.
+        inputs: {competition: CompetitionId, match: MatchId, score: Score}
+        returns: send
+        steps:
+          - send:
+              perform: publishScore
+              inputs:
+                competition: {input: competition}
+                match: {input: match}
+                score: {input: score}
+        checks:
+          newer:
+            when: The revision is higher than the stored revision.
+            expect: Replace the entire score and return applied, even after a gap or a disallowed goal.
+            basis: proposed
+          repeat:
+            when: The revision and all score fields match the stored score.
+            expect: Return duplicate without changing the score or announcing another goal.
+            basis: proposed
+          conflict:
+            when: The revision matches but any score field differs.
+            expect: Reject the update and preserve the stored score.
+            basis: proposed
+          late:
+            when: The revision is lower than the stored revision.
+            expect: Reject the update and preserve the stored score.
+            basis: proposed
+        actions:
+          publishScore:
+            kind: command
+            service: scores
+            allow: [feed]
+            with: [byMatch]
+            inputs: {score: Score}
+            result: Receipt
+            errors: {revision_conflict: conflict, stale: late}
+            changes:
+              - entity: Match
+                target:
+                  keys:
+                    competition: {input: competition}
+                    id: {input: match}
+                field: score
+                set: {input: score}
+                when: The match exists and the incoming revision is higher.
+
+      goal-twice:
+        as: fan
+        story: Watch Lisbon take the lead while the provider retries its delivery.
+        when: EC match M17 is open at 1–1, revision 41, and the fan is connected.
+        steps:
+          - goal:
+              as: feed
+              use: publish-score
+              inputs:
+                competition: {value: EC}
+                match: {value: M17}
+                score: {value: {revision: 42, status: live, clock: 68′, home: 2, away: 1, notice: goal}}
+              expect: {result: applied}
+          - retry:
+              as: feed
+              use: publish-score
+              inputs:
+                competition: {value: EC}
+                match: {value: M17}
+                score: {value: {revision: 42, status: live, clock: 68′, home: 2, away: 1, notice: goal}}
+              expect: {result: duplicate}
+          - watch:
+              use: show-score
+              inputs: {competition: {value: EC}, match: {value: M17}}
+              expect:
+                result: {revision: 42, status: live, clock: 68′, home: 2, away: 1, notice: goal}
+        checks:
+          one-goal:
+            when: The fan stays connected.
+            expect: Show 2–1 within five seconds of accepting the goal. Announce it once without a reload.
+            basis: proposed
+            metric: {from: score-accepted, to: score-visible, maxSeconds: 5}
+
+      recover-correction:
+        as: fan
+        story: Reconnect after Lisbon’s goal is ruled out and an old update arrives late.
+        when: EC has one live match, M17. Both the service and the fan have 2–1 at revision 42.
+        steps:
+          - disconnect: Lose the connection on the match page.
+          - overturn:
+              as: feed
+              use: publish-score
+              inputs:
+                competition: {value: EC}
+                match: {value: M17}
+                score: {value: {revision: 43, status: live, clock: 70′, home: 1, away: 1, notice: goal-ruled-out}}
+              expect: {result: applied}
+          - delayed:
+              as: feed
+              perform: publishScore
+              inputs:
+                competition: {value: EC}
+                match: {value: M17}
+                score: {value: {revision: 42, status: live, clock: 68′, home: 2, away: 1, notice: goal}}
+              expect: {error: stale}
+          - board:
+              when: The connection is back.
+              use: list-live
+              inputs: {competition: {value: EC}}
+              expect:
+                result:
+                  - competition: EC
+                    id: M17
+                    homeTeam: Lisbon Athletic
+                    awayTeam: Rotterdam Union
+                    score: {revision: 43, status: live, clock: 70′, home: 1, away: 1, notice: goal-ruled-out}
+          - reopen:
+              when: The connection is back.
+              use: show-score
+              inputs:
+                competition: {step: board, path: /0/competition}
+                match: {step: board, path: /0/id}
+              expect:
+                result: {revision: 43, status: live, clock: 70′, home: 1, away: 1, notice: goal-ruled-out}
+        checks:
+          offline:
+            expect: Label the last score as reconnecting until a fresh read succeeds.
+            basis: proposed
+          explain-correction:
+            expect: Show 1–1 with a goal ruled out notice on both the list and the match page.
+            basis: proposed
+
+      conflicting-score:
+        as: feed
+        story: Attempt to restore the goal without advancing the revision.
+        when: EC match M17 is 1–1 at revision 43 after the correction.
+        steps:
+          - dispute:
+              perform: publishScore
+              inputs:
+                competition: {value: EC}
+                match: {value: M17}
+                score: {value: {revision: 43, status: live, clock: 70′, home: 2, away: 1, notice: goal}}
+              expect: {error: revision_conflict}
+          - verify:
+              as: fan
+              use: show-score
+              inputs: {competition: {value: EC}, match: {value: M17}}
+              expect:
+                result: {revision: 43, status: live, clock: 70′, home: 1, away: 1, notice: goal-ruled-out}
+
+      final-whistle:
+        as: fan
+        story: Return to the saved match link after it leaves the live list.
+        when: M17 is the only live match in EC. The feed jumps from revision 43 to 60.
+        steps:
+          - finish:
+              as: feed
+              use: publish-score
+              inputs:
+                competition: {value: EC}
+                match: {value: M17}
+                score: {value: {revision: 60, status: finished, clock: FT, home: 1, away: 1, notice: null}}
+              expect: {result: applied}
+          - board:
+              use: list-live
+              inputs: {competition: {value: EC}}
+              expect: {result: []}
+          - saved-link:
+              use: show-score
+              inputs: {competition: {value: EC}, match: {value: M17}}
+              expect:
+                result: {revision: 60, status: finished, clock: FT, home: 1, away: 1, notice: null}
+
+platforms:
+  web: {file: web.yaml, view_format: html}
