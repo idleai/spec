@@ -89,7 +89,7 @@ createCoreV1NamespacedEndpoints	core	namespace,pretty,body,dryRun,fieldManager,f
 createCoreV1NamespacedEvent	core	namespace,pretty,body,dryRun,fieldManager,fieldValidation	-
 createCoreV1NamespacedLimitRange	core	namespace,pretty,body,dryRun,fieldManager,fieldValidation	-
 createCoreV1NamespacedPersistentVolumeClaim	core	namespace,pretty,body,dryRun,fieldManager,fieldValidation	request-claim
-createCoreV1NamespacedPod	core	namespace,pretty,body,dryRun,fieldManager,fieldValidation	submit-pod preserve-requests explain-defaults require-ratio-operands ratio-bound pod-hugepages
+createCoreV1NamespacedPod	core	namespace,pretty,body,dryRun,fieldManager,fieldValidation	submit-pod preserve-requests explain-defaults require-ratio-operands ratio-bound pod-hugepages defaults-annotation
 createCoreV1NamespacedPodBinding	core	dryRun,fieldManager,fieldValidation,name,namespace,pretty,body	bind-pod
 createCoreV1NamespacedPodEviction	policy	dryRun,fieldManager,fieldValidation,name,namespace,pretty,body	request-eviction request-eviction-toomanyrequests
 createCoreV1NamespacedPodTemplate	core	namespace,pretty,body,dryRun,fieldManager,fieldValidation	-

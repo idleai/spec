@@ -63,6 +63,7 @@ argument-entries      → id ":" argument argument-entries?
 
 argument              → input-ref
 argument              → "{" "step:" id path? "}"
+argument              → "{" "value:" value "}"
 path                  → "path:" pointer
 
 input-ref             → "{" "input:" id path? "}"

@@ -46,7 +46,7 @@ BGREWRITEAOF	server	-	-
 BGSAVE	server	schedule	start-snapshot
 BITCONVERT	bitmap	key	-
 BITCOUNT	bitmap	key,range	count-days
-BITFIELD	bitmap	key,operation	storage-grew no-second-growth byte-overflow
+BITFIELD	bitmap	key,operation	storage-grew no-second-growth byte-overflow invalid-bit-target
 BITFIELD_RO	bitmap	key,get-block	-
 BITOP	bitmap	operation,destkey,key	combine-days
 BITPOS	bitmap	key,bit,range	-
@@ -60,7 +60,7 @@ BLESS SET	generic	key,no-evict	-
 BLMOVE	list	source,destination,wherefrom,whereto,timeout	-
 BLMOVEM	list	source,destination,wherefrom,whereto,timeout,how-many	-
 BLMPOP	list	timeout,numkeys,key,where,count	queue-type-order one-queue-per-pop
-BLPOP	list	key,timeout	wait-for-job queue-type-order
+BLPOP	list	key,timeout	wait-for-job queue-type-order nonblocking-pop
 BRPOP	list	key,timeout	queue-type-order
 BRPOPLPUSH	list	source,destination,timeout	-
 BZMOVE	sorted_set	source,destination,where,timeout,count	-
@@ -136,20 +136,20 @@ COPY	generic	source,destination,destination-db,replace	copy-record
 DBSIZE	server	-	inspect-memory
 DEBUG	server	-	-
 DECR	string	key	-
-DECRBY	string	key,decrement	increment-balance increment-balance-overflow increment-balance-not-integer zero-origin signed-negation amount-before-key
+DECRBY	string	key,decrement	increment-balance increment-balance-overflow increment-balance-not-integer zero-origin signed-negation amount-before-key balance-out-of-range
 DEL	generic	key	-
 DELEX	string	key,condition	-
 DIGEST	string	key	-
-DISCARD	transactions	-	discarded
+DISCARD	transactions	-	discarded watch-without-transaction
 DUMP	generic	key	serialize-record
 ECHO	connection	message	-
 EVAL	scripting	script,numkeys,key,arg	-
-EVALSHA	scripting	sha1,numkeys,key,arg	run-cached-script run-cached-script-noscript digest-before-count debug-script-body
+EVALSHA	scripting	sha1,numkeys,key,arg	run-cached-script run-cached-script-noscript digest-before-count debug-script-body cached-after-error
 EVALSHA_RO	scripting	sha1,numkeys,key,arg	-
 EVAL_RO	scripting	script,numkeys,key,arg	-
-EXEC	transactions	-	expired unchanged invalid-queue runtime-error abandon-watch queue-error-before-expiry
+EXEC	transactions	-	expired unchanged invalid-queue runtime-error abandon-watch queue-error-before-expiry permission-changed watch-without-transaction
 EXISTS	generic	key	retire-keys
-EXPIRE	generic	key,seconds,condition	later persistent shorten-lease elapsed-lease
+EXPIRE	generic	key,seconds,condition	later persistent shorten-lease elapsed-lease compare-before-expiry
 EXPIREAT	generic	key,unix-time-seconds,condition	-
 EXPIRETIME	generic	key	-
 FAILOVER	server	target,abort,milliseconds	-
@@ -224,7 +224,7 @@ HSTRLEN	hash	key,field	-
 HTTL	hash	key,fields	expire-field
 HVALS	hash	key	-
 INCR	string	key	deferred
-INCRBY	string	key,increment	increment-balance increment-balance-overflow increment-balance-not-integer amount-before-key
+INCRBY	string	key,increment	increment-balance increment-balance-overflow increment-balance-not-integer amount-before-key balance-out-of-range
 INCRBYFLOAT	string	key,increment	-
 INCREX	string	key,increment,saturate,lowerbound,upperbound,expiration,enx	-
 INFO	server	section	check-snapshot verify-role
@@ -313,7 +313,7 @@ RENAMENX	generic	key,newkey	rename-without-replacement rename-without-replacemen
 REPLCONF	server	-	-
 REPLICAOF	server	args	-
 RESET	connection	-	-
-RESTORE	generic	key,ttl,serialized-value,replace,absttl,seconds,frequency	restore-record restore-record-busykey
+RESTORE	generic	key,ttl,serialized-value,replace,absttl,seconds,frequency	restore-record restore-record-busykey restore-validation-order
 RESTORE-ASKING	server	key,ttl,serialized-value,replace,absttl,seconds,frequency	-
 ROLE	server	-	verify-role
 RPOP	list	key,count	-
@@ -323,7 +323,7 @@ RPUSHX	list	key,element	-
 SADD	set	key,member	register-members
 SADDEX	set	key,condition,expiration,members	-
 SAVE	server	-	-
-SCAN	generic	cursor,pattern,count,type	cursor-end scan-size scan-options
+SCAN	generic	cursor,pattern,count,type	cursor-end scan-size scan-options scan-count
 SCARD	set	key	-
 SCRIPT	scripting	-	-
 SCRIPT DEBUG	scripting	mode	-

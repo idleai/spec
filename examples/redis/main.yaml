@@ -145,6 +145,29 @@ features:
             expect: EXEC reports EXECABORT. No queued command runs. The connection leaves the
               transaction and clears every watch.
             basis: proposed
+          permission-changed:
+            when: All commands queued, watched keys are unchanged and EXEC remains allowed. A
+              permission change now blocks one queued command.
+            expect: Return a permission error in that command’s reply slot. Run later permitted
+              commands and return their replies in order.
+            basis: proposed
+            links:
+              - code: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/multi.c#L150-L158
+              - code: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/multi.c#L185-L190
+              - code: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/multi.c#L227-L237
+              - code: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/multi.c#L199-L207
+          watch-without-transaction:
+            when: A connection has watched keys but no active MULTI.
+            expect: If EXEC or DISCARD reports that MULTI is missing, keep the watches. An
+              earlier command rejection that aborts EXEC clears them, as does DISCARD inside
+              MULTI.
+            basis: proposed
+            links:
+              - code: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/multi.c#L134-L136
+              - code: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/multi.c#L101-L107
+              - code: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/multi.c#L77-L81
+              - code: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/server.c#L4566-L4568
+              - code: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/multi.c#L115-L119
         actions:
           watchKey:
             kind: command
@@ -156,7 +179,8 @@ features:
             kind: command
             allow: [client]
             result: ExecReply
-            checks: [expired, unchanged, invalid-queue, queue-error-before-expiry, runtime-error]
+            checks: [expired, unchanged, invalid-queue, queue-error-before-expiry, runtime-error,
+              permission-changed, watch-without-transaction]
             errors: {EXECABORT: invalid-queue}
             changes:
               - entity: Connection
@@ -217,6 +241,7 @@ features:
         actions:
           discardTransaction:
             extends: transactionControl
+            checks: [discarded, watch-without-transaction]
             changes:
               - entity: Connection
                 field: mode
@@ -482,22 +507,22 @@ features:
       change-lease:
         as: client
         story: Prevent a delayed renewal from shortening a lease.
-        inputs: {key: Key, seconds: Seconds}
+        inputs: {key: Key, seconds: ExpirySeconds}
         returns: expire
         steps:
           - expire:
               perform: extendLease
-              inputs: {key: {input: key}, seconds: {input: seconds}}
+              inputs: {key: {input: key}, seconds: {input: seconds}, comparison: {value: GT}}
           - check:
               perform: getTTL
               inputs: {key: {input: key}}
         checks:
           later:
-            when: The existing expiry is sooner than the proposed expiry.
+            when: The client uses GT and the existing expiry is sooner than the proposed expiry.
             expect: EXPIRE GT returns 1 and changes the deadline.
             basis: documented
           persistent:
-            when: The key is persistent.
+            when: The client uses GT on a persistent key.
             expect: EXPIRE GT treats its lifetime as infinite and returns 0.
             basis: documented
           shorten-lease:
@@ -507,16 +532,85 @@ features:
               unchanged.
             basis: proposed
           elapsed-lease:
-            when: A client sends EXPIRE with LT and a zero timeout for a live key on the primary.
-            expect: Delete the key immediately and return 1. This also applies when the key had no
-              deadline.
+            when: EXPIRE accepts an elapsed deadline, such as LT with zero seconds on a live key.
+            expect: Return 1. A normal client write on the primary deletes the key immediately,
+              including a previously persistent key. During loading or replication, record the
+              deadline and leave deletion to the replication stream.
             basis: proposed
+            links:
+              - code: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/expire.c#L675-L676
+              - code: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/expire.c#L823-L827
+              - code: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/expire.c#L835-L839
+          compare-before-expiry:
+            when: A key on the primary has a future deadline and a client proposes zero seconds.
+            expect: Compare deadlines before deleting the key. GT returns 0 and preserves the
+              exact deadline. LT returns 1 and deletes the key immediately.
+            basis: observed
+            links:
+              - code: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/expire.c#L800-L807
+              - code: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/expire.c#L811-L819
+              - code: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/expire.c#L823-L827
         actions:
           extendLease:
             kind: command
             allow: [client]
-            inputs: {key: Key, seconds: Seconds}
+            inputs: {key: Key, seconds: ExpirySeconds, comparison: ExpiryComparison}
             result: Bit
+            changes:
+              - entity: StringKey
+                target: {input: key}
+                field: lifetime
+                from: [persistent, volatile]
+                to: volatile
+                when: EXPIRE accepts a positive timeout and returns 1.
+              - entity: StringKey
+                target: {input: key}
+                field: lifetime
+                from: [persistent, volatile]
+                to: absent
+                when: EXPIRE accepts a zero timeout on the primary and returns 1.
+
+      compare-zero-deadlines:
+        as: client
+        story: Check whether a zero timeout can delete a persistent string.
+        when: The key holds a persistent string on the primary.
+        inputs: {key: Key}
+        steps:
+          - later:
+              perform: extendLease
+              inputs: {key: {input: key}, seconds: {value: 0}, comparison: {value: GT}}
+              expect: {result: 0}
+          - retained:
+              perform: getTTL
+              inputs: {key: {input: key}}
+              expect: {result: -1}
+          - earlier:
+              perform: extendLease
+              inputs: {key: {input: key}, seconds: {value: 0}, comparison: {value: LT}}
+              expect: {result: 1}
+          - deleted:
+              perform: getTTL
+              inputs: {key: {input: key}}
+              expect: {result: -2}
+
+      shorten-live-lease:
+        as: client
+        story: Apply the same zero deadline to a key that already has an expiry.
+        when: The key is a live string on the primary with an hour left on its lease.
+        inputs: {key: Key}
+        steps:
+          - later:
+              perform: extendLease
+              inputs: {key: {input: key}, comparison: {value: GT}, seconds: {value: 0}}
+              expect: {result: 0}
+          - earlier:
+              perform: extendLease
+              inputs: {key: {input: key}, comparison: {value: LT}, seconds: {value: 0}}
+              expect: {result: 1}
+          - absent:
+              perform: getTTL
+              inputs: {key: {input: key}}
+              expect: {result: -2}
 
       cancel-expiry:
         as: client
@@ -617,11 +711,11 @@ features:
             expect: An absent balance starts at zero. The reply is the new value.
             basis: documented
           increment-balance-overflow:
-            when: The result would exceed the signed 64-bit range.
+            when: Both operands fit in signed 64 bits but their sum does not.
             expect: Return an error and preserve the previous value.
             basis: documented
           increment-balance-not-integer:
-            when: The value is not an integer string.
+            when: The stored value cannot be parsed as a signed 64-bit integer.
             expect: Reject the change.
             basis: documented
           amount-before-key:
@@ -630,6 +724,16 @@ features:
             expect: Reject the amount before checking the key. Even a list key reports the amount error
               first. A missing key stays absent and an existing value stays unchanged.
             basis: proposed
+          balance-out-of-range:
+            when: The stored decimal string is outside the signed 64-bit range and the increment
+              is valid.
+            expect: Reject the stored value as not_integer before adding. Even a zero increment
+              or one that would bring the sum back into range leaves the value unchanged.
+            basis: observed
+            links:
+              - code: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/object.c#L1269-L1276
+              - code: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/t_string.c#L912-L921
+              - code: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/t_string.c#L932-L940
         actions:
           addBalance:
             kind: command
@@ -647,7 +751,7 @@ features:
       find-keys:
         as: client
         story: Iterate over string keys matching a pattern in a large database.
-        inputs: {cursor: Cursor, pattern: Text, hint: Count}
+        inputs: {cursor: Cursor, pattern: Text, hint: ScanHint}
         returns: scan
         steps:
           - scan:
@@ -684,11 +788,21 @@ features:
             expect: Only SCAN accepts TYPE. Only HSCAN accepts NOVALUES. Reject either option on other
               scans.
             basis: proposed
+          scan-count:
+            when: A top-level SCAN has a valid cursor.
+            expect: An omitted COUNT (null hint) targets ten entries. A supplied COUNT must parse
+              as a positive integer within the supported range. Reject zero, negative or
+              malformed values.
+            basis: proposed
+            links:
+              - code: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/db.c#L1918
+              - code: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/db.c#L1936-L1946
+              - code: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/object.c#L1284-L1294
         actions:
           scanKeys:
             kind: query
             allow: [client]
-            inputs: {cursor: Cursor, pattern: Text, hint: Count}
+            inputs: {cursor: Cursor, pattern: Text, hint: ScanHint}
             result: Page
 
       rename-without-replacement:
@@ -821,6 +935,15 @@ features:
             when: The destination exists and REPLACE was omitted.
             expect: Reject the restore without changing the destination.
             basis: documented
+          restore-validation-order:
+            when: The destination exists and the client omits REPLACE.
+            expect: Reject unknown options first. With valid options, return BUSYKEY before
+              validating the lifetime or payload. Leave the destination unchanged.
+            basis: observed
+            links:
+              - code: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/cluster.c#L250-L261
+              - code: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/cluster.c#L264-L268
+              - code: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/cluster.c#L272-L277
         actions:
           restoreRecord:
             kind: command
@@ -894,7 +1017,7 @@ features:
       increment-balance-on-overflow:
         as: client
         story: Return an error and preserve the previous value.
-        when: The result would exceed the signed 64-bit range.
+        when: Both operands fit in signed 64 bits but their sum does not.
         inputs: {key: Key, delta: Signed}
         steps:
           - attempt:
@@ -907,7 +1030,7 @@ features:
       increment-balance-on-notInteger:
         as: client
         story: Reject the change.
-        when: The value is not an integer string.
+        when: The stored value cannot be parsed as a signed 64-bit integer.
         inputs: {key: Key, delta: Signed}
         steps:
           - attempt:
@@ -916,6 +1039,24 @@ features:
                 key: {input: key}
                 delta: {input: delta}
               expect: {error: not_integer}
+
+      reject-oversized-balance:
+        as: client
+        story: Try to bring a stored value back into range with a negative increment.
+        inputs: {key: Key}
+        steps:
+          - store:
+              perform: replaceValue
+              inputs: {key: {input: key}, value: {value: '9223372036854775808'}, keepTTL: {value: false}}
+              expect: {result: OK}
+          - subtract:
+              perform: addBalance
+              inputs: {key: {input: key}, delta: {value: -1}}
+              expect: {error: not_integer}
+          - verify:
+              perform: getValue
+              inputs: {key: {input: key}}
+              expect: {result: '9223372036854775808'}
 
       rename-without-replacement-on-missing:
         as: client
@@ -943,6 +1084,21 @@ features:
                 ttlMillis: {input: ttlMillis}
                 payload: {input: payload}
                 replace: {input: replace}
+              expect: {error: BUSYKEY}
+
+      reject-damaged-restore:
+        as: client
+        story: Check which error protects an occupied destination.
+        when: The destination already exists.
+        inputs: {target: Key}
+        steps:
+          - restore:
+              perform: restoreRecord
+              inputs:
+                target: {input: target}
+                ttlMillis: {value: 0}
+                payload: {value: not-a-dump}
+                replace: {value: false}
               expect: {error: BUSYKEY}
     uses: [claim-key, inspect-key, replace-value]
 
@@ -1291,7 +1447,7 @@ features:
       wait-for-job:
         as: client
         story: Listen on a priority queue and a regular queue.
-        inputs: {keys: 'Key[]', timeout: Seconds}
+        inputs: {keys: 'Key[]', timeout: QueueTimeout}
         returns: blpop
         steps:
           - blpop:
@@ -1304,20 +1460,34 @@ features:
               key and item. A timeout yields null.
             basis: documented
           queue-type-order:
-            when: BLPOP, BRPOP or BLMPOP encounters a key of the wrong type among the listed queues.
+            when: BLPOP, BRPOP or BLMPOP validates a request with a wrong-type key in the queue list.
             expect: If the key precedes the first nonempty list, return WRONGTYPE immediately without
               taking a job. An earlier ready list wins even if a later key has the wrong type.
+              A negative timeout or invalid BLMPOP count takes precedence over all queue checks.
             basis: proposed
+            links:
+              - code: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/t_list.c#L1312-L1323
+              - code: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/t_list.c#L1451-L1459
+              - code: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/t_list.c#L1468-L1471
           one-queue-per-pop:
             when: BLMPOP requests a batch from multiple queues.
             expect: Take at most COUNT jobs from the first nonempty list, even if later queues could
               fill the batch. The default is one. A nonpositive count fails before any pop.
             basis: proposed
+          nonblocking-pop:
+            when: A queued BLPOP runs inside EXEC, where blocking is disabled.
+            expect: Pop a ready item immediately. Return null without waiting if the scan finds
+              no items. A wrong-type key encountered before a ready list still raises WRONGTYPE.
+            basis: observed
+            links:
+              - code: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/t_list.c#L1316-L1327
+              - code: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/t_list.c#L1344-L1354
+              - code: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/t_list.c#L1365-L1372
         actions:
           waitForItem:
             kind: command
             allow: [client]
-            inputs: {keys: 'Key[]', timeout: Seconds}
+            inputs: {keys: 'Key[]', timeout: QueueTimeout}
             result: MaybeList
 
       inspect-queue:
@@ -2485,6 +2655,15 @@ features:
             expect: Reject the call even on a cache hit. The debugger requires the script body through
               EVAL.
             basis: proposed
+          cached-after-error:
+            when: EVALSHA finds the digest but preparation or execution fails.
+            expect: Report the error and keep the script cached. An immediate retry without an
+              intervening eviction or flush can run the same script again.
+            basis: proposed
+            links:
+              - code: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/eval.c#L648-L659
+              - code: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/eval.c#L670-L673
+              - code: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/script_lua.c#L1733-L1744
         actions:
           runCached:
             kind: command
@@ -2567,7 +2746,7 @@ features:
           - compete:
               when: Another connection changes the same counter.
               perform: addBalance
-              inputs: {key: {input: key}}
+              inputs: {key: {input: key}, delta: {value: 1}}
           - begin:
               use: queue-increment
               inputs: {key: {input: key}}
@@ -2993,15 +3172,29 @@ features:
               expect: {result: 8}
         checks:
           storage-grew:
-            expect: Extending the allocation to eight bytes counts as one change even when the overflowing operand
-              yields a null subreply.
+            expect: Grow through the highest byte addressed even when writing zero or returning null
+              under OVERFLOW FAIL. Here the string grows to eight bytes, which counts as a
+              change. A compressed bitmap also records the extended logical length.
             basis: documented
+            links:
+              - code: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/bitops.c#L829-L836
+              - code: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/bitops.c#L2773-L2779
+              - code: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/bitops.c#L2782-L2789
+              - code: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/bitops.c#L2875-L2886
           no-second-growth:
             expect: The second overflowing assignment lies inside the new allocation and adds no further change.
             basis: documented
           byte-count:
             expect: STRLEN reports the current byte length of the string.
             basis: documented
+          invalid-bit-target:
+            when: The key has the wrong type or the bitmap cannot represent the requested offset.
+            expect: Reject the write without extending the value. An overflow at a valid offset
+              can still extend it.
+            basis: proposed
+            links:
+              - code: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/bitops.c#L819-L825
+              - code: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/bitroar.c#L1120-L1128
         actions:
           setUnsignedBit:
             kind: command
@@ -3010,6 +3203,7 @@ features:
             checks:
               - storage-grew
               - no-second-growth
+              - invalid-bit-target
           stringLength:
             kind: query
             inputs: {key: Key}

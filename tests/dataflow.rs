@@ -167,6 +167,47 @@ fn references_have_local_scope_and_known_types() {
 }
 
 #[test]
+fn literal_arguments_use_the_callee_schema_and_preserve_explicit_null() -> anyhow::Result<()> {
+    let qty = "/order/steps/1/submit/inputs/qty";
+    invalid(&[
+        (qty, json!({"value":null}), "invalid argument for Qty"),
+        (qty, json!({"value":"1"}), "invalid argument for Qty"),
+        (
+            "/order/steps/0/list/inputs/shop",
+            json!({"value":1}),
+            "invalid argument for Shop",
+        ),
+        (
+            "/order/steps/1/submit/inputs/request",
+            json!({"value":{"count":false}}),
+            "invalid argument for Request",
+        ),
+    ]);
+    let mut doc = example();
+    doc["model"]["types"]["Shop"] = json!({"type":["string","null"]});
+    let inputs = &mut doc["features"]["orders"]["flows"]["order"]["steps"][1]["submit"]["inputs"];
+    inputs["request"] = json!({"value":{"count":2}});
+    inputs["shop"] = json!({"value":null});
+    let spec = compile(doc.clone())?;
+    let args = &spec.view()["flows"]["order"]["steps"][1]["inputs"];
+    assert_eq!(args["shop"], json!({"value":null}));
+    assert_eq!(compile(spec.state().clone())?.view(), spec.view());
+    for extra in [
+        json!({"input":"id"}),
+        json!({"path":"/count"}),
+        json!({"step":"list"}),
+    ] {
+        let mut mixed = doc.clone();
+        mixed["features"]["orders"]["flows"]["order"]["steps"][1]["submit"]["inputs"]["shop"]
+            .as_object_mut()
+            .unwrap()
+            .extend(extra.as_object().unwrap().clone());
+        assert!(compile(mixed).is_err());
+    }
+    Ok(())
+}
+
+#[test]
 fn outcomes_are_local_and_validate_even_null() -> anyhow::Result<()> {
     let retry = "/order/steps/2/retry/expect";
     invalid(&[
@@ -345,6 +386,76 @@ fn visual_and_library_results_are_checked_at_their_consumers() -> anyhow::Result
         let error = compile(doc).err().expect("incompatible type accepted");
         assert!(format!("{error:#}").contains(consumer), "{error:#}");
     }
+    Ok(())
+}
+
+#[test]
+fn reviewed_boundaries_are_part_of_the_typed_calls() -> anyhow::Result<()> {
+    let load = |product: &str| Spec::load(&Path::new("examples").join(product).join("main.yaml"));
+    let redis = load("redis")?;
+    let steps = &redis.view()["flows"]["compare-zero-deadlines"]["steps"];
+    for (index, comparison, reply) in [(0, "GT", 0), (2, "LT", 1)] {
+        assert_eq!(steps[index]["inputs"]["seconds"], json!({"value":0}));
+        assert_eq!(steps[index]["inputs"]["comparison"]["value"], comparison);
+        assert_eq!(steps[index]["expect"]["result"], reply);
+    }
+    assert_eq!(redis.view()["types"]["Seconds"]["minimum"], 1);
+    let mut doc = redis.state().clone();
+    doc["features"]["manage-keyspace"]["flows"]["compare-zero-deadlines"]["steps"][0]["later"]["inputs"]
+        ["comparison"] = json!({"value":"invalid"});
+    assert!(compile(doc).is_err());
+
+    let runner = load("github-actions-runner")?;
+    let steps = &runner.view()["flows"]["reuse-workspace"]["steps"];
+    for (i, mode) in [json!(null), json!("unknown")].iter().enumerate() {
+        assert_eq!(steps[i]["perform"], "prepareWorkspace");
+        assert_eq!(steps[i]["inputs"]["clean"], json!({"value":mode}));
+        assert_eq!(steps[i]["expect"]["check"], "preserve-workspace");
+    }
+    let compose = load("docker-compose")?;
+    let cases = &compose.view()["flows"]["validate-wait-timeout"]["steps"];
+    assert_eq!(cases[0]["inputs"]["wait-timeout"]["value"], -1);
+    assert_eq!(cases[0]["expect"]["error"], "negative_wait_timeout");
+    assert_eq!(cases[1]["inputs"]["wait-timeout"]["value"], 0);
+    assert_eq!(cases[1]["expect"]["success"], true);
+    let conflicts = &compose.view()["flows"]["prioritize-up-conflicts"]["steps"];
+    for (i, timeout, error) in [(0, -1, "negative_wait_timeout"), (1, 0, "attached_wait")] {
+        let inputs = &conflicts[i]["inputs"];
+        assert_eq!(inputs["wait-timeout"]["value"], timeout);
+        assert_eq!(inputs["wait"]["value"], true);
+        assert_eq!(inputs["attach"]["value"], json!(["web"]));
+        assert_eq!(inputs["force-recreate"]["value"], true);
+        assert_eq!(inputs["no-recreate"]["value"], true);
+        assert_eq!(conflicts[i]["expect"]["error"], error);
+    }
+    Ok(())
+}
+
+#[test]
+fn failed_joins_cannot_export_and_namespace_keys_cannot_swap() -> anyhow::Result<()> {
+    let mut doc = Spec::load(Path::new("examples/pandas/main.yaml"))?
+        .state()
+        .clone();
+    let flow = &mut doc["features"]["select-and-align"]["flows"]["reject-duplicate-account"];
+    assert_eq!(flow["steps"][0]["join"]["expect"]["error"], "MergeError");
+    flow["returns"] = json!("join");
+    let err = compile(doc).err().expect("exported a failed join");
+    assert!(format!("{err:#}").contains("no result"), "{err:#}");
+
+    let k8s = Spec::load(Path::new("examples/kubernetes/main.yaml"))?;
+    assert_eq!(
+        k8s.view()["flows"]["wait-for-scale"]["steps"][0]["expect"]["check"],
+        "scale-wait"
+    );
+    let mut doc = k8s.state().clone();
+    let action = &mut doc["features"]["roll-out-services"]["flows"]["update-template"]["actions"]["patchTemplate"];
+    action["changes"][0]["target"]["keys"] =
+        json!({"namespace":{"input":"name"},"name":{"input":"namespace"}});
+    let err = compile(doc).err().expect("swapped key fields");
+    assert!(
+        format!("{err:#}").contains("Invalid target type for Deployment.namespace"),
+        "{err:#}"
+    );
     Ok(())
 }
 

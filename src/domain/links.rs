@@ -6,7 +6,7 @@ use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet};
 
 /// Use the same local definitions for path selection, field assignments and
-/// literal result validation. Preserve the nominal identity of a named type.
+/// literal validation. Preserve the nominal identity of a named type.
 fn named(name: &str) -> Value {
     match name.strip_suffix("[]") {
         Some(item) => json!({"type":"array","items":named(item)}),
@@ -83,7 +83,16 @@ impl Types {
     }
 
     pub(super) fn calls(&self, flows: &Value, actions: &Value) -> Result<()> {
-        let mut results = HashMap::new();
+        let mut validators = HashMap::new();
+        let mut literal = |ty: &str, value: &Value| -> Result<()> {
+            if !validators.contains_key(ty) {
+                let schema = json!({"$defs":self.root["$defs"],"allOf":[named(ty)]});
+                validators.insert(ty.to_owned(), validator(&schema)?);
+            }
+            validators[ty]
+                .validate(value)
+                .map_err(|e| validation_error(&e))
+        };
         for (id, flow) in flows.obj() {
             for ty in flow["inputs"].obj().values() {
                 self.check_type(ty.text())?;
@@ -101,6 +110,12 @@ impl Types {
                 for (arg, binding) in step["inputs"].obj() {
                     let dest = &callee["inputs"];
                     dest.knows(arg, &format!("{label} argument"))?;
+                    if let Some(value) = binding.get("value") {
+                        let ty = dest[arg].text();
+                        literal(ty, value)
+                            .with_context(|| format!("{label}.{arg}: invalid argument for {ty}"))?;
+                        continue;
+                    }
                     let actual = if let Some(source) = binding["step"].as_str() {
                         let previous: &&Value = earlier
                             .get(source)
@@ -127,13 +142,7 @@ impl Types {
                     let ty = callee["result"]
                         .as_str()
                         .with_context(|| format!("{label}: call has no exported result"))?;
-                    if !results.contains_key(ty) {
-                        let schema = json!({"$defs":self.root["$defs"],"allOf":[named(ty)]});
-                        results.insert(ty, validator(&schema)?);
-                    }
-                    results[ty]
-                        .validate(value)
-                        .map_err(|e| validation_error(&e))
+                    literal(ty, value)
                         .with_context(|| format!("{label}: invalid expected result for {ty}"))?;
                 }
                 if let Some(error) = expect["error"].as_str() {

@@ -105,7 +105,8 @@ instruction = (
 )
 parameters = {* id => type-name}
 arguments = {+ id => argument}
-argument = input-ref / {step: id, ? path: pointer}
+; A literal value, including null, must match the callee's parameter type.
+argument = input-ref / {step: id, ? path: pointer} / {value: any}
 input-ref = {input: id, ? path: pointer}
 ; JSON Pointer relative to the input or earlier step result.
 pointer = tstr .regexp "^(/([^~/]|~[01])*)*$"

@@ -39,4 +39,6 @@ func TestBlueprintOutputs(t *testing.T) {
 	capture(api.ContainerEvent{Type: api.ContainerEventExited, Service: "db", ExitCode: 1})
 	capture(api.ContainerEvent{Type: api.ContainerEventExited, Service: "tests", ExitCode: code})
 	fmt.Printf("BLUEPRINT return-test-status.run-test-stack %d\n", u.exitCode)
+	capture(api.ContainerEvent{Type: api.ContainerEventExited, Service: "tests", ExitCode: 0})
+	fmt.Printf("BLUEPRINT prefer-selected-exit.exit %d\n", u.exitCode)
 }

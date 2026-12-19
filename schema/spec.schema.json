@@ -382,6 +382,16 @@
             }
           },
           "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": [
+            "value"
+          ],
+          "properties": {
+            "value": {}
+          },
+          "additionalProperties": false
         }
       ]
     },

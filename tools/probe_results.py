@@ -1,4 +1,4 @@
-"""Compare every literal in the five reviewed examples to a pinned implementation or test double."""
+"""Compare literal results and selected errors to pinned implementations or test doubles."""
 
 import argparse
 import json
@@ -62,6 +62,27 @@ def redis_cases(executable, actual):
                 return result
 
             command("SET k value", "replace-value.replace")
+            command("SET lease value")
+            command("EXPIRE lease 0 GT", "compare-zero-deadlines.later")
+            command("TTL lease", "compare-zero-deadlines.retained")
+            command("EXPIRE lease 0 LT", "compare-zero-deadlines.earlier")
+            command("TTL lease", "compare-zero-deadlines.deleted")
+            command("SET lease value EX 3600")
+            deadline = command("EXPIRETIME lease")
+            command("EXPIRE lease 0 GT", "shorten-live-lease.later")
+            if command("EXPIRETIME lease") != deadline:
+                raise AssertionError("Rejected EXPIRE GT changed the deadline")
+            command("EXPIRE lease 0 LT", "shorten-live-lease.earlier")
+            command("TTL lease", "shorten-live-lease.absent")
+            command("SET large 9223372036854775808", "reject-oversized-balance.store")
+            try:
+                command("INCRBY large -1")
+            except redis.ResponseError as error:
+                if "not an integer" not in str(error):
+                    raise
+            else:
+                raise AssertionError("Expected the stored integer to be rejected before addition")
+            command("GET large", "reject-oversized-balance.verify")
             command("WATCH balance", "increment-watched-counter.watch")
             command("MULTI", "queue-increment.begin")
             command("INCR balance", "queue-increment.queue")
@@ -90,6 +111,15 @@ def redis_cases(executable, actual):
             report(
                 actual, "restore-record.restore", client.execute_command("RESTORE", "dst", 0, payload)
             )
+            try:
+                command("RESTORE dst 0 not-a-dump")
+            except redis.ResponseError as error:
+                if "BUSYKEY" not in str(error):
+                    raise
+            else:
+                raise AssertionError("Expected BUSYKEY before payload validation")
+            if command("GET dst") != "value":
+                raise AssertionError("RESTORE changed the occupied destination")
             command("HSETNX h qty 1")
             command("HSETNX h qty 2", "initialize-field.repeat")
             command("PFADD day visitor")
@@ -150,6 +180,31 @@ for op, name in [(operator.and_,"conjunction"), (operator.or_,"disjunction"), (o
         else: raise ValueError("expected TypeError")
 frame=pd.DataFrame({"count":pd.array([1,None],dtype="Int64")})
 results["validate-result.assert-frame-equal"] = pd.testing.assert_frame_equal(frame, frame.copy())
+orders = pd.DataFrame({"customerId": [1, 2]})
+customers = pd.DataFrame({"customerId": [1, 1]})
+try:
+    orders.merge(customers, how="left", validate="many_to_one")
+except pd.errors.MergeError:
+    pass
+else:
+    raise AssertionError("Expected MergeError for duplicate customers")
+orders.merge(customers.drop_duplicates(), how="left", validate="many_to_one")
+missing = pd.DataFrame({"customerId": pd.array([None], dtype="Int64")})
+missing.merge(missing, how="left", validate="many_to_one")
+try:
+    missing.merge(pd.concat([missing, missing]), how="left", validate="many_to_one")
+except pd.errors.MergeError:
+    pass
+else:
+    raise AssertionError("Expected MergeError for duplicate missing keys")
+for op in (operator.and_, operator.or_, operator.xor):
+    for values in (pd.array([], dtype="boolean"), mask):
+        try:
+            op(values, 1)
+        except TypeError:
+            pass
+        else:
+            raise AssertionError(f"{op.__name__} accepted an integer operand")
 print(json.dumps(results))
 """
     actual.update(json.loads(subprocess.check_output([executable, "-c", code])))
@@ -181,10 +236,14 @@ def compose_cases(executable, actual):
 
 def go_cases(actual):
     for repo, files in [
-        ("docker-compose", {"pkg/compose": "compose.go"}),
+        ("docker-compose", {"pkg/compose": "compose.go", "cmd/compose": "wait_timeout.go"}),
         (
             "kubernetes",
-            {"pkg/controller/job": "retry.go", "plugin/pkg/admission/limitranger": "limits.go"},
+            {
+                "pkg/controller/job": "retry.go",
+                "plugin/pkg/admission/limitranger": "limits.go",
+                "staging/src/k8s.io/kubectl/pkg/scale": "scale.go",
+            },
         ),
     ]:
         checkout = SOURCES / repo
@@ -214,6 +273,26 @@ def go_cases(actual):
                 report(actual, case, json.loads(value))
 
 
+def runner_cases(worker, inputs, actual):
+    with tempfile.TemporaryDirectory() as work:
+        folder = Path(work)
+        subprocess.run(
+            ["dotnet", "build", ROOT / "tools/probes/runner", "--artifacts-path", folder, "-v:q"],
+            check=True,
+        )
+        paths = []
+        for index, content in enumerate(inputs.values()):
+            path = folder / f"assignment-{index}"
+            path.write_bytes(content.encode("utf-8"))
+            paths.append(path)
+        output = subprocess.check_output(
+            ["dotnet", folder / "bin/Parser/debug/Parser.dll", worker.resolve(strict=True), *paths],
+            text=True,
+        )
+        for case, line in zip(inputs, output.splitlines(), strict=True):
+            report(actual, case, json.loads(line))
+
+
 def main(options):
     actual = {}
     redis_cases(options.redis.resolve(), actual)
@@ -221,6 +300,7 @@ def main(options):
     compose_cases(options.compose.resolve(), actual)
     go_cases(actual)
     expected = {}
+    assignments = {}
     for index in sorted((ROOT / "examples").glob("*/coverage.tsv")):
         main = yaml.safe_load((index.parent / "main.yaml").read_text())
         for feature in main["features"].values():
@@ -228,7 +308,11 @@ def main(options):
                 for entry in body.get("steps", []):
                     name, call = next(iter(entry.items()))
                     if isinstance(call, dict) and "result" in call.get("expect", {}):
-                        report(expected, flow + "." + name, call["expect"]["result"])
+                        case = flow + "." + name
+                        report(expected, case, call["expect"]["result"])
+                        if call.get("perform") == "parseAssignments":
+                            assignments[case] = call["inputs"]["contents"]["value"]
+    runner_cases(options.runner_worker, assignments, actual)
     if actual.keys() != expected.keys():
         raise ValueError(f"Unmatched scenarios {actual.keys() ^ expected.keys()}")
     for key, observed in sorted(actual.items()):
@@ -243,4 +327,9 @@ if __name__ == "__main__":
     parser.add_argument("--redis", type=Path, required=True)
     parser.add_argument("--compose", type=Path, required=True)
     parser.add_argument("--pandas-python", type=Path, required=True)
+    parser.add_argument(
+        "--runner-worker", type=Path,
+        default=SOURCES / "github-actions-runner/src/Test/bin/Debug/net8.0/Runner.Worker.dll",
+        help="Runner.Worker.dll built from the pinned checkout with its dependencies alongside",
+    )
     main(parser.parse_args())

@@ -256,6 +256,217 @@ fn verdict(decision: &str) -> Value {
            "prediction":"A quantity of ten exceeds the reservation limit."})
 }
 
+fn typed_fixture() -> Fixture {
+    let f = quantity_fixture();
+    edit(f.seed(), |doc| {
+        doc["model"]["types"] = json!({
+            "Count":{"type":"integer","minimum":0},"Id":{"type":"string"},"Flag":{"type":"boolean"},
+            "Item":{"type":"object","properties":{"key":{"$ref":"#/$defs/Id"},"reserved":{"type":"integer"}}}
+        });
+        doc["model"]["storage"] = json!({"resources":["Item"],"key":"key"});
+        doc["contracts"] = json!({
+            "visible":{"inputs":{"count":"Count"},"note":"Private note."},
+            "hidden":{"lock":true,"inputs":{"privateParam":"Count"}},
+            "nested":{"with":["hidden"]}
+        });
+        doc["features"]["existing"]["flows"]["choose"]["actions"] = json!({
+            "allowed":{"kind":"query","inputs":{"key":"Id"},"with":["visible"],"result":"Flag"},
+            "privateAction":{"kind":"query","with":["nested"],"result":"Flag"}
+        });
+    });
+    f
+}
+
+fn typed_rules() -> [Value; 2] {
+    let mut first = draft();
+    first["case"] = json!({"perform":"allowed","values":{"count":1},"expect":{"result":true}});
+    let mut second = draft();
+    second["id"] = json!("reserve-one");
+    second["when"] = json!("A customer reserves a single item.");
+    second["expect"] = json!("Increase the number of reserved items by one.");
+    second["new_flow"] =
+        json!({"id":"reserve-items","role":"user","story":"Reserve a batch of items."});
+    second["case"] = json!({"perform":"reserve","values":{"count":1},"expect":{"success":true},
+        "declare":{"kind":"command","inputs":{"key":"Id","count":"Count"},"result":"Flag",
+        "changes":[{"entity":"Item","field":"reserved","target":{"input":"key"},"increment":{"input":"count"}}]}});
+    [first, second]
+}
+
+fn run_typed(f: &Fixture, rules: [Value; 2], review: Value) {
+    let (base, server) = mock_inference(2, move |i, payload| {
+        let body = payload["messages"][1]["content"].as_str().unwrap();
+        assert!(body.contains(r#""count":"Count""#) && body.contains("reserved"));
+        assert!(
+            !body.contains("privateParam")
+                && !body.contains("Private note.")
+                && !body.contains("privateAction")
+        );
+        if i == 0 {
+            json!({"rules":rules})
+        } else {
+            assert!(body.contains("Candidates to challenge") && body.contains(r#""case""#));
+            let mut second = verdict("keep");
+            second["id"] = json!("reserve-one");
+            json!({"reviews":[review,second]})
+        }
+    });
+    assert_exit(
+        f.cmd()
+            .env("SPEC_INFERENCE_URL", base)
+            .args(["--focus", "choose"])
+            .output()
+            .unwrap(),
+        3,
+    );
+    server.join().unwrap();
+    f.run(&["--verify", "--cache", "empty"], 3);
+}
+
+#[test]
+fn typed_cases_bind_inherited_inputs_and_scope_changes_to_a_new_command() {
+    let f = typed_fixture();
+    run_typed(&f, typed_rules(), verdict("keep"));
+    let r = f.report();
+    assert_eq!(r["added_checks"], 2);
+    assert_eq!(r["added_flows"], 2);
+    assert_eq!(r["added_calls"], 2);
+    assert_eq!(r["added_actions"], 1);
+    assert_eq!(r["added_changes"], 1);
+    let spec = Spec::load(&f.entry()).unwrap();
+    let flows = &spec.view()["flows"];
+    let example = &flows["case.choose.positive-count"];
+    assert_eq!(example["inputs"], json!({"key":"Id"}));
+    assert_eq!(example["result"], "Flag");
+    assert_eq!(
+        example["checks"]["choose.positive-count"]["basis"],
+        "proposed"
+    );
+    assert_eq!(
+        spec.actions()["privateAction"]["checks"],
+        json!(["available"])
+    );
+    assert_eq!(
+        example["steps"][0]["inputs"],
+        json!({"count":{"value":1},"key":{"input":"key"}})
+    );
+    assert_eq!(example["steps"][0]["expect"], json!({"result":true}));
+    assert_eq!(
+        spec.actions()["allowed"]["checks"],
+        json!(["available", "choose.positive-count"])
+    );
+    let command = &spec.actions()["reserve"];
+    assert_eq!(command["changes"][0]["target"], json!({"input":"key"}));
+    let check = &flows["reserve-items"]["checks"]["reserve-items.reserve-one"];
+    assert_eq!(check["basis"], "proposed");
+    assert_eq!(command["changes"][0]["when"], check["when"]);
+    assert_eq!(flows["reserve-items"]["steps"][0]["links"], check["links"]);
+    edit(f.entry(), |doc| {
+        doc["features"]["existing"]["flows"]["reserve-items"]["lock"] = json!(true)
+    });
+    f.run(&["--offline", "--cache", "empty"], 3);
+    assert_eq!(
+        Spec::load(&f.entry()).unwrap().actions()["reserve"],
+        *command
+    );
+    f.run(&["--verify"], 3);
+}
+
+#[test]
+fn typing_a_case_keeps_later_flow_rules_and_existing_selections() {
+    let f = typed_fixture();
+    edit(f.seed(), |doc| {
+        doc["features"]["existing"]["flows"]["choose"]["actions"]["limited"] =
+            json!({"kind":"query","result":"Flag","checks":["available"]});
+    });
+    let mut rules = typed_rules();
+    rules[1] = json!({"id":"reserve-one","when":"The selection is empty.",
+        "expect":"Decline the selection.","support":[[1,4,5],[2,4,4]]});
+    run_typed(&f, rules, verdict("keep"));
+    let spec = Spec::load(&f.entry()).unwrap();
+    assert_eq!(
+        spec.actions()["allowed"]["checks"],
+        json!(["available", "choose.positive-count", "choose.reserve-one"])
+    );
+    assert_eq!(
+        spec.actions()["privateAction"]["checks"],
+        json!(["available", "choose.reserve-one"])
+    );
+    assert_eq!(spec.actions()["limited"]["checks"], json!(["available"]));
+}
+
+#[test]
+fn an_invalid_result_only_rejects_its_own_case() {
+    let f = typed_fixture();
+    let mut rules = typed_rules();
+    rules[0]["case"]["expect"] = json!({"result":1});
+    run_typed(&f, rules, verdict("keep"));
+    let r = f.report();
+    assert_eq!(r["added_calls"], 1);
+    assert_eq!(r["rejected_cases"], 1);
+    let spec = Spec::load(&f.entry()).unwrap();
+    assert_eq!(spec.actions()["allowed"]["checks"], json!(["available"]));
+    assert!(spec.view()["checks"].get("choose.positive-count").is_none());
+    assert_eq!(spec.actions()["reserve"]["kind"], "command");
+}
+
+#[test]
+fn invalid_typed_cases_leave_no_check_flow_or_coverage() {
+    let f = typed_fixture();
+    let mut rules = typed_rules();
+    rules[0]["case"]["values"]["count"] = json!(-1);
+    rules[1]["case"]["declare"]["changes"][0]["target"] = json!({"input":"count"});
+    run_typed(&f, rules, verdict("keep"));
+    let r = f.report();
+    assert_eq!(r["rejected_cases"], 2);
+    assert!(
+        r["decisions"][0]["diagnostic"]
+            .as_str()
+            .unwrap()
+            .contains("invalid argument for Count")
+    );
+    assert!(
+        r["decisions"][1]["diagnostic"]
+            .as_str()
+            .unwrap()
+            .contains("Invalid target type")
+    );
+    assert_eq!(r["added_flows"], 0);
+    assert_eq!(r["added_checks"], 0);
+    assert_eq!(r["witness_lines"], 0);
+    assert_eq!(r["linked_lines"], 0);
+    assert_eq!(
+        Spec::load(&f.entry()).unwrap().state(),
+        Spec::load(&f.seed()).unwrap().state()
+    );
+}
+
+#[test]
+fn typed_revisions_cannot_replace_the_case_and_declared_errors_have_no_export() {
+    let f = typed_fixture();
+    let mut rules = typed_rules();
+    let mut review = verdict("revise");
+    review["revision"] = rules[0].clone();
+    review["revision"]["case"]["expect"] = json!({"result":false});
+    rules[1]["case"]["declare"]["changes"] = json!([]);
+    rules[1]["case"]["expect"] = json!({"error":"unavailable"});
+    rules[1]["expect"] = json!("Refuse the reservation.");
+    run_typed(&f, rules, review);
+    let r = f.report();
+    assert_eq!(r["rejected_cases"], 1);
+    assert_eq!(r["added_calls"], 1);
+    assert_eq!(r["decisions"][0]["reason"], "inconsistent revision");
+    let spec = Spec::load(&f.entry()).unwrap();
+    assert!(
+        spec.view()["flows"]["reserve-items"]
+            .get("returns")
+            .is_none()
+    );
+    assert_eq!(
+        spec.actions()["reserve"]["errors"]["unavailable"],
+        "reserve-items.reserve-one"
+    );
+}
+
 #[test]
 fn synthesis_corrects_an_overgeneralization_with_a_second_file_and_replays() {
     let f = quantity_fixture();
@@ -905,7 +1116,7 @@ fn workspace_seeds_resolve_modules_preserve_review_and_replay_for_another_profil
     let report: Value =
         serde_json::from_slice(&fs::read(out.join("report.json")).unwrap()).unwrap();
     assert_eq!(report["publication"], "synthesis-v2");
-    assert_eq!(report["strategy"], "decisions-v2");
+    assert_eq!(report["strategy"], "decisions-v3");
     let product = Spec::load(&out.join("main.yaml")).unwrap();
     assert_eq!(product.state()["contracts"]["shared"]["note"], "Human only");
     assert_eq!(product.state()["contracts"]["shared"]["lock"], true);

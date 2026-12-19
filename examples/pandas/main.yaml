@@ -8,7 +8,22 @@ product:
     engineer: Builds repeatable imports, validates schemas and exchanges data with other systems.
 
 contracts:
-  nullableLogic: {kind: query, inputs: {mask: 'Truth[]', other: Truth}, result: 'Truth[]'}
+  nullableLogic:
+    kind: query
+    inputs: {mask: 'Truth[]', other: LogicalScalar}
+    result: 'Truth[]'
+    checks:
+      boolean-scalar:
+        when: A nullable Boolean mask is combined with a scalar using AND, OR or XOR.
+        expect: Accept a Python or NumPy Boolean or pd.NA (represented by null). Reject numbers
+          and strings with TypeError, even for an empty mask.
+        basis: proposed
+        links:
+          - code: https://github.com/pandas-dev/pandas/blob/d83b825eb8320af0bc7a7ba65df299a89f34ff87/pandas/core/arrays/boolean.py#L420-L430
+          - code: https://github.com/pandas-dev/pandas/blob/d83b825eb8320af0bc7a7ba65df299a89f34ff87/pandas/core/arraylike.py#L81-L87
+          - code: https://github.com/pandas-dev/pandas/blob/d83b825eb8320af0bc7a7ba65df299a89f34ff87/pandas/core/arraylike.py#L95-L101
+          - code: https://github.com/pandas-dev/pandas/blob/d83b825eb8320af0bc7a7ba65df299a89f34ff87/pandas/core/arraylike.py#L109-L115
+    errors: {TypeError: boolean-scalar}
   frameTransform:
     kind: query
     allow: [analyst]
@@ -121,6 +136,15 @@ features:
               and one_to_one (1:1) both. A violation raises MergeError. many_to_many (m:m) skips this
               check.
             basis: proposed
+          duplicate-missing-ids:
+            when: A many_to_one merge has more than one missing customer ID on the right.
+            expect: Treat the missing IDs as duplicate keys. Raise MergeError before returning a
+              table, even if orders also have missing customer IDs.
+            basis: observed
+            links:
+              - code: https://github.com/pandas-dev/pandas/blob/d83b825eb8320af0bc7a7ba65df299a89f34ff87/pandas/core/reshape/merge.py#L1982-L1986
+              - code: https://github.com/pandas-dev/pandas/blob/d83b825eb8320af0bc7a7ba65df299a89f34ff87/pandas/core/reshape/merge.py#L2026-L2032
+              - code: https://github.com/pandas-dev/pandas/blob/d83b825eb8320af0bc7a7ba65df299a89f34ff87/pandas/core/reshape/merge.py#L3087-L3096
         actions:
           leftMerge:
             kind: query
@@ -128,6 +152,21 @@ features:
             inputs: {orders: 'Order[]', customers: 'Customer[]', validate: Validation}
             result: JoinedOrder[]
             errors: {MergeError: duplicate}
+
+      reject-repeated-missing-ids:
+        as: analyst
+        story: Check a customer lookup with two missing keys before enriching an order.
+        steps:
+          - merge:
+              perform: leftMerge
+              inputs:
+                orders: {value: [{orderId: 1, customerId: null, amount: 0, date: null}]}
+                customers:
+                  value:
+                    - {customerId: null, region: east}
+                    - {customerId: null, region: west}
+                validate: {value: many_to_one}
+              expect: {error: MergeError}
 
       audit-matches:
         as: analyst
@@ -178,14 +217,14 @@ features:
         as: analyst
         story: Raise MergeError before returning a joined table.
         when: The caller requests many_to_one validation and a customer ID is duplicated on the right.
-        inputs: {orders: 'Order[]', customers: 'Customer[]', validate: Validation}
+        inputs: {orders: 'Order[]', customers: 'Customer[]'}
         steps:
           - attempt:
               perform: leftMerge
               inputs:
                 orders: {input: orders}
                 customers: {input: customers}
-                validate: {input: validate}
+                validate: {value: many_to_one}
               expect: {error: MergeError}
 
   regional-report:
@@ -244,8 +283,11 @@ features:
             basis: documented
           count-vs-size:
             when: A region has three orders and one missing amount.
-            expect: Group size is three and the amount count is two.
+            expect: Group size is three and the amount count is two. Count a recorded zero.
+              Exclude missing amounts such as None, NaN, NaT and pd.NA.
             basis: documented
+            links:
+              - code: https://github.com/pandas-dev/pandas/blob/d83b825eb8320af0bc7a7ba65df299a89f34ff87/pandas/core/groupby/groupby.py#L2041-L2049
         actions:
           countByRegion:
             kind: query
@@ -975,16 +1017,17 @@ features:
       reject-duplicate-account:
         as: analyst
         story: Find the offending customer before retrying a many-to-one enrichment.
-        inputs: {orders: 'Order[]', customers: 'Customer[]', validate: Validation, corrected: 'Customer[]'}
+        when: A customer ID is duplicated in the original customer table.
+        inputs: {orders: 'Order[]', customers: 'Customer[]', corrected: 'Customer[]'}
         returns: missing
         steps:
           - join:
-              use: enrich-records
+              perform: leftMerge
               inputs:
                 orders: {input: orders}
                 customers: {input: customers}
-                validate: {input: validate}
-              expect: {check: duplicate}
+                validate: {value: many_to_one}
+              expect: {error: MergeError}
           - inspect:
               as: engineer
               when: A MergeError identifies duplicate right keys.
@@ -996,10 +1039,11 @@ features:
               inputs:
                 orders: {input: orders}
                 customers: {input: corrected}
-                validate: {input: validate}
+                validate: {value: many_to_one}
+              expect: {success: true}
           - missing:
               use: audit-matches
-              inputs: {orders: {input: orders}, customers: {input: customers}}
+              inputs: {orders: {input: orders}, customers: {input: corrected}}
 
       build-index-on-ValueError:
         as: analyst
@@ -2406,14 +2450,21 @@ features:
             basis: documented
           localize-times-ambiguous:
             when: The default raise policy encounters a repeated hour with no disambiguation.
-            expect: Report ambiguity to the caller.
+            expect: Raise ValueError for the repeated reading.
             basis: documented
+            links:
+              - code: https://github.com/pandas-dev/pandas/blob/d83b825eb8320af0bc7a7ba65df299a89f34ff87/pandas/_libs/tslibs/tzconversion.pyx#L455-L462
           round-wall-time:
             when: Rounding a zoned time would create a skipped or repeated local time.
-            expect: Round on the local clock and apply nonexistent or ambiguous again. In New York,
-              rounding 01:45 to the hour on March 10, 2024 raises by default. With
-              nonexistent=shift_forward it gives 03:00.
+            expect: Round on the local clock, then apply nonexistent or ambiguous. Both policies
+              default to raising ValueError. In New York, rounding 01:45 to the hour on
+              March 10, 2024 with nonexistent=shift_forward gives 03:00.
             basis: proposed
+            links:
+              - code: https://github.com/pandas-dev/pandas/blob/d83b825eb8320af0bc7a7ba65df299a89f34ff87/pandas/core/indexes/datetimes.py#L1647-L1653
+              - code: https://github.com/pandas-dev/pandas/blob/d83b825eb8320af0bc7a7ba65df299a89f34ff87/pandas/core/indexes/datetimes.py#L1658-L1668
+              - code: https://github.com/pandas-dev/pandas/blob/d83b825eb8320af0bc7a7ba65df299a89f34ff87/pandas/core/arrays/datetimelike.py#L2099-L2104
+              - code: https://github.com/pandas-dev/pandas/blob/d83b825eb8320af0bc7a7ba65df299a89f34ff87/pandas/core/arrays/datetimelike.py#L2162-L2165
         actions:
           localize:
             kind: query
@@ -2905,15 +2956,27 @@ features:
         as: analyst
         story: Combine the same BooleanArray with a missing scalar under three different operators.
         when: The array holds true, false and a missing Boolean in that order. The scalar is pd.NA.
-        inputs: {mask: 'Truth[]', other: Truth}
+        inputs: {mask: 'Truth[]', other: LogicalScalar}
         steps:
           - conjunction: {perform: nullableAnd, inputs: {mask: {input: mask}, other: {input: other}}, expect: {result: [null, false, null]}}
           - disjunction: {perform: nullableOr, inputs: {mask: {input: mask}, other: {input: other}}, expect: {result: [true, null, null]}}
           - difference: {perform: nullableXor, inputs: {mask: {input: mask}, other: {input: other}}, expect: {result: [null, null, null]}}
         checks:
-          unknown-and: {basis: documented, expect: False AND a missing value is false. With any other operand the result stays missing.}
-          unknown-or: {basis: documented, expect: True OR a missing value is true. With any other operand the result stays missing.}
-          unknown-xor: {basis: documented, expect: XOR is missing at each position where either operand is missing.}
+          unknown-and:
+            expect: False AND a missing value is false. With any other operand the result stays missing.
+            basis: documented
+            links:
+              - code: https://github.com/pandas-dev/pandas/blob/d83b825eb8320af0bc7a7ba65df299a89f34ff87/pandas/core/ops/mask_ops.py#L176-L187
+          unknown-or:
+            expect: True OR a missing value is true. With any other operand the result stays missing.
+            basis: documented
+            links:
+              - code: https://github.com/pandas-dev/pandas/blob/d83b825eb8320af0bc7a7ba65df299a89f34ff87/pandas/core/ops/mask_ops.py#L63-L74
+          unknown-xor:
+            expect: XOR is missing at each position where either operand is missing.
+            basis: documented
+            links:
+              - code: https://github.com/pandas-dev/pandas/blob/d83b825eb8320af0bc7a7ba65df299a89f34ff87/pandas/core/ops/mask_ops.py#L118-L129
         actions:
           nullableAnd: {extends: nullableLogic, checks: [unknown-and]}
           nullableOr: {extends: nullableLogic, checks: [unknown-or]}
@@ -2922,11 +2985,28 @@ features:
       combine-optional-filters:
         as: analyst
         story: Apply a required condition to a mask, then allow an explicit override.
-        inputs: {mask: 'Truth[]', required: Truth, override: Truth}
+        inputs: {mask: 'Truth[]', required: LogicalScalar, override: LogicalScalar}
         returns: allow
         steps:
           - require: {perform: nullableAnd, inputs: {mask: {input: mask}, other: {input: required}}, expect: {check: unknown-and}}
           - allow: {perform: nullableOr, inputs: {mask: {step: require}, other: {input: override}}, expect: {check: unknown-or}}
+
+      reject-numeric-mask-operand:
+        as: analyst
+        story: Check whether the integer 1 can stand in for true.
+        steps:
+          - empty:
+              perform: nullableAnd
+              inputs: {mask: {value: []}, other: {value: 1}}
+              expect: {error: TypeError}
+          - disjunction:
+              perform: nullableOr
+              inputs: {mask: {value: [true, false, null]}, other: {value: 1}}
+              expect: {error: TypeError}
+          - difference:
+              perform: nullableXor
+              inputs: {mask: {value: [true, false, null]}, other: {value: 1}}
+              expect: {error: TypeError}
 
       reject-date-mask:
         as: analyst

@@ -1,0 +1,23 @@
+platform: web
+flows:
+  view-history:
+    title: Check my stamp history
+    visits:
+      - screen: card
+    implements:
+      inspect-card: {read: 1}
+
+screens:
+  card:
+    title: My coffee card
+    regions:
+      - {id: order-list, name: Credited orders, parent: viewport}
+    controls: []
+    checks:
+      - ref: order-list
+        given: The barista scanned paid order A42 twice on an empty card.
+        probe: Open the card and count the rows for A42.
+        expect: A42 appears once.
+    bindings:
+      - action: readCard
+        inputs: {card: activeCard}

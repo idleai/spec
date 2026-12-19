@@ -2,6 +2,7 @@
 //! generalizations. Only an independently challenged rule may enter the YAML.
 mod context;
 mod publish;
+mod typed;
 use crate::{
     learn::{Responses, Settings, Stats},
     model::{self, Answer, Inference, Proposal},
@@ -32,6 +33,8 @@ pub struct Rule {
     support: Vec<(usize, usize, usize)>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     new_flow: Option<NewFlow>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    case: Option<typed::Case>,
 }
 
 #[derive(Deserialize, Serialize, Clone, Debug)]
@@ -57,6 +60,7 @@ pub struct Review {
 struct Session<'a> {
     settings: Settings<'a>,
     decisions: bool,
+    domain: Option<String>,
     pool: rayon::ThreadPool,
     used: Responses,
     stats: Stats,
@@ -99,6 +103,12 @@ impl Session<'_> {
                 continue;
             }
             let mut body = topic.body(files, reviewing);
+            if let Some(domain) = &self.domain {
+                body.push_str("\nDomain identifiers and storage\n");
+                body.push_str(domain);
+                body.push_str("\nAvailable actions on the focus flow\n");
+                body.push_str(&topic.signatures.to_string());
+            }
             let prompt = match drafts {
                 Some(rules) => {
                     body.push_str("\nCandidates to challenge\n");
@@ -112,14 +122,21 @@ impl Session<'_> {
             if !body.to_ascii_lowercase().contains("json") {
                 body.push_str("\nReturn only JSON.\n");
             }
-            let instructions;
-            let prompt = if self.decisions {
-                instructions = format!("{prompt}\n{}", include_str!("decisions.txt"));
-                &instructions
-            } else {
-                prompt
-            };
-            let request = model::request(self.settings.model, self.settings.effort, prompt, body);
+            let mut instructions = prompt.to_owned();
+            if self.decisions {
+                instructions.push('\n');
+                instructions.push_str(include_str!("decisions.txt"));
+            }
+            if self.domain.is_some() {
+                instructions.push('\n');
+                instructions.push_str(include_str!("typed.txt"));
+            }
+            let request = model::request(
+                self.settings.model,
+                self.settings.effort,
+                &instructions,
+                body,
+            );
             let key = model::key(&request);
             let path = model::cache_file(self.settings.cache, &key);
             let cached = match self.settings.replay {
@@ -186,12 +203,15 @@ impl Pass<'_> {
     pub fn run(&self, doc: Value, settings: Settings<'_>) -> Result<(Outcome, Stats, Responses)> {
         let decisions = self.strategy.is_some();
         let named_c = match self.strategy {
-            Some("decisions-v2") => true,
+            Some("decisions-v2" | "decisions-v3") => true,
             Some("decisions-v1") | None => false,
             Some(other) => anyhow::bail!("Unknown synthesis strategy {other}"),
         };
         let parts = context::index(self.files, self.inventory, named_c);
         let mut topics = context::plan(&doc, &parts, self.base, self.focus, decisions)?;
+        let domain = (self.strategy == Some("decisions-v3") && !topics.is_empty())
+            .then(|| typed::prepare(&doc, &mut topics))
+            .transpose()?;
         let mut session = Session {
             pool: rayon::ThreadPoolBuilder::new()
                 .num_threads(settings.jobs)
@@ -200,6 +220,7 @@ impl Pass<'_> {
             requests: json!({}),
             used: Responses::new(),
             decisions,
+            domain,
             settings,
         };
         let answers = session.ask(&topics, self.files, None)?;
@@ -213,6 +234,7 @@ impl Pass<'_> {
                     publish::trim(&mut rule, topic, self.files);
                     if batch.len() < 2
                         && !batch.iter().any(|r: &Rule| r.id == rule.id)
+                        && (rule.case.is_none() || session.domain.is_some())
                         && publish::valid(&rule, topic, self.files, false, &doc)
                     {
                         batch.push(rule)

@@ -21,35 +21,36 @@ Start with [Eventbrite](eventbrite/main.yaml). Follow `run-admission` from the o
 
 ## Non-visual products
 
-Open the [workspace of five products](open-source.yaml). The [reconciliation report](reconciliation/README.md) covers source links, shared contracts and offline replay. The table counts each check once at its declaration.
+Open the [workspace of five products](open-source.yaml). The [reconciliation report](reconciliation/README.md) traces 45 model proposals to the reviewed behavior in these examples. It also explains how to replay both runs offline. The table counts each check once at its declaration.
 
 Start with [Docker Compose](docker-compose/main.yaml). Follow `bring-up-stack` from project validation to the database health check and a one-off migration. Compare the [maintainer’s explanation](https://github.com/docker/compose/issues/11474#issuecomment-3372346286) of when to stop waiting with the [three health outcomes in the tests](https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/pkg/compose/dependency_wait_test.go#L845-L868).
 
 | Product | Where to start | Features | Flows | Actions | Checks | Model and issue history |
 |---|---|---:|---:|---:|---:|---|
-| [Docker Compose](docker-compose/main.yaml) | `test-release` follows a short-lived container from startup through exit reporting and teardown. | 13 | 89 | 117 | 177 | [Model](docker-compose/model.yaml) · [#9778](https://github.com/docker/compose/issues/9778) |
-| [Redis](redis/main.yaml) | `retain-until-acked` and `ack-deleted-payload` separate the lifetime of a message from each group’s pending delivery. | 14 | 109 | 88 | 118 | [Model](redis/model.yaml) · [#6399](https://github.com/redis/redis/issues/6399) |
-| [pandas](pandas/main.yaml) | `reject-duplicate-account` handles a missing key that matches multiple customer rows. | 12 | 116 | 83 | 112 | [Model](pandas/model.yaml) · [#22491](https://github.com/pandas-dev/pandas/issues/22491) |
-| [Kubernetes](kubernetes/main.yaml) | `publish-and-drain` follows a Pod that is terminating and still serving while its endpoint becomes unready. | 14 | 108 | 86 | 107 | [Model](kubernetes/model.yaml) · [#121209](https://github.com/kubernetes/kubernetes/issues/121209) |
-| [GitHub Actions runner](github-actions-runner/main.yaml) | `ephemeral-job` follows session creation, job acquisition, renewal, completion and cleanup. | 14 | 108 | 83 | 111 | [Model](github-actions-runner/model.yaml) · [#510](https://github.com/actions/runner/issues/510) |
+| [Docker Compose](docker-compose/main.yaml) | `test-release` follows a short-lived container from startup through exit reporting and teardown. | 13 | 92 | 117 | 184 | [Model](docker-compose/model.yaml) · [#9778](https://github.com/docker/compose/issues/9778) |
+| [Redis](redis/main.yaml) | `retain-until-acked` and `ack-deleted-payload` separate the lifetime of a message from each group’s pending delivery. | 14 | 113 | 88 | 127 | [Model](redis/model.yaml) · [#6399](https://github.com/redis/redis/issues/6399) |
+| [pandas](pandas/main.yaml) | `reject-duplicate-account` rejects duplicate customer keys and retries with a corrected table. | 12 | 118 | 83 | 114 | [Model](pandas/model.yaml) · [#22491](https://github.com/pandas-dev/pandas/issues/22491) |
+| [Kubernetes](kubernetes/main.yaml) | `publish-and-drain` follows a Pod that is terminating and still serving while its endpoint becomes unready. | 14 | 108 | 87 | 111 | [Model](kubernetes/model.yaml) · [#121209](https://github.com/kubernetes/kubernetes/issues/121209) |
+| [GitHub Actions runner](github-actions-runner/main.yaml) | `ephemeral-job` follows session creation, job acquisition, renewal, completion and cleanup. | 14 | 113 | 84 | 116 | [Model](github-actions-runner/model.yaml) · [#510](https://github.com/actions/runner/issues/510) |
 
 Each `model.yaml` uses `sources` and `supports` to link outcomes to documentation, code or tests. The `notes.history` entries connect 30 issue discussions and two additional pull requests to specific flows and findings. `notes.revision` identifies the checkout. These notes are a convention for these five examples. Action names and types are our interpretation of the behavior.
 
-The [Phase 1–3 comparison](PHASES.md) separates the reviewed workflows from the expanded interface inventories, compares both to the [baseline](ANALYSIS.md) and reports what ran upstream. Each `coverage.tsv` lists every inventoried name, its group, argument names and any related behavioral checks. [Generate the five expanded packages](PHASES.md#reproduce-the-study) to inspect the complete typed interfaces alongside the workflows.
+The [original Phase 1–3 comparison](PHASES.md) records the earlier workflows and [baseline](ANALYSIS.md). Each current `coverage.tsv` lists the inventoried names, groups, arguments and related checks. [Expand the five packages](reconciliation/README.md#expand-the-typed-interfaces) to see which checks apply to each action.
 
 ## Validate the specifications
 
-From the repository root, check all 15 packages or pass the directory of a single product.
+From the repository root, check all 15 packages, the five open-source products or a single product.
 
 ```sh
 cargo run --locked -- check examples
+cargo run --locked -- check examples/open-source.yaml
 cargo run --locked -- check examples/eventbrite
 cargo run --locked -- check examples/docker-compose
 ```
 
 ## What the examples cover
 
-Together, the 15 packages describe 98 features, 672 flows, 572 typed actions and 763 checks. Each action’s `allow` list reflects the roles performing it across the written flows. The `model.yaml` files define shared types, storage, services, context and supporting sources as needed.
+Together, the 15 packages describe 98 features, 686 flows, 574 typed actions and 790 checks. Where an action declares `allow`, the compiler checks each caller’s role against that list. The `model.yaml` files define shared types, storage, services, context and supporting sources as needed.
 
 The ten visual products’ [web](eventbrite/web.yaml) and [iOS](eventbrite/ios.yaml) files use compact versions of 99 traces. They retain every mapped step and all 63 action bindings across 240 screens. Screen names are descriptive, regions are simplified and each platform includes an illustrative inspection. A `sequence-only` transition records order when intermediate screens are omitted. Visit numbers refer to the compact trace.
 
