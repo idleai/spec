@@ -63,7 +63,10 @@ fn selectors(flow_id: &str, flow: &mut Value, plan: &Value) -> Result<()> {
 }
 
 fn apply(mut doc: Value, plan: &Value) -> Result<Value> {
-    ensure!(!doc.has("contracts"), "expected an unfactored spec");
+    ensure!(
+        !doc["model"].has("contracts"),
+        "expected an unfactored spec"
+    );
     let mut count = 0;
     for group in doc["features"].as_object_mut().unwrap().values_mut() {
         let Some(flows) = group.get_mut("flows") else {
@@ -86,12 +89,7 @@ fn apply(mut doc: Value, plan: &Value) -> Result<Value> {
     }
     ensure!(count == plan["actions"].obj().len(), "unmatched action ID");
     if !plan["contracts"].obj().is_empty() {
-        let mut head =
-            json!({"format":doc["format"],"product":doc["product"],"contracts":plan["contracts"]});
-        head.as_object_mut()
-            .unwrap()
-            .append(doc.as_object_mut().unwrap());
-        doc = head;
+        doc["model"]["contracts"] = plan["contracts"].clone();
     }
     Ok(doc)
 }

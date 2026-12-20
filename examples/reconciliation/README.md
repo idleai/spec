@@ -8,11 +8,11 @@ The five products now have **544 flows, 459 actions and 652 checks** across 67 f
 
 | Product | Boundary to inspect |
 |---|---|
-| [Redis](../redis/main.yaml#L573) | On a persistent string, a zero timeout with `GT` returns 0 and keeps the key. With `LT` it returns 1 and deletes the key. Both calls check the resulting TTL. |
-| [GitHub Actions runner](../github-actions-runner/main.yaml#L978) | Null and an unknown cleanup mode both select `preserve-workspace` on `prepareWorkspace`. |
-| [pandas](../pandas/main.yaml#L1017) | A many-to-one merge with duplicate right keys raises `MergeError`. Only the retry uses the corrected table for the join. |
-| [Kubernetes](../kubernetes/main.yaml#L668) | Distinct `Namespace` and `Name` inputs prevent swapped deployment keys. A [scale poll](../kubernetes/main.yaml#L798) checks the requested, desired and reported counts. |
-| [Docker Compose](../docker-compose/main.yaml#L670) | With default options, `validateUp` rejects a wait timeout of −1 and accepts zero. |
+| [Redis](../redis/main.yaml#L567) | On a persistent string, a zero timeout with `GT` returns 0 and keeps the key. With `LT` it returns 1 and deletes the key. Both calls check the resulting TTL. |
+| [GitHub Actions runner](../github-actions-runner/main.yaml#L970) | Null and an unknown cleanup mode both select `preserve-workspace` on `prepareWorkspace`. |
+| [pandas](../pandas/main.yaml#L994) | A many-to-one merge with duplicate right keys raises `MergeError`. Only the retry uses the corrected table for the join. |
+| [Kubernetes](../kubernetes/main.yaml#L656) | Distinct `Namespace` and `Name` inputs prevent swapped deployment keys. A [scale poll](../kubernetes/main.yaml#L786) checks the requested, desired and reported counts. |
+| [Docker Compose](../docker-compose/main.yaml#L592) | With default options, `validateUp` rejects a wait timeout of −1 and accepts zero. |
 
 ## Typed cases from PR #6
 
@@ -22,16 +22,16 @@ Of 64 candidate rules, 57 passed the initial filters and all 57 received a revie
 
 | Product and case | Reviewed rules | Proposed checks | Typed cases | Net new checks | Linked lines |
 |---|---:|---:|---:|---:|---:|
-| [Compose option order](../docker-compose/main.yaml#L684) | 14 | 11 | 2 | 7 | 1,877 |
-| [Redis out-of-range balance](../redis/main.yaml#L1043) | 13 | 12 | 3 | 9 | 432 |
-| [pandas repeated missing IDs](../pandas/main.yaml#L156) | 6 | 5 | 1 | 2 | 304 |
-| [Kubernetes claim retention](../kubernetes/main.yaml#L1124) | 11 | 7 | 0 | 4 | 694 |
-| [Runner multiline file parsing](../github-actions-runner/main.yaml#L2189) | 13 | 10 | 3 | 5 | 1,588 |
+| [Compose option order](../docker-compose/main.yaml#L606) | 14 | 11 | 2 | 7 | 1,877 |
+| [Redis out-of-range balance](../redis/main.yaml#L1037) | 13 | 12 | 3 | 9 | 432 |
+| [pandas repeated missing IDs](../pandas/main.yaml#L133) | 6 | 5 | 1 | 2 | 304 |
+| [Kubernetes claim retention](../kubernetes/main.yaml#L1112) | 11 | 7 | 0 | 4 | 694 |
+| [Runner multiline file parsing](../github-actions-runner/main.yaml#L2181) | 13 | 10 | 3 | 5 | 1,588 |
 | **Total** | **57** | **45** | **9** | **27** | **4,895** |
 
 The review folded 18 proposals into existing checks and corrected 12 before adoption. Each archive’s `reviewed_checks` maps proposal IDs to the checks that now express the behavior. All mapped checks have a source link and apply to an action. The update adds 11 flows and one query that determines when the runner evaluates `continue-on-error`.
 
-One generated Compose case described a negative timeout but left it unbound and expected an attachment error. The pinned CLI rejected the timeout first. The reviewed flow now binds −1 and zero separately with identical conflicting flags. In Kubernetes, the timeout rule belongs to [waiting for scale](../kubernetes/main.yaml#L816), while claim adjustments precede scale-down. The compiler checks types, but runtime probes and source review are still needed to catch these distinctions.
+One generated Compose case described a negative timeout but left it unbound and expected an attachment error. The pinned CLI rejected the timeout first. The reviewed flow now binds −1 and zero separately with identical conflicting flags. In Kubernetes, the timeout rule belongs to [waiting for scale](../kubernetes/main.yaml#L804), while claim adjustments precede scale-down. The compiler checks types, but runtime probes and source review are still needed to catch these distinctions.
 
 ## Archived PR #4 experiment
 
@@ -57,11 +57,11 @@ The line count is the union of pinned production ranges, excluding blank lines, 
 
 ## Read a decision
 
-- **Docker Compose** shares [`upCompatibility`](../docker-compose/main.yaml#L36) between option validation and `cli.up`. Follow [`scale-without-recreation`](../docker-compose/main.yaml#L1453) to predict which replica is removed.
-- **Redis** separates the previous bit returned by SETBIT from the change in string length. See [`clear-past-end`](../redis/main.yaml#L1934).
-- **pandas** explains which side of a join must be unique in [`merge-cardinality`](../pandas/main.yaml#L133). The `Validation` type lists both long names and aliases.
-- **Kubernetes** separates waiting for the replica count from rollout progress. See [`wait-for-scale`](../kubernetes/main.yaml#L798) and [`inspect-rollout`](../kubernetes/main.yaml#L833).
-- **GitHub Actions runner** distinguishes a timed-out step from a canceled job in [`step-timeout`](../github-actions-runner/main.yaml#L112). See [`background-before-cleanup`](../github-actions-runner/main.yaml#L1983) for the order of post steps.
+- **Docker Compose** shares [`upCompatibility`](../docker-compose/model.yaml#L182) between option validation and `cli.up`. Follow [`scale-without-recreation`](../docker-compose/main.yaml#L1375) to predict which replica is removed.
+- **Redis** separates the previous bit returned by SETBIT from the change in string length. See [`clear-past-end`](../redis/main.yaml#L1928).
+- **pandas** explains which side of a join must be unique in [`merge-cardinality`](../pandas/main.yaml#L110). The `Validation` type lists both long names and aliases.
+- **Kubernetes** separates waiting for the replica count from rollout progress. See [`wait-for-scale`](../kubernetes/main.yaml#L786) and [`inspect-rollout`](../kubernetes/main.yaml#L821).
+- **GitHub Actions runner** distinguishes a timed-out step from a canceled job in [`step-timeout`](../github-actions-runner/main.yaml#L104). See [`background-before-cleanup`](../github-actions-runner/main.yaml#L1975) for the order of post steps.
 
 ## Reproduce the generated proposals
 
@@ -76,7 +76,7 @@ python3 tools/reconcile_examples.py --replay v2
 
 Use a YAML 1.2 reader for the generated files. For example, `on` is a pandas parameter and `YES` is a Redis token. Some YAML 1.1 readers interpret both as booleans.
 
-Both runs predate [`idle-spec/0.1`](../../FORMAT.md#format-version). Replay updates the product and workspace headers in a temporary copy of the original inputs. The archived seed and package hashes cover the versioned documents. The model responses and their hashes are unchanged.
+Both runs used unversioned inputs. Replay updates the product and workspace headers and moves any shared contracts into the model in a temporary copy. The archived seed and package hashes cover those [`idle-spec/0.1.1` documents](../../FORMAT.md#format-version). A separate digest checks the original model responses.
 
 Each run’s five JSON files store the focused flow IDs, response contents and digests. They include rejected candidates. They contain no private endpoint settings or reasoning traces. Replay reads the original seed tree, parses the pinned Git objects, regenerates the proposals offline and checks the seed, response and package hashes. The reconciler then verifies the output, including the per-file ranges. For a shallow clone, supply `--seeds PATH` pointing to a copy of the original examples directory. Use a fresh `--out` directory when repeating a replay.
 

@@ -58,7 +58,7 @@ The 460 expectations select 347 effective checks, 70 declared error codes, 41 li
 
 A repeated `XACK` returns 1 and then 0 for the same pending ID. A repeated Eventbrite scan selects `already_used`. In the runner, `parseAssignments` can reject an unterminated delimiter or a malformed line. Each failure has its own precondition and references the existing error declaration. No action or check has to be copied.
 
-**Limit.** Choosing a check does not establish its truth. Calling a flow exposes its declared checks and exported result. The caller cannot select a private action error through `use`. A child that needs an explicit failure contract currently requires a separate flow or a direct action call.
+**Limit.** Choosing a check does not establish its truth. In the study, calling a flow exposed its declared checks and exported result. Version 0.1.1 also lets a flow declare the errors callers can select through `use`. [Call outcomes](../FORMAT.md#2-select-an-outcome-per-call)
 
 ### Phase 3. Keyed changes and input-driven effects
 
@@ -211,7 +211,7 @@ python tools/probe_results.py --redis "$REDIS_SERVER" --compose "$COMPOSE_CLI" \
   --pandas-python "$PANDAS_PYTHON" --runner-worker "$RUNNER_WORKER"
 ```
 
-To reproduce the historical before/after numbers, run the comparison in a checkout of the [original study](https://github.com/idleai/spec/tree/e439fafb13809d6e9db58fffc74740f2364096863227e06b8eb9a6a71f9dd3ee). Both sets of inputs use the unversioned grammar from that time. The current compiler requires [`idle-spec/0.1`](../FORMAT.md#format-version). The comparison writes `counts.csv` and `experiments.csv` under `build/comparison/`. Generate `build/expanded` in the study checkout first to include that third layer in the counts.
+To reproduce the historical before/after numbers, run the comparison in a checkout of the [original study](https://github.com/idleai/spec/tree/e439fafb13809d6e9db58fffc74740f2364096863227e06b8eb9a6a71f9dd3ee). Both sets of inputs use the unversioned grammar from that time. The comparison writes `counts.csv` and `experiments.csv` under `build/comparison/`. Generate `build/expanded` in the study checkout first to include that third layer in the counts. [Current format](../FORMAT.md#format-version)
 
 ```sh
 baseline=$(git log -1 --format=%H --fixed-strings --grep='Record five source-backed product specs')

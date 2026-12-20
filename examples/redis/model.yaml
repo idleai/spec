@@ -228,6 +228,12 @@ types:
       operand: {$ref: '#/$defs/Signed'}
       overflow: {$ref: '#/$defs/OverflowMode'}
 
+contracts:
+  transactionControl:
+    kind: command
+    allow: [client]
+    result: OK
+
 storage:
   resources: [Connection, Delivery, Subscription, Snapshot, StringKey, Payload, Counter, Membership, HashCounter,
     Audience]

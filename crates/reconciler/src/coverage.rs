@@ -152,12 +152,12 @@ impl Coverage {
         // including when a contract reaches it through more than one parent.
         while let Some(id) = pending.pop() {
             if referenced.insert(id.text()) {
-                let contract = &doc["contracts"][id.text()];
+                let contract = &doc["model"]["contracts"][id.text()];
                 pending.extend(contract.get("extends"));
                 pending.extend(contract["with"].items());
             }
         }
-        for (name, contract) in doc["contracts"].obj() {
+        for (name, contract) in doc["model"]["contracts"].obj() {
             for (id, check) in contract["checks"].obj() {
                 if referenced.contains(name.as_str()) || selected.contains(id.as_str()) {
                     visit(check)?;
@@ -194,12 +194,12 @@ mod tests {
         let files = Files::from([("a.c".to_owned(), File::new("a\nb\nc".into()))]);
         let base = "https://github.com/x/y/blob/abc/";
         let doc = json!({
-            "contracts":{
+            "model":{"contracts":{
                 "read":{"with":["guard"]},
                 "guard":{"checks":{"allowed":{"links":[{"code":format!("{base}a.c#L2")}]}}},
                 "unused":{"checks":{"orphan":{"links":[{"code":format!("{base}a.c#L1")}]},
                     "chosen":{"links":[{"code":format!("{base}a.c#L3")}]}}}
-            },
+            }},
             "features":{"f":{"flows":{"a":{"actions":{"read":{"extends":"read","with":["guard"],"checks":["chosen"]}}}}}}
         });
         let c = Coverage::from_spec(&files, base, &doc).unwrap();
@@ -213,6 +213,7 @@ mod tests {
         let url = |r: &str| format!("{base}a.c{r}");
         let doc = json!({
             "product":{"links":[{"code":url("#L2-L3")},{"test":url("#L1-L6")},{"code":url("")},
+                url("#L1-L6"),{"url":url("#L1-L6"),"title":"Context"},
                 {"code":"https://github.com/x/y/blob/other/a.c#L1-L6"}],
                 "checks":{"cost":{"metric":{"links":[{"code":url("#L1-L6")}]}}}},
             "model":{"sources":{"s":{"url":url("#L3-L4")},"t":{"kind":"test","url":url("#L6")}}},

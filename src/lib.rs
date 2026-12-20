@@ -1,4 +1,5 @@
 //! Compile an ordered product specification. File resolution is local to the package.
+mod api;
 mod contracts;
 mod domain;
 mod graph;
@@ -38,6 +39,11 @@ pub struct Spec {
 }
 
 impl Spec {
+    /// Version assigned by the author of this product specification.
+    pub fn version(&self) -> Option<&str> {
+        self.source["version"].as_str()
+    }
+
     /// Portable source with all local documents embedded.
     pub fn state(&self) -> &Value {
         self.state.get_or_init(|| {
@@ -72,6 +78,10 @@ impl Spec {
             !root.has("includes"),
             "Move includes.model.file to model.file or inline includes.model.document directly under model"
         );
+        ensure!(
+            !root.has("contracts"),
+            "Declare shared contracts under /model/contracts"
+        );
         shape(&root)?;
         let mut loaded_parts = false;
         if let Some(file) = root["model"]["file"].as_str() {
@@ -102,12 +112,13 @@ impl Spec {
     }
 
     fn compile(mut root: Value) -> Result<Self> {
-        let (mut view, actions, graph) = graph::index(&root)?;
+        let (mut view, mut actions, graph) = graph::index(&root)?;
         surface::index(&mut view, &root["platforms"], &actions)?;
         // Keep the large screen documents once until someone requests an export.
         // take() leaves the original key in place for ordered serialization.
         view["platforms"] = root["platforms"].take();
-        domain::validate(&view, &actions)?;
+        domain::validate(&mut view, &actions, graph.callees_first()?)?;
+        api::index(&root, &mut view, &mut actions)?;
         Ok(Self {
             source: root,
             state: OnceLock::new(),

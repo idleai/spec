@@ -302,6 +302,18 @@ types:
       cpu: {$ref: '#/$defs/ResourcePair'}
       memory: {$ref: '#/$defs/ResourcePair'}
 
+contracts:
+  deploymentControl:
+    kind: command
+    allow: [operator]
+    inputs: {name: Name, namespace: Namespace}
+    result: Deployment
+  failedProbe:
+    kind: command
+    allow: [kubelet]
+    inputs: {pod: Pod, consecutive: Count, probe: Probe}
+    result: Pod
+
 storage:
   resources: [Job, Pod, Deployment, CronJob, Claim, Resource, Endpoint, Service, Config]
   key: name

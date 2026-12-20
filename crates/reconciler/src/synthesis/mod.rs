@@ -131,10 +131,11 @@ impl Session<'_> {
                 instructions.push('\n');
                 instructions.push_str(include_str!("typed.txt"));
             }
+            // Archived request keys use LF, including on checkouts with CRLF prompts.
             let request = model::request(
                 self.settings.model,
                 self.settings.effort,
-                &instructions,
+                &instructions.replace("\r\n", "\n"),
                 body,
             );
             let key = model::key(&request);

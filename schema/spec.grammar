@@ -1,8 +1,8 @@
-spec                  → "{" "format:" "idle-spec/0.1/product" "product:" product contracts? features platforms? spec-model? "}"
-contract-entries      → id ":" contract contract-entries?
-contracts             → "contracts:" "{" contract-entries "}"
+spec                  → "{" "format:" "idle-spec/0.1.1/product" version? "product:" product features apis? platforms? spec-model? "}"
+version               → "version:" single-line
 feature-entries       → id ":" feature feature-entries?
 features              → "features:" "{" feature-entries "}"
+apis                  → "apis:" api-groups
 platform-part-entries → platform-id ":" platform-part platform-part-entries?
 platforms             → "platforms:" "{" platform-part-entries? "}"
 spec-model            → "model:" model-source
@@ -12,31 +12,39 @@ lock                  → "lock:" boolean
 note                  → "note:" plain-text
 
 product               → "{" review link-list? "name:" single-line "purpose:" plain-text roles id-field? revision? checks-field? "}"
-code-links            → code-link code-links?
-link-list             → "links:" "[" code-links "]"
+links                 → link links?
+link-list             → "links:" "[" links "]"
 roles-entries         → id ":" plain-text roles-entries?
 roles                 → "roles:" "{" roles-entries "}"
 id-field              → "id:" id
 revision              → "revision:" positive
 checks-field          → "checks:" checks
 
-feature               → "{" review link-list? "goal:" plain-text membership platform-list? checks-field? "}"
+feature               → "{" review "goal:" plain-text feature-body platform-list? checks-field? "}"
 platform-ids          → platform-id platform-ids?
 platform-list         → "platforms:" "[" platform-ids "]"
 
-membership            → flows uses?
-membership            → "uses:" ids
+feature-body          → flows uses? link-list?
+feature-body          → "uses:" ids link-list?
+feature-body          → link-list
 flow-entries          → id ":" flow flow-entries?
 flows                 → "flows:" "{" flow-entries "}"
 uses                  → "uses:" ids
 
-flow                  → "{" review link-list? "as:" id "story:" plain-text inputs? returns? when? flow-service? platform-list? flow-body actions? "}"
+flow                  → "{" review link-list? "as:" id "story:" plain-text inputs? exports errors? api? when? flow-service? platform-list? flow-body actions? "}"
 inputs                → "inputs:" parameters
-returns               → "returns:" id
+errors                → "errors:" failures
+api                   → "api:" exposure
 when                  → "when:" plain-text
 flow-service          → "service:" id
 action-entries        → id ":" action action-entries?
 actions               → "actions:" "{" action-entries "}"
+
+exports               → returns?
+exports               → outputs
+returns               → "returns:" id
+selection-entries     → id ":" selection selection-entries?
+outputs               → "outputs:" "{" selection-entries "}"
 
 flow-body             → step-list checks-field?
 flow-body             → "checks:" checks
@@ -55,26 +63,41 @@ instruction-inputs    → "inputs:" arguments
 expect                → "expect:" expectation
 intent                → "intent:" plain-text
 
-parameters            → "{" type-name-entries? "}"
-type-name-entries     → id ":" type-name type-name-entries?
+parameters            → "{" parameter-entries? "}"
+parameter-entries     → id ":" parameter parameter-entries?
+
+parameter             → type-name
+parameter             → "{" "type:" type-name "required:" boolean "}"
 
 arguments             → "{" argument-entries "}"
 argument-entries      → id ":" argument argument-entries?
 
-argument              → input-ref
-argument              → "{" "step:" id path? "}"
+argument              → selection
 argument              → "{" "value:" value "}"
+
+selection             → input-ref
+selection             → "{" "step:" id path? "}"
 path                  → "path:" pointer
 
 input-ref             → "{" "input:" id path? "}"
 pointer               → /^(\/([^~\/]|~[01])*)*$/
 expectation           → "{" "result:" value "}"
-expectation           → "{" "error:" id "}"
+expectation           → "{" "error:" id payload? "}"
 expectation           → "{" "check:" id "}"
 expectation           → "{" "success:" boolean "}"
+payload               → "payload:" value
 
-code-link             → "{" "code:" url "}"
-code-link             → "{" "test:" url "}"
+failures              → "{" failure-entries? "}"
+failure-entries       → id ":" failure failure-entries?
+
+failure               → id
+failure               → "{" "check:" id "type:" type-name "}"
+
+link                  → url
+link                  → "{" "url:" url title? "}"
+link                  → "{" "code:" url "}"
+link                  → "{" "test:" url "}"
+title                 → "title:" single-line
 
 checks                → "{" check-entries "}"
 check-entries         → id ":" check check-entries?
@@ -93,8 +116,6 @@ kind                  → "kind:" action-kind
 result                → "result:" type-name
 allow                 → "allow:" ids
 contract-service      → "service:" id
-id-pairs              → id ":" id id-pairs?
-errors                → "errors:" "{" id-pairs? "}"
 
 action                → "{" signature "kind:" "query" "result:" type-name empty-changes? "}"
 action                → "{" signature "kind:" "command" "result:" type-name change-list? "}"
@@ -103,10 +124,47 @@ empty-changes         → "changes:" "[" "]"
 changes               → change changes?
 change-list           → "changes:" "[" changes? "]"
 
-signature             → with? link-list? allow? inputs? signature-service? check-list? errors?
+signature             → with? link-list? allow? inputs? signature-service? check-list? errors? api?
 signature-service     → "service:" id
 id-items              → id id-items?
 check-list            → "checks:" "[" id-items? "]"
+
+exposure              → api-binding | "[" api-bindings "]"
+api-bindings          → api-binding api-bindings?
+
+api-binding           → "{" "ref:" operation-ref "}"
+api-binding           → "{" group? id-field? "http:" http "}"
+group                 → "group:" id
+
+operation-ref         → /[a-zA-Z0-9_][a-zA-Z0-9_.-]*\/[a-zA-Z0-9_][a-zA-Z0-9_.-]*/
+api-groups            → "{" api-group-entries "}"
+api-group-entries     → id ":" api-group api-group-entries?
+
+api-group             → "{" title? version? operations? "}"
+operation-entries     → id ":" operation operation-entries?
+operations            → "operations:" "{" operation-entries "}"
+
+operation             → "{" operation-target "http:" http "}"
+operation-target      → perform?
+operation-target      → "use:" id
+perform               → "perform:" id
+
+http                  → "{" "method:" http-method "path:" http-path http-parameters? body? responses "}"
+http-input-entries    → id ":" http-input http-input-entries?
+http-parameters       → "parameters:" "{" http-input-entries "}"
+body                  → "body:" id
+http-response-entries → http-status ":" http-response http-response-entries?
+responses             → "responses:" "{" http-response-entries "}"
+
+http-method           → "GET" | "POST" | "PUT" | "PATCH" | "DELETE" | "HEAD" | "OPTIONS" | "TRACE"
+http-path             → /\/([a-zA-Z0-9._~!$&'()*+,;=:@\/{}-]|%[0-9a-fA-F]{2})*/
+http-input            → "{" "in:" http-input-in name? "}"
+http-input-in         → "path" | "query" | "header" | "cookie" | "body"
+name                  → "name:" single-line
+
+http-status           → /[1-5][0-9]{2}|default/
+http-response         → "{" "result:" boolean "}"
+http-response         → "{" "error:" id "}"
 
 target                → input-ref
 target                → "{" keys "}"
@@ -124,7 +182,7 @@ effect                → "field:" id "add:" input-ref
 effect                → "field:" id "remove:" input-ref
 field                 → "field:" id
 
-workspace             → "{" "format:" "idle-spec/0.1/workspace" modules? products "}"
+workspace             → "{" "format:" "idle-spec/0.1.1/workspace" version? modules? products "}"
 modules-item          → "{" "file:" plain-text "}"
 modules-item-entries  → id ":" modules-item modules-item-entries?
 modules               → "modules:" "{" modules-item-entries "}"
@@ -134,7 +192,7 @@ products              → "products:" "{" member-entries "}"
 member                → "{" "file:" plain-text member-modules? "}"
 member-modules        → "modules:" ids
 
-module                → "{" "format:" "idle-spec/0.1/module" contracts? features? model-field? "}"
+module                → "{" "format:" "idle-spec/0.1.1/module" version? features? apis? model-field? "}"
 model-field           → "model:" model
 
 model-source          → model
@@ -147,9 +205,11 @@ platform-source       → "file:" plain-text
 platform-source       → "document:" platform
 
 view-format           → "html" | "swiftui" | "json"
-model                 → "{" types? storage-field? services? context? sources? notes? "}"
+model                 → "{" types? contracts? storage-field? services? context? sources? notes? "}"
 domain-schema-entries → id ":" domain-schema domain-schema-entries?
 types                 → "types:" "{" domain-schema-entries? "}"
+contract-entries      → id ":" contract contract-entries?
+contracts             → "contracts:" "{" contract-entries "}"
 storage-field         → "storage:" storage
 service-entries       → id ":" service service-entries?
 services              → "services:" "{" service-entries? "}"
@@ -243,6 +303,7 @@ inspection            → "{" link-list? "ref:" id "given:" plain-text "probe:" 
 evidence              → "{" "url:" url "release:" id "checked:" date "}"
 binding               → "{" link-list? "action:" id binding-control? binding-inputs? "}"
 binding-control       → "control:" id
+id-pairs              → id ":" id id-pairs?
 binding-inputs        → "inputs:" "{" id-pairs? "}"
 
 ids                   → "[" id-items "]"
@@ -256,7 +317,7 @@ nullable-string       → string | "null"
 plain-text            → /[\s\S]*\S[\s\S]*/
 single-line           → /[^\r\n]*\S[^\r\n]*/
 date                  → /[0-9]{4}-[0-9]{2}-[0-9]{2}/
-url                   → /https?:\/\/[^\/ ]+.*/
+url                   → /https?:\/\/([^\/?#@\s]*@)?[^\/:?#@\s][^\/?#@\s]*([\/?#].*)?/
 object                → "{" members? "}"
 members               → string ":" value members?
 

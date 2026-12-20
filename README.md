@@ -2,11 +2,11 @@
 
 `spec` is a format for **spec-driven development**. Our goal is to build a library of static product blueprints that humans and AI agents can read, refine and use as a shared source of truth for what to build.
 
-**[Write your first spec by hand](tutorial/README.md)** · [Format reference](FORMAT.md) · [Example products](examples/README.md)
+**[Write your first spec by hand](tutorial/README.md)** · [Format reference](FORMAT.md) · [Example products](examples/README.md) · [Standards comparison](STANDARDS.md)
 
-The first format version is **`idle-spec/0.1`**. Start a product with `format: idle-spec/0.1/product`. A [workspace or module](FORMAT.md#format-version) uses the same version with its own document kind.
+The format is **`idle-spec/0.1.1`**. Use `format` to identify the grammar and document kind. Set the optional top-level `version` yourself when you publish a revision of your spec. [Format version](FORMAT.md#format-version)
 
-Each blueprint should capture as much product behavior as possible in files you can review without running the application. In `main.yaml`, flows describe what each role does and define the actions that read or change state. An optional [shared model](FORMAT.md#shared-model) defines types, storage, services, context and sources. Write these fields under `model` or point to a separate file with `model: {file: model.yaml}`.
+In `main.yaml`, flows describe what each role does and define the actions that read or change state. An optional shared model defines types, action contracts, storage, services, context and sources. Write these fields under `model` or point to a separate file with `model: {file: model.yaml}`. [Shared model](FORMAT.md#shared-model)
 
 The CLI checks structure, references, permissions and types without running the product. The [Rust library](src/lib.rs) also traces dependencies and exports self-contained packages.
 
@@ -17,7 +17,8 @@ The CLI checks structure, references, permissions and types without running the 
 Start with the fan’s first question. How long have they played, and who’s winning? Create `my-matchday/` at the repository root and save the first draft as `my-matchday/main.yaml`.
 
 ```yaml
-format: idle-spec/0.1/product
+format: idle-spec/0.1.1/product
+version: "1.0.0"
 product:
   name: Matchday
   purpose: Help fans follow live European football scores.
@@ -27,6 +28,8 @@ product:
 features:
   live-scores:
     goal: See the current score without refreshing the page.
+    links:
+      - https://design.example/matchday#live-scores
     flows:
       show-score:
         as: fan
@@ -43,7 +46,7 @@ Check it with stable Rust 1.89 or later and a native linker.
 cargo run --locked -- check my-matchday
 ```
 
-This first draft has one feature, one flow and no actions. In the [tutorial](tutorial/README.md#2-decide-what-a-score-must-tell-you) you’ll add the match clock, typed reads, shared contracts, a command for the score feed and a two-screen web journey. Compare your work with the [finished spec](tutorial/matchday/main.yaml).
+This first draft has one feature, one flow and no actions. In the tutorial you’ll add the match clock, typed reads, shared contracts, a command for the score feed, a two-screen web journey and an HTTP API. [Continue the tutorial](tutorial/README.md#2-decide-what-a-score-must-tell-you) · [Finished spec](tutorial/matchday/main.yaml)
 
 ```sh
 cargo run --locked -- check tutorial/matchday
@@ -61,19 +64,52 @@ cargo run --locked -- check examples/open-source.yaml
 cargo run --locked -- check examples
 ```
 
-In Eventbrite’s [`check-in-ticket` flow](examples/eventbrite/main.yaml#L274-L313), staff scan the same ticket twice. The second call takes the ticket ID from the first result and expects the `already_used` error. The `scanTicket` command identifies the ticket it changes and sets its `used` field to `true`.
+In Eventbrite’s [`check-in-ticket` flow](examples/eventbrite/main.yaml#L280-L332), staff scan the same ticket twice. The second call takes the ticket ID from the first result and expects the `already_used` error. The `scanTicket` command identifies the ticket it changes and sets its `used` field to `true`.
 
-### Five open-source products
+## Link to related work
+
+A feature can start with a goal and a link to a shared canvas, issue or document. Add flows as the team works out the behavior.
+
+```yaml
+format: idle-spec/0.1.1/product
+product:
+  name: Matchday
+  purpose: Help fans follow live European football scores.
+  roles: {fan: Someone following a match.}
+features:
+  score-updates:
+    goal: Explain why the score changed while the fan was offline.
+    links:
+      - https://design.example/matchday#reconnect
+```
+
+Use a plain HTTP or HTTPS URL, or give it a `title` alongside `url`. Matchday links the feature to a live canvas and the relevant check to two saved screenshots. [Tutorial](tutorial/README.md#16-link-designs-to-behavior) · [Link syntax](FORMAT.md#links)
+
+## Export an API
+
+Give an action or flow an optional `api`. Eventbrite defines the scan endpoint on `scanTicket` and links `buy-ticket` to a shared operation with `api: {ref: admission/purchase}`. The purchase response contains both the order and its ticket. Two scans exercise the same operation. [HTTP mappings](FORMAT.md#api-operations) · [Eventbrite](examples/eventbrite/main.yaml)
+
+```sh
+cargo run --locked -- api examples/eventbrite
+cargo run --locked -- openapi examples/eventbrite --api admission -o openapi.json
+cargo run --locked -- swagger examples/eventbrite --api admission -o swagger.json
+```
+
+`api` prints the typed surface, reachable schemas, owners and call sites. `openapi` and `swagger` produce OpenAPI 3.1 and Swagger 2.0 JSON. Use `--product` for a workspace member and `--api` to select among multiple API groups. Omit `-o` to print the document.
+
+In Matchday, a flow and an action share a PUT. A second flow defines a GET inline and assembles the reply from two calls. Follow the correction through a lost receipt, a stale write and two refreshes. [Build the scores API](tutorial/README.md#12-give-the-feed-and-the-phone-one-api) · [Generate both descriptions](tutorial/README.md#14-generate-the-api-descriptions)
+
+## Five open-source products
 
 The [five reviewed specs](examples/README.md#non-visual-products) contain **67 features, 544 flows, 459 actions and 652 distinct checks**. Each product’s `main.yaml` includes the reviewed changes from the latest [source reconciliation](#reconcile-from-source).
 
 | Product | Behavior to follow |
 |---|---|
-| [Docker Compose](examples/docker-compose/main.yaml#L670-L706) | With several conflicting flags, Compose reports a negative timeout first. At zero, it reports the attachment conflict. |
-| [Redis](examples/redis/main.yaml#L1043-L1059) | Subtracting one from an out-of-range balance fails and leaves the stored string intact. |
-| [pandas](examples/pandas/main.yaml#L1017-L1046) | A many-to-one join rejects duplicate customer IDs. The retry uses a corrected table. |
-| [Kubernetes](examples/kubernetes/main.yaml#L798-L831) | A scale wait can finish when another writer changes the desired count, even if the rollout is incomplete. |
-| [GitHub Actions runner](examples/github-actions-runner/main.yaml#L2189-L2196) | The runner reads a multiline value even when the closing delimiter has no trailing newline. |
+| [Docker Compose](examples/docker-compose/main.yaml#L592-L628) | With several conflicting flags, Compose reports a negative timeout first. At zero, it reports the attachment conflict. |
+| [Redis](examples/redis/main.yaml#L1037-L1053) | Subtracting one from an out-of-range balance fails and leaves the stored string intact. |
+| [pandas](examples/pandas/main.yaml#L994-L1023) | A many-to-one join rejects duplicate customer IDs. The retry uses a corrected table. |
+| [Kubernetes](examples/kubernetes/main.yaml#L786-L819) | A scale wait can finish when another writer changes the desired count, even if the rollout is incomplete. |
+| [GitHub Actions runner](examples/github-actions-runner/main.yaml#L2181-L2188) | The runner reads a multiline value even when the closing delimiter has no trailing newline. |
 
 The [original Phase 1–3 study](examples/PHASES.md) explains the grammar experiments. The separate [interface inventory](examples/reconciliation/README.md#expand-the-typed-interfaces) covers 3,535 entries and distinguishes related checks from checks that actually apply to each action.
 
@@ -121,7 +157,7 @@ The generator supports the CDDL constructs used here, including named group choi
 
 ## Tests
 
-`cargo test --locked` checks the [15 product packages](examples/README.md) and compiles each YAML example in this README. It rebuilds [Matchday](tutorial/README.md) at each checkpoint and compares the [format guide](FORMAT.md) excerpts with Eventbrite and Docker Compose. Use `--workspace` to include Mobbin capture and source reconciliation.
+`cargo test --locked` checks the [15 product packages](examples/README.md) and compiles each YAML example in this README. It rebuilds [Matchday](tutorial/README.md) at each checkpoint and compares the [format guide](FORMAT.md) excerpts with the example products. Use `--workspace` to include Mobbin capture and source reconciliation.
 
 ```sh
 cargo test --locked --workspace

@@ -26,6 +26,8 @@ screens:
         expect: One Lisbon row shows 1–1 and Goal ruled out.
   detail:
     title: Match centre
+    links:
+      - https://design.example/matchday#match-centre
     regions:
       - {id: score-line, name: Score and match status, parent: viewport}
     controls: []

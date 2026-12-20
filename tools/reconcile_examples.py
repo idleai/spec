@@ -19,11 +19,11 @@ PROJECTS = ("docker-compose", "redis", "pandas", "kubernetes", "github-actions-r
 
 def version_header(data):
     # These pinned documents all start with a plain, unquoted format line.
-    return re.sub(rb"\Aformat: spec/(product|workspace)(?=\r?\n)", rb"format: idle-spec/0.1/\1", data)
+    return re.sub(rb"\Aformat: spec/(product|workspace)(?=\r?\n)", rb"format: idle-spec/0.1.1/\1", data)
 
 
 def replay_seeds(tree, source, selected, root):
-    """Version the original experiment's headers in a disposable copy."""
+    """Bring the pinned experiment inputs into the current grammar in a disposable copy."""
     manifest = source is None or source.is_file()
     if source is not None:
         entry = source if manifest else source / selected[0] / "main.yaml"
@@ -42,8 +42,15 @@ def replay_seeds(tree, source, selected, root):
         folder = root / member
         folder.mkdir(exist_ok=True)
         entry = read(f"{member}/main.yaml")
+        model = read(f"{member}/model.yaml")
+        # In the two pinned trees the optional contracts block precedes features.
+        # Preserve the YAML 1.2 scalars and the order used to build the prompts.
+        contracts = re.search(rb"(?ms)^contracts:.*?(?=^features:)", entry)
+        if contracts:
+            model = contracts[0] + model
+            entry = entry[:contracts.start()] + entry[contracts.end():]
         (folder / "main.yaml").write_bytes(version_header(entry))
-        (folder / "model.yaml").write_bytes(read(f"{member}/model.yaml"))
+        (folder / "model.yaml").write_bytes(model)
     if not manifest:
         return root
     seeds = root / "open-source.yaml"
@@ -69,7 +76,7 @@ def run(args, tmp):
         cache = tmp / "cache"
         cache.mkdir()
     for slug in selected:
-        snapshot = json.loads((archive / f"{slug}.json").read_text())
+        snapshot = json.loads((archive / f"{slug}.json").read_bytes())
         if args.replay:
             for key, answer in snapshot["answers"].items():
                 if not re.fullmatch("[a-f0-9]{64}", key):
@@ -87,7 +94,7 @@ def run(args, tmp):
             settings.extend(["--offline", "--strategy", f"decisions-{args.replay}"])
         invoke(command + settings)
         invoke(command + ["--verify"])
-        report = json.loads((args.out / slug / "report.json").read_text())
+        report = json.loads((args.out / slug / "report.json").read_bytes())
         if args.replay:
             for field in ("revision", "package_sha256", "seed_sha256", "responses_sha256"):
                 if report[field] != snapshot[field]:

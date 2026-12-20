@@ -1,5 +1,6 @@
 """Find reusable action contracts. Restrict candidates to recognizable product families."""
 
+import json
 import re
 from collections import defaultdict
 from copy import deepcopy
@@ -66,8 +67,11 @@ def groups(slug, actions):
             if match:
                 group = match[1] + "Resource"
         elif slug == "pandas" and "self" in args:
+            receiver = args["self"]
+            if isinstance(receiver, dict):
+                receiver = receiver["type"]
             group = (
-                args["self"]
+                receiver
                 .removeprefix("Api.pandas.")
                 .removeprefix("api.typing.")
                 .rsplit(".", 1)[0]
@@ -114,18 +118,24 @@ def parts(slug, actions):
         for key, action in actions.items():
             args = action.get("inputs", {})
             if key.startswith("api.") and all(k in args for k in keys):
-                matches[tuple(args[k] for k in keys)].append(key)
+                signature = json.dumps([args[k] for k in keys], sort_keys=True)
+                matches[signature].append(key)
         if matches:
             # Use the modal exact signature. Leave every alternate type explicit.
-            types, ids = max(matches.items(), key=lambda x: len(x[1]))
-            yield name, {"inputs": dict(zip(keys, types, strict=True))}, ids
+            ids = max(matches.values(), key=len)
+            inputs = actions[ids[0]]["inputs"]
+            yield name, {"inputs": {k: inputs[k] for k in keys}}, ids
     if slug == "kubernetes":
         errors = defaultdict(list)
         for key, action in actions.items():
             if key.startswith("api.") and "unauthorized" in action.get("errors", {}):
-                errors[action["errors"]["unauthorized"]].append(key)
+                failure = action["errors"]["unauthorized"]
+                check = failure["check"] if isinstance(failure, dict) else failure
+                errors[check].append(key)
         for check, ids in errors.items():
-            yield check, {"errors": {"unauthorized": check}}, ids
+            failure = actions[ids[0]]["errors"]["unauthorized"]
+            if all(actions[key]["errors"]["unauthorized"] == failure for key in ids):
+                yield check, {"errors": {"unauthorized": failure}}, ids
 
 
 def cost(record, indent):
@@ -138,7 +148,7 @@ def cost(record, indent):
         elif isinstance(value, list):
             size += sum(indent + 3 + len(v) for v in value)
         else:
-            size += 1 + len(value)
+            size += 1 + len(str(value))
     return size
 
 

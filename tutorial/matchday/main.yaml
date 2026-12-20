@@ -1,4 +1,5 @@
-format: idle-spec/0.1/product
+format: idle-spec/0.1.1/product
+version: "1.1.0"
 product:
   name: Matchday
   purpose: Help fans follow live European football scores.
@@ -8,26 +9,12 @@ product:
 
 model: {file: model.yaml}
 
-contracts:
-  fanRead:
-    kind: query
-    allow: [fan]
-    checks:
-      current-score:
-        expect: For each match shown, use its latest accepted revision.
-        basis: proposed
-  byMatch:
-    inputs: {competition: CompetitionId, match: MatchId}
-    checks:
-      known-match:
-        when: There is no match with this ID in this competition.
-        expect: Report an unknown match and leave all scores unchanged.
-        basis: proposed
-    errors: {unknown_match: known-match}
-
 features:
   live-scores:
     goal: See the current score without refreshing the page.
+    links:
+      - url: https://design.example/matchday#live-scores
+        title: Live scores overview
     flows:
       show-score:
         as: fan
@@ -97,13 +84,25 @@ features:
 
   score-updates:
     goal: Keep the score correct through retries, corrections and late deliveries.
+    links:
+      - url: https://design.example/matchday#reconnect
+        title: Reconnect journey
+      - https://issues.example/MD-43
     uses: [show-score]
     flows:
       publish-score:
         as: feed
         story: Report a complete score for an existing match.
-        inputs: {competition: CompetitionId, match: MatchId, score: Score}
+        inputs:
+          competition: {type: CompetitionId, required: true}
+          match: {type: MatchId, required: true}
+          score: {type: Score, required: true}
         returns: send
+        errors:
+          unknown_match: {check: unknown-report, type: MissingMatch}
+          revision_conflict: {check: conflict, type: RevisionProblem}
+          stale: {check: late, type: RevisionProblem}
+        api: {ref: scores/publish}
         steps:
           - send:
               perform: publishScore
@@ -112,6 +111,10 @@ features:
                 match: {input: match}
                 score: {input: score}
         checks:
+          unknown-report:
+            when: The requested match does not exist in this competition.
+            expect: Return both requested IDs before comparing revisions.
+            basis: proposed
           newer:
             when: The revision is higher than the stored revision.
             expect: Replace the entire score and return applied, even after a gap or a disallowed goal.
@@ -134,9 +137,12 @@ features:
             service: scores
             allow: [feed]
             with: [byMatch]
-            inputs: {score: Score}
+            inputs: {score: {type: Score, required: true}}
             result: Receipt
-            errors: {revision_conflict: conflict, stale: late}
+            errors:
+              revision_conflict: {check: conflict, type: RevisionProblem}
+              stale: {check: late, type: RevisionProblem}
+            api: {ref: scores/publish}
             changes:
               - entity: Match
                 target:
@@ -228,6 +234,9 @@ features:
           explain-correction:
             expect: Show 1–1 with a goal ruled out notice on both the list and the match page.
             basis: proposed
+            links:
+              - https://design.example/matchday/v7/live-list.png
+              - https://design.example/matchday/v7/match-page.png
 
       conflicting-score:
         as: feed
@@ -271,5 +280,148 @@ features:
               expect:
                 result: {revision: 60, status: finished, clock: FT, home: 1, away: 1, notice: null}
 
+  reconnect:
+    goal: Explain a correction once when a fan reconnects.
+    flows:
+      sync-match:
+        as: fan
+        story: Refresh the score and decide what the phone should announce.
+        inputs:
+          competition: {type: CompetitionId, required: true}
+          match: {type: MatchId, required: true}
+          seen: {type: Revision, required: false}
+        outputs:
+          match: {input: match}
+          score: {step: current}
+          announcement: {step: decide}
+        errors:
+          unknown_match: {check: missing-link, type: MissingMatch}
+        api:
+          group: scores
+          id: sync
+          http:
+            method: GET
+            path: /competitions/{competition}/matches/{match}/score
+            parameters:
+              competition: {in: path}
+              match: {in: path}
+              seen: {in: query, name: after}
+            responses:
+              "200": {result: true}
+              "404": {error: unknown_match}
+        steps:
+          - current:
+              perform: readScore
+              inputs:
+                competition: {input: competition}
+                match: {input: match}
+          - decide:
+              perform: chooseAnnouncement
+              inputs:
+                score: {step: current}
+                seen: {input: seen}
+        checks:
+          missing-link:
+            when: The saved link identifies no match in this competition.
+            expect: Return the requested IDs and stop before choosing an announcement.
+            basis: proposed
+          announce-once:
+            expect: Announce the notice only if seen was supplied, the score is newer and the notice has a non-null value. Otherwise return none.
+            basis: proposed
+        actions:
+          chooseAnnouncement:
+            extends: fanRead
+            inputs:
+              score: {type: Score, required: true}
+              seen: {type: Revision, required: false}
+            result: Announcement
+            checks: [announce-once]
+
+      retry-correction:
+        as: fan
+        story: Recover a lost receipt and refresh the phone twice without repeating the announcement.
+        when: Both the phone and Matchday have EC match M17 at revision 42. No new play follows the correction.
+        steps:
+          - correct:
+              as: feed
+              use: publish-score
+              inputs:
+                competition: {value: EC}
+                match: {value: M17}
+                score: {value: {revision: 43, status: live, clock: 70′, home: 1, away: 1, notice: goal-ruled-out}}
+              expect: {result: applied}
+          - retry:
+              as: feed
+              use: publish-score
+              inputs:
+                competition: {value: EC}
+                match: {value: M17}
+                score: {value: {revision: 43, status: live, clock: 70′, home: 1, away: 1, notice: goal-ruled-out}}
+              expect: {result: duplicate}
+          - late:
+              as: feed
+              use: publish-score
+              inputs:
+                competition: {value: EC}
+                match: {value: M17}
+                score: {value: {revision: 42, status: live, clock: 68′, home: 2, away: 1, notice: goal}}
+              expect: {error: stale, payload: {received: 42, current: 43}}
+          - first:
+              use: sync-match
+              inputs: {competition: {value: EC}, match: {value: M17}, seen: {value: 42}}
+              expect:
+                result:
+                  match: M17
+                  score: {revision: 43, status: live, clock: 70′, home: 1, away: 1, notice: goal-ruled-out}
+                  announcement: goal-ruled-out
+          - refresh:
+              use: sync-match
+              inputs:
+                competition: {value: EC}
+                match: {step: first, path: /match}
+                seen: {step: first, path: /score/revision}
+              expect:
+                result:
+                  match: M17
+                  score: {revision: 43, status: live, clock: 70′, home: 1, away: 1, notice: goal-ruled-out}
+                  announcement: none
+
+      wrong-competition:
+        as: fan
+        story: Follow a broken link and select the right competition.
+        when: M17 is absent from LC. In EC the goal was ruled out at revision 43.
+        steps:
+          - follow:
+              use: sync-match
+              inputs: {competition: {value: LC}, match: {value: M17}}
+              expect: {error: unknown_match, payload: {competition: LC, match: M17}}
+          - fresh:
+              use: sync-match
+              inputs: {competition: {value: EC}, match: {value: M17}}
+              expect:
+                result:
+                  match: M17
+                  score: {revision: 43, status: live, clock: 70′, home: 1, away: 1, notice: goal-ruled-out}
+                  announcement: none
+
 platforms:
   web: {file: web.yaml, view_format: html}
+
+apis:
+  scores:
+    title: Matchday scores
+    version: "1.0.0"
+    operations:
+      publish:
+        http:
+          method: PUT
+          path: /competitions/{competition}/matches/{match}/score
+          parameters:
+            competition: {in: path}
+            match: {in: path}
+          body: score
+          responses:
+            "200": {result: true}
+            "404": {error: unknown_match}
+            "409": {error: revision_conflict}
+            "422": {error: stale}

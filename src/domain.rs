@@ -2,6 +2,7 @@
 mod links;
 use crate::{Fields, validation_error, validator};
 use anyhow::{Context, Result, ensure};
+pub(super) use links::schema;
 use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet, hash_map::Entry};
 
@@ -9,17 +10,13 @@ struct Types {
     root: Value,
 }
 
-fn local_refs(node: &Value, root: &Value) -> Result<()> {
-    for name in ["$ref", "$dynamicRef", "$recursiveRef"] {
-        if let Some(reference) = node.get(name) {
-            let s = reference.text();
-            ensure!(s.starts_with("#/"), "Domain reference must be local: {s}");
-            ensure!(
-                root.pointer(&s[1..]).is_some(),
-                "Unknown domain reference: {s}"
-            );
-        }
-    }
+pub(super) const REFERENCES: [&str; 3] = ["$ref", "$dynamicRef", "$recursiveRef"];
+
+pub(super) fn visit_schemas(
+    node: &mut Value,
+    visit: &mut impl FnMut(&mut Value) -> Result<()>,
+) -> Result<()> {
+    visit(node)?;
     // Only traverse schema locations. Property names can themselves be
     // "$ref" (Kubernetes JSONSchemaProps), and examples may contain data
     // that resembles a reference.
@@ -31,13 +28,20 @@ fn local_refs(node: &Value, root: &Value) -> Result<()> {
         "dependentSchemas",
         "dependencies",
     ] {
-        for schema in node[name].obj().values() {
-            local_refs(schema, root)?;
+        if let Some(map) = node.get_mut(name).and_then(Value::as_object_mut) {
+            for schema in map.values_mut() {
+                if name == "dependencies" && schema.is_array() {
+                    continue;
+                }
+                visit_schemas(schema, visit)?;
+            }
         }
     }
     for name in ["allOf", "anyOf", "oneOf", "prefixItems"] {
-        for schema in node[name].items() {
-            local_refs(schema, root)?;
+        if let Some(items) = node.get_mut(name).and_then(Value::as_array_mut) {
+            for schema in items {
+                visit_schemas(schema, visit)?;
+            }
         }
     }
     for name in [
@@ -53,8 +57,11 @@ fn local_refs(node: &Value, root: &Value) -> Result<()> {
         "else",
         "contentSchema",
     ] {
-        if let Some(schema) = node.get(name) {
-            local_refs(schema, root)?;
+        // Keep the boolean form of additionalProperties as a flag in both dialects.
+        if let Some(schema) = node.get_mut(name)
+            && !(name == "additionalProperties" && schema.is_boolean())
+        {
+            visit_schemas(schema, visit)?;
         }
     }
     Ok(())
@@ -62,8 +69,22 @@ fn local_refs(node: &Value, root: &Value) -> Result<()> {
 
 impl Types {
     fn new(defs: &Value) -> Result<Self> {
-        let root = json!({"$defs":defs});
-        local_refs(&root, &root)?;
+        let mut root = json!({"$defs":defs});
+        visit_schemas(&mut root, &mut |node| {
+            for key in REFERENCES {
+                if let Some(reference) = node.get(key) {
+                    let s = reference.text();
+                    ensure!(s.starts_with("#/"), "Domain reference must be local: {s}");
+                    ensure!(
+                        s.strip_prefix("#/$defs")
+                            .and_then(|path| defs.pointer(path))
+                            .is_some(),
+                        "Unknown domain reference: {s}"
+                    );
+                }
+            }
+            Ok(())
+        })?;
         jsonschema::draft202012::meta::validate(&root)
             .map_err(|err| anyhow::anyhow!("Invalid domain schema: {err}"))?;
         Ok(Self { root })
@@ -176,16 +197,24 @@ impl Types {
     }
 }
 
-pub(super) fn validate(view: &Value, actions: &Value) -> Result<()> {
+pub(super) fn validate<'a>(
+    view: &mut Value,
+    actions: &Value,
+    order: impl Iterator<Item = &'a str>,
+) -> Result<()> {
     let types = Types::new(&view["types"])?;
-    for action in actions.obj().values() {
-        types.check_type(action["result"].text())?;
-        for input in action["inputs"].obj().values() {
-            types.check_type(input.text())?;
+    for owner in actions.obj().values().chain(view["flows"].obj().values()) {
+        for ty in crate::contracts::signature_types(owner) {
+            types.check_type(ty.text())?;
         }
     }
     for slot in view["context"].obj().values() {
         types.check_type(slot["type"].text())?;
+    }
+    for id in order {
+        if let Some(result) = types.export(id, &view["flows"], actions)? {
+            view["flows"][id]["result"] = result;
+        }
     }
     types.calls(&view["flows"], actions)?;
     types.storage(view, actions)

@@ -43,6 +43,8 @@ class Product:
         self.root = ROOT / "data" / "checkouts" / slug
         folder = ROOT / "examples" / slug
         self.spec, self.model = (read(folder / f"{name}.yaml") for name in ("main", "model"))
+        self.model_source = self.spec["model"]
+        self.spec["model"] = self.model
         self.types = self.model["types"]
         self.pin = self.model["notes"]["revision"]
         if revision(self.root, "rev-parse", "HEAD") != self.pin or revision(
@@ -62,7 +64,7 @@ class Product:
         self.groups = collections.Counter()
         self.cache = {}
         self.checks = set(self.spec["product"].get("checks", {}))
-        for contract in self.spec.get("contracts", {}).values():
+        for contract in self.model.get("contracts", {}).values():
             self.checks.update(contract.get("checks", {}))
         for feature in self.spec["features"].values():
             for scope in [feature, *feature.get("flows", {}).values()]:
@@ -144,7 +146,7 @@ class Product:
             return
         edits = factor(self.slug, actions, inherit=True, use_parts=True)
         if edits["contracts"]:
-            contracts = self.spec.setdefault("contracts", {})
+            contracts = self.model.setdefault("contracts", {})
             if contracts.keys() & edits["contracts"].keys():
                 raise ValueError("Generated contract shadows an existing declaration")
             contracts.update(edits["contracts"])
@@ -169,7 +171,8 @@ class Product:
             raise ValueError(f"Stale inventory {index}. Review the inputs before using --refresh.")
         out = BUILD / self.slug
         out.mkdir(parents=True, exist_ok=True)
-        for key, value in [("main", self.spec), ("model", self.model)]:
+        main = {**self.spec, "model": self.model_source}
+        for key, value in [("main", main), ("model", self.model)]:
             with (out / f"{key}.yaml").open("w") as stream:
                 yaml.dump(value, stream, Dumper=DUMPER, sort_keys=False, allow_unicode=True, width=110)
         flows = {
@@ -203,6 +206,8 @@ class Product:
 
 
 def parameter_schema(name):
+    if isinstance(name, dict):
+        name = name["type"]
     if name.endswith("[]"):
         return {"type": "array", "items": ref(name[:-2])}
     return ref(name)
@@ -211,13 +216,14 @@ def parameter_schema(name):
 def action_parts(spec, action):
     """Visit inherited declarations once, including nested and diamond contracts."""
     seen = set()
+    contracts = spec.get("model", {}).get("contracts", {})
 
     def collect(item):
         parents = ([item["extends"]] if "extends" in item else []) + item.get("with", [])
         for parent in parents:
             if parent not in seen:
                 seen.add(parent)
-                yield from collect(spec["contracts"][parent])
+                yield from collect(contracts[parent])
         yield item
 
     yield from collect(action)

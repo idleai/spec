@@ -73,6 +73,12 @@ types:
         $ref: '#/$defs/Flag'
     required: [id, order, used]
     additionalProperties: false
+  ScanError:
+    type: object
+    properties:
+      code: {type: string, enum: [already_used]}
+    required: [code]
+    additionalProperties: false
   SingleChange:
     type: object
     properties:

@@ -231,7 +231,7 @@ fn shared_checks<'a>(doc: &'a Value, flow: &'a Value) -> BTreeMap<&'a str, Vec<&
         let mut seen = BTreeSet::new();
         while let Some(item) = pending.pop() {
             for id in item.get("extends").into_iter().chain(item["with"].items()) {
-                let contract = &doc["contracts"][id.text()];
+                let contract = &doc["model"]["contracts"][id.text()];
                 if contract["lock"] == true || !seen.insert(id.text()) {
                     continue;
                 }
@@ -415,7 +415,7 @@ pub fn plan(
             } else {
                 BTreeMap::new()
             };
-            let inherited = shared.keys().map(|key| &doc["contracts"][*key]);
+            let inherited = shared.keys().map(|key| &doc["model"]["contracts"][*key]);
             let mut ids = BTreeSet::new();
             for (check, node) in inherited.flat_map(|c| c["checks"].obj()) {
                 ids.insert(check.as_str());
@@ -449,8 +449,7 @@ pub fn plan(
             siblings[id] =
                 json!({"story":flow["story"],"when":flow["when"].text(),"checks":promises(flow)});
             for (contract, actions) in shared {
-                siblings[id]["contracts"][contract] =
-                    json!({"actions":actions, "checks":promises(&doc["contracts"][contract])});
+                siblings[id]["contracts"][contract] = json!({"actions":actions, "checks":promises(&doc["model"]["contracts"][contract])});
             }
             goals.push(goal);
         }
@@ -538,11 +537,13 @@ int addBalance(int old) {
         )).collect();
         let parts = index(&files, &sections(&files).unwrap(), true);
         let doc = json!({
-            "model":{"sources":{"options":{"kind":"code","url":"repo/option7.go#L3","supports":["timeout"]}}},
-            "contracts":{
-                "options":{"note":"human only","checks":{"timeout":{"when":"A time is supplied.","expect":"Reject negative values."}}},
-                "common":{"with":["options"]},
-                "frozen":{"lock":true,"checks":{"unrelated":"Locked promise."}}
+            "model":{
+                "sources":{"options":{"kind":"code","url":"repo/option7.go#L3","supports":["timeout"]}},
+                "contracts":{
+                    "options":{"note":"human only","checks":{"timeout":{"when":"A time is supplied.","expect":"Reject negative values."}}},
+                    "common":{"with":["options"]},
+                    "frozen":{"lock":true,"checks":{"unrelated":"Locked promise."}}
+                }
             },
             "features":{"commands":{"flows":{"validate":{
                 "story":"Review options.",

@@ -123,13 +123,16 @@ fn binding(
         );
     }
     ensure!(
-        b["inputs"].obj().len() == action["inputs"].obj().len(),
+        action["inputs"]
+            .obj()
+            .iter()
+            .all(|(key, input)| input["required"] == false || b["inputs"].has(key)),
         "Invalid screen inputs for {name}"
     );
     for (key, slot) in b["inputs"].obj() {
         context.knows(slot.text(), "screen context")?;
         ensure!(
-            action["inputs"][key] == context[slot.text()]["type"],
+            crate::contracts::input_type(&action["inputs"][key]) == &context[slot.text()]["type"],
             "Invalid context type for {name} / {key}"
         );
     }

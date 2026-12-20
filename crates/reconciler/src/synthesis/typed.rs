@@ -49,7 +49,7 @@ fn visible(doc: &Value, action: &Value) -> bool {
         }
         for parent in item.get("extends").into_iter().chain(item["with"].items()) {
             if seen.insert(parent.text()) {
-                pending.push(&doc["contracts"][parent.text()]);
+                pending.push(&doc["model"]["contracts"][parent.text()]);
             }
         }
     }

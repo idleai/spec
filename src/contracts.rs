@@ -7,6 +7,28 @@ use std::collections::HashMap;
 
 const FIXED: [&str; 4] = ["kind", "result", "service", "allow"];
 
+pub(crate) fn input_type(parameter: &Value) -> &Value {
+    parameter.get("type").unwrap_or(parameter)
+}
+
+pub(crate) fn error_check(error: &Value) -> &str {
+    error.get("check").unwrap_or(error).text()
+}
+
+pub(crate) fn signature_types(owner: &Value) -> impl Iterator<Item = &Value> {
+    owner["inputs"]
+        .obj()
+        .values()
+        .map(input_type)
+        .chain(owner.get("result"))
+        .chain(
+            owner["errors"]
+                .obj()
+                .values()
+                .filter_map(|error| error.get("type")),
+        )
+}
+
 #[derive(Default, Clone)]
 struct Contract {
     fields: Object,
@@ -56,7 +78,7 @@ pub(super) struct Contracts(HashMap<String, Contract>);
 
 impl Contracts {
     pub(super) fn resolve(root: &Value, view: &Value) -> Result<Self> {
-        let definitions = &root["contracts"];
+        let definitions = &root["model"]["contracts"];
         let mut graph = DiGraph::<&str, ()>::new();
         let mut nodes = HashMap::new();
         for name in definitions.obj().keys() {
@@ -86,7 +108,7 @@ impl Contracts {
             for role in item["allow"].items() {
                 root["product"]["roles"].knows(role.text(), name)?;
             }
-            for ty in item["inputs"].obj().values().chain(item.get("result")) {
+            for ty in signature_types(item) {
                 view["types"].knows(ty.text().trim_end_matches("[]"), name)?;
             }
             if let Some(service) = item.get("service") {

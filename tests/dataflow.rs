@@ -5,7 +5,7 @@ use std::path::Path;
 fn example() -> Value {
     parse_yaml(
         r#"
-format: idle-spec/0.1/product
+format: idle-spec/0.1.1/product
 product:
   name: Stock
   purpose: Track stock by shop.
@@ -117,6 +117,68 @@ fn inferred_exports_survive_a_portable_round_trip() -> anyhow::Result<()> {
         spec.actions()["restock"]["checks"],
         json!(["isolated", "once"])
     );
+    Ok(())
+}
+
+#[test]
+fn named_outputs_cross_forward_flow_calls_and_keep_their_selected_types() -> anyhow::Result<()> {
+    let mut doc = example();
+    let flows = &mut doc["features"]["orders"]["flows"];
+    let low = &mut flows["low"];
+    low.as_object_mut().unwrap().shift_remove("returns");
+    low["outputs"] = json!({
+        "first": {"step":"fetch", "path":"/0/s~1k~0u"},
+        "shop": {"input":"shop"}
+    });
+    flows["order"]["steps"][0]["list"]["expect"] = json!({"result":{"first":"A", "shop":"NY"}});
+    flows["order"]["steps"][1]["submit"]["inputs"]["sku"] = json!({"step":"list","path":"/first"});
+    flows["delegate"] = json!({
+        "as":"manager", "story":"Get the same result.", "returns":"find",
+        "steps":[{"find":{"use":"low"}}]
+    });
+    let spec = compile(doc.clone())?;
+    let result = &spec.view()["flows"]["delegate"]["result"];
+    assert_eq!(result["properties"]["first"]["$ref"], "#/$defs/Sku");
+    assert_eq!(result["properties"]["shop"]["$ref"], "#/$defs/Shop");
+    assert_eq!(result["required"], json!(["first", "shop"]));
+    assert_eq!(spec.view(), compile(spec.state().clone())?.view());
+    for (path, value, message) in [
+        ("/low/returns", json!("fetch"), "/low"),
+        ("/low/outputs/first", json!({"step":"view"}), "no result"),
+        (
+            "/low/outputs/first",
+            json!({"step":"fetch","path":"/0/other"}),
+            "Unknown field",
+        ),
+        (
+            "/low/steps/0/fetch/when",
+            json!("If available."),
+            "conditional step",
+        ),
+        (
+            "/low/steps/0/fetch/expect",
+            json!({"success":false}),
+            "no result",
+        ),
+        (
+            "/order/steps/0/list/expect",
+            json!({"result":{"shop":"NY"}}),
+            "invalid expected result",
+        ),
+        (
+            "/order/steps/1/submit/inputs/sku/path",
+            json!("/shop"),
+            "expected Sku",
+        ),
+    ] {
+        let mut bad = doc.clone();
+        let (base, key) = path.rsplit_once('/').unwrap();
+        bad["features"]["orders"]["flows"]
+            .pointer_mut(base)
+            .unwrap()[key] = value;
+        let err = compile(bad).err().expect("invalid named output");
+        assert!(format!("{err:#}").contains(message), "{path}: {err:#}");
+    }
     Ok(())
 }
 
@@ -509,7 +571,13 @@ fn reviewed_error_codes_and_inventory_links_resolve() -> anyhow::Result<()> {
 #[test]
 fn direct_links_survive_indexing_and_require_one_kind_per_link() -> anyhow::Result<()> {
     let mut doc = example();
-    let links = json!([{"code":"https://example.org/stock.rs#L15-L20"},{"test":"https://example.org/check.rs#L99"}]);
+    let links = json!([
+        "https://issues.example/stock/37",
+        {"url":"https://design.example/stock?mode=review#restock","title":"Restock dialog"},
+        {"url":"http://[::1]:8080/stock.png"},
+        {"code":"https://example.org/stock.rs#L15-L20"},
+        {"test":"https://example.org/check.rs#L99"}
+    ]);
     let feature = &mut doc["features"]["orders"];
     feature["links"] = links.clone();
     let flow = &mut feature["flows"]["order"];
@@ -521,12 +589,22 @@ fn direct_links_survive_indexing_and_require_one_kind_per_link() -> anyhow::Resu
     let spec = compile(doc.clone())?;
     assert_eq!(spec.view()["features"]["orders"]["links"], links);
     assert_eq!(spec.view()["flows"]["order"]["links"], links);
+    assert_eq!(spec.view()["flows"]["order"]["steps"][1]["links"], links);
     assert_eq!(spec.view()["checks"]["once"]["links"], links);
     assert_eq!(spec.actions()["restock"]["links"], links);
     assert_eq!(spec.actions()["restock"]["changes"][0]["links"], links);
     assert_eq!(compile(spec.state().clone())?.view(), spec.view());
     for bad in [
         json!([]),
+        json!(["local/screenshot.png"]),
+        json!(["https://#frame"]),
+        json!([{"url":"https://:8080/board"}]),
+        json!(["https://user@/board"]),
+        json!(["https://example.org/invalid path"]),
+        json!([{"url":"file:///screenshot.png"}]),
+        json!([{"url":"https://example.org/a","title":" "}]),
+        json!([{"url":"https://example.org/a","title":"First\nSecond"}]),
+        json!([{"url":"https://example.org/a","code":"https://example.org/b"}]),
         json!([{"code":"../local.go"}]),
         json!([{"code":"https://example.org/a","test":"https://example.org/b"}]),
         json!([{"path":"https://example.org/c"}]),

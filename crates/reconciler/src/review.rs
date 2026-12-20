@@ -139,8 +139,8 @@ fn restore(doc: &mut Value, path: &str, value: &Value) -> Result<()> {
         return Ok(());
     }
     let (parent, name) = path.rsplit_once('/').context("Missing product")?;
-    if parent == "/contracts" && !doc.has("contracts") {
-        doc["contracts"] = json!({});
+    if parent == "/model/contracts" && !doc["model"].has("contracts") {
+        doc["model"]["contracts"] = json!({});
     }
     let owner = doc
         .pointer_mut(parent)
@@ -178,7 +178,7 @@ fn retain_source(doc: &mut Value, before: &Value, path: &str) -> Result<()> {
             .values()
             .chain(actions.flat_map(|a| a["inputs"].obj().values().chain(a.get("result"))))
         {
-            let name = ty.text().trim_end_matches("[]");
+            let name = ty.get("type").unwrap_or(ty).text().trim_end_matches("[]");
             if name.starts_with("source.") && !doc["model"]["types"].has(name) {
                 doc["model"]["types"][name] = before["model"]["types"][name].clone();
             }

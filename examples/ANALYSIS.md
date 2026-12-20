@@ -136,7 +136,7 @@ I ran `spec check` on seven unchanged controls and 29 variations of copies of si
 | Change `issueOrder` to return `Id`, change `parseOrderDates` to return `Flag`, or change its `orders` argument to `Text`. | All three accepted | The names resolve, even when a downstream operation expects a different shape. |
 | Replace the Kubernetes retry calculation with an immediate-retry promise, keeping the citations. | Accepted | A valid citation can support the wrong assertion. A reader must still check it. |
 
-The distinction is visible in the [step and signature grammar](../schema/spec.cddl#L62-L143), the [call graph](../src/graph.rs#L267-L302), the [domain checks](../src/domain.rs) and the [screen input validator](../src/surface.rs#L123-L137). The [repository tests](../tests/compiler.rs) exercise real examples in both groups and check the pinned source links. They do not require network access or an upstream checkout.
+The distinction is visible in the [step and signature grammar](../schema/spec.cddl#L63-L156), the [call graph](../src/graph.rs#L267-L316), the [domain checks](../src/domain.rs) and the [screen input validator](../src/surface.rs#L98-L140). The [repository tests](../tests/compiler.rs) exercise real examples in both groups and check the pinned source links. They do not require network access or an upstream checkout.
 
 ## Recommendations for the minimal format
 

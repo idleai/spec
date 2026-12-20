@@ -1,4 +1,4 @@
-//! Human annotations on the five reviewable declarations in a resolved product.
+//! Author-owned version and annotations in a resolved product.
 //! Don't interpret names inside payloads, schemas, metrics or model.notes.
 use crate::Fields;
 use serde_json::Value;
@@ -11,6 +11,9 @@ pub fn protected_paths(doc: &Value) -> Vec<String> {
         return vec![String::new()];
     }
     let mut paths = Vec::new();
+    if doc.has("version") {
+        paths.push("/version".into());
+    }
     let mut inspect = |node: &Value, path: &str| {
         if node["lock"] == true {
             paths.push(path.to_owned());
@@ -24,8 +27,8 @@ pub fn protected_paths(doc: &Value) -> Vec<String> {
         false
     };
     inspect(&doc["product"], "/product");
-    for (id, contract) in doc["contracts"].obj() {
-        inspect(contract, &format!("/contracts/{id}"));
+    for (id, contract) in doc["model"]["contracts"].obj() {
+        inspect(contract, &format!("/model/contracts/{id}"));
     }
     for (id, feature) in doc["features"].obj() {
         let path = format!("/features/{id}");

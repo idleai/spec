@@ -451,7 +451,7 @@ mod tests {
         }));
         let base = "https://github.com/owner/project/blob/abc/";
         let doc = json!({
-            "format":"idle-spec/0.1/product",
+            "format":spec::PRODUCT_FORMAT,
             "product":{"name":"Items","purpose":"Select items.","roles":{"user":"Choose a quantity."}},
             "features":{"existing":{"goal":"Select.","flows":{"choose":{
                 "as":"user","story":"Select an allowed quantity.",

@@ -207,6 +207,14 @@ types:
       tracking: {$ref: '#/$defs/TrackingRecord'}
       directories: {type: array, items: {$ref: '#/$defs/Id'}}
 
+contracts:
+  statusCondition:
+    kind: query
+    allow: [runner]
+    inputs: {condition: Condition, jobStatus: Status}
+    result: Flag
+  workspaceCleanup: {kind: command, inputs: {tracking: TrackingRecord}, result: WorkspaceLayout}
+
 storage:
   resources: [StepResult, Output, ActionState, Installation, Assignment, ServiceContainer, Task, Summary]
   partition: One job execution

@@ -1,13 +1,14 @@
 types:
   CompetitionId: {type: string, minLength: 1}
   MatchId: {type: string, minLength: 1}
+  Revision: {type: integer, minimum: 1}
   Goals: {type: integer, minimum: 0}
   Score:
     type: object
     required: [revision, status, clock, home, away, notice]
     additionalProperties: false
     properties:
-      revision: {type: integer, minimum: 1}
+      revision: {$ref: '#/$defs/Revision'}
       status: {enum: [live, finished]}
       clock: {type: string, minLength: 1}
       home: {$ref: '#/$defs/Goals'}
@@ -23,6 +24,41 @@ types:
       awayTeam: {type: string, minLength: 1}
       score: {$ref: '#/$defs/Score'}
   Receipt: {enum: [applied, duplicate]}
+  MissingMatch:
+    type: object
+    required: [competition, match]
+    additionalProperties: false
+    properties:
+      competition: {$ref: '#/$defs/CompetitionId'}
+      match: {$ref: '#/$defs/MatchId'}
+  RevisionProblem:
+    type: object
+    required: [received, current]
+    additionalProperties: false
+    properties:
+      received: {$ref: '#/$defs/Revision'}
+      current: {$ref: '#/$defs/Revision'}
+  Announcement: {type: string, enum: [none, goal, goal-ruled-out]}
+
+contracts:
+  fanRead:
+    kind: query
+    allow: [fan]
+    checks:
+      current-score:
+        expect: For each match shown, use its latest accepted revision.
+        basis: proposed
+  byMatch:
+    inputs:
+      competition: {type: CompetitionId, required: true}
+      match: {type: MatchId, required: true}
+    checks:
+      known-match:
+        when: There is no match with this ID in this competition.
+        expect: Report an unknown match and leave all scores unchanged.
+        basis: proposed
+    errors:
+      unknown_match: {check: known-match, type: MissingMatch}
 
 storage:
   resources: [Match]

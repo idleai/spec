@@ -14,10 +14,10 @@ class Signatures(unittest.TestCase):
                  "Number": {"x-signature": "int", "type": "integer"}, "Unknown": {}}
         spec = {
             "product": {"checks": {"public": "Product rule."}},
-            "contracts": {
+            "model": {"contracts": {
                 "shared": {"checks": {"common": "Contract rule."}},
                 "read": {"with": ["shared"], "result": "Frame"},
-            },
+            }},
         }
         feature = {"checks": {"feature": "Feature rule."}}
         flow = {"checks": {"local": "Flow rule."}}
@@ -38,11 +38,11 @@ class Signatures(unittest.TestCase):
                 "kind": "query",
                 "inputs": {
                     "namespace": "Namespace",
-                    "pretty": "Flag",
+                    "pretty": {"type": "Flag", "required": i == 0},
                     "name": "Name" if i else "OtherName",
                 },
                 "result": f"Resource{i}",
-                "errors": {"unauthorized": "denied"},
+                "errors": {"unauthorized": {"check": "denied", "type": "Problem"}},
             }
         before = deepcopy(actions)
         result = factor("kubernetes", actions, inherit=True, use_parts=True)
@@ -54,11 +54,11 @@ class Signatures(unittest.TestCase):
     def test_completion_traverses_both_parents_of_an_action(self):
         call = {"perform": "apply", "inputs": {"name": {"input": "item"}, "limit": {"value": 0}}}
         spec = {
-            "contracts": {
+            "model": {"contracts": {
                 "identity": {"inputs": {"name": "Name"}},
                 "write": {"extends": "identity", "inputs": {"namespace": "Namespace"}},
-                "options": {"with": ["identity"], "inputs": {"dry": "Flag", "limit": "Count"}},
-            },
+                "options": {"with": ["identity"], "inputs": {"dry": {"type": "Flag", "required": False}, "limit": "Count"}},
+            }},
             "features": {"configuration": {"flows": {"save": {
                 "inputs": {"item": "Name"}, "steps": [{"submit": call}],
                 "actions": {"apply": {"extends": "write", "with": ["options"]}},

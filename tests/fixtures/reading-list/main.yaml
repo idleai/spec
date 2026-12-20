@@ -1,4 +1,4 @@
-format: idle-spec/0.1/product
+format: idle-spec/0.1.1/product
 product:
   name: Later
   purpose: Help readers put an article aside and find it again on another device.

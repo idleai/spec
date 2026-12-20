@@ -140,6 +140,9 @@ impl Spec {
         ] {
             json_file(&shared, &format!("{name}.json"), &self.view[name])?;
         }
+        if !self.apis().obj().is_empty() {
+            json_file(&shared, "apis.json", self.apis())?;
+        }
         json_file(
             &shared,
             "types.schema.json",

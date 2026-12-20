@@ -1,4 +1,4 @@
-use crate::{Fields, Spec, indexed, unique};
+use crate::{Fields, Spec, contracts::error_check, indexed, unique};
 use anyhow::{Result, anyhow, ensure};
 use petgraph::{
     algo::toposort,
@@ -118,7 +118,7 @@ fn compatible(left: &Value, right: &Value, label: &str) -> Result<()> {
 fn declarations(root: &Value, view: &mut Value) -> Result<Value> {
     let mut actions = json!({});
     let contracts = crate::contracts::Contracts::resolve(root, view)?;
-    for contract in root["contracts"].obj().values() {
+    for contract in root["model"]["contracts"].obj().values() {
         collect_checks(&mut view["checks"], contract)?;
     }
     collect_checks(&mut view["checks"], &root["product"])?;
@@ -156,6 +156,9 @@ fn declarations(root: &Value, view: &mut Value) -> Result<Value> {
             let mut built = flow.clone();
             collect_checks(&mut view["checks"], flow)?;
             inherit_checks(&mut built, &record);
+            for error in flow["errors"].obj().values() {
+                built["checks"].knows(error_check(error), &format!("{id} failure check"))?;
+            }
             let scope = feature.get("platforms").unwrap_or(&root["platforms"]);
             for p in flow["platforms"].items() {
                 scope.knows(p.text(), id)?;
@@ -223,8 +226,8 @@ fn link_actions(actions: &Value, view: &mut Value) -> Result<()> {
                 .unwrap()
                 .push(json!(name));
         }
-        for check in action["errors"].obj().values() {
-            action["checks"].knows(check.text(), "failure check")?;
+        for error in action["errors"].obj().values() {
+            action["checks"].knows(error_check(error), "failure check")?;
         }
         for change in action["changes"].items() {
             let item = indexed(json!({"action":name}), change);
@@ -261,7 +264,7 @@ impl FlowGraph {
             .ok_or_else(|| anyhow!("Unknown flow {flow}"))
     }
 
-    fn build(view: &mut Value, actions: &Value) -> Result<Self> {
+    fn build(view: &Value, actions: &Value) -> Result<Self> {
         let mut graph = DiGraph::new();
         let flows = &view["flows"];
         let ids: HashMap<_, _> = flows
@@ -295,42 +298,21 @@ impl FlowGraph {
                 }
             }
         }
-        let order = toposort(&graph, None)
-            .map_err(|cycle| anyhow!("Recursive flow composition at {}", graph[cycle.node_id()]))?;
-        // Edges point to callees. Infer exports from the leaves upwards, even
-        // when a flow delegates its result through several later declarations.
-        for node in order.into_iter().rev() {
-            let id = &graph[node];
-            let flow = &view["flows"][id];
-            let Some(export) = flow["returns"].as_str() else {
-                continue;
-            };
-            let step = flow["steps"]
-                .items()
-                .iter()
-                .find(|s| s["id"] == export)
-                .ok_or_else(|| anyhow!("{id}.returns: unknown step {export}"))?;
-            ensure!(!step.has("when"), "{id}.returns: conditional step {export}");
-            let result = call_result(step, &view["flows"], actions)
-                .ok_or_else(|| anyhow!("{id}.returns: no result from {export}"))?;
-            view["flows"][id]["result"] = json!(result);
-        }
         Ok(Self { graph, ids })
     }
-}
 
-pub(super) fn call_result<'a>(
-    step: &Value,
-    flows: &'a Value,
-    actions: &'a Value,
-) -> Option<&'a str> {
-    if step["expect"].has("error") || step["expect"]["success"] == false {
-        return None;
-    }
-    if let Some(action) = step["perform"].as_str() {
-        actions[action]["result"].as_str()
-    } else {
-        flows[step["use"].as_str()?]["result"].as_str()
+    // Edges point to callees. Infer exports from the leaves upwards.
+    pub(super) fn callees_first(&self) -> Result<impl Iterator<Item = &str>> {
+        let order = toposort(&self.graph, None).map_err(|cycle| {
+            anyhow!(
+                "Recursive flow composition at {}",
+                self.graph[cycle.node_id()]
+            )
+        })?;
+        Ok(order
+            .into_iter()
+            .rev()
+            .map(|node| self.graph[node].as_str()))
     }
 }
 
@@ -338,20 +320,23 @@ pub(super) fn index(root: &Value) -> Result<(Value, Value, FlowGraph)> {
     let model = &root["model"];
     let mut view = json!({"product":root["product"],"features":{},"flows":{},"checks":{},
         "types":{},"storage":{"resources":[]},"services":{},"context":{},"bindings":[],"changes":[]});
+    if let Some(version) = root.get("version") {
+        view["version"] = version.clone();
+    }
     for key in ["types", "storage", "services", "context"] {
         if model.has(key) {
             view[key] = model[key].clone();
         }
     }
     let actions = declarations(root, &mut view)?;
-    for contract in root["contracts"].obj().values() {
-        for check in contract["errors"].obj().values() {
-            view["checks"].knows(check.text(), "contract error")?;
+    for contract in model["contracts"].obj().values() {
+        for error in contract["errors"].obj().values() {
+            view["checks"].knows(error_check(error), "contract error")?;
         }
     }
     evidence(model, &view["checks"])?;
     link_actions(&actions, &mut view)?;
-    let graph = FlowGraph::build(&mut view, &actions)?;
+    let graph = FlowGraph::build(&view, &actions)?;
     Ok((view, actions, graph))
 }
 

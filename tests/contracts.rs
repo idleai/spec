@@ -6,28 +6,12 @@ use std::path::Path;
 fn fixture() -> Value {
     parse_yaml(
         r#"
-format: idle-spec/0.1/product
+format: idle-spec/0.1.1/product
 product:
   name: Catalog
   purpose: Look up products.
   roles: {reader: Reads products., staff: Maintains products.}
   checks: {isolate: Keep accounts separate.}
-contracts:
-  page:
-    inputs: {limit: Count}
-    checks: {bounded: The response contains at most limit entries.}
-  filter:
-    with: [page]
-    inputs: {name: Name}
-  readable:
-    kind: query
-    allow: [reader]
-    result: 'Name[]'
-    checks: {denied: A blocked account cannot read the catalog.}
-    errors: {blocked: denied}
-  search:
-    extends: readable
-    with: [page]
 features:
   catalog:
     goal: Search for an item.
@@ -49,6 +33,22 @@ model:
   types:
     Count: {type: integer}
     Name: {type: string}
+  contracts:
+    page:
+      inputs: {limit: Count}
+      checks: {bounded: The response contains at most limit entries.}
+    filter:
+      with: [page]
+      inputs: {name: Name}
+    readable:
+      kind: query
+      allow: [reader]
+      result: 'Name[]'
+      checks: {denied: A blocked account cannot read the catalog.}
+      errors: {blocked: denied}
+    search:
+      extends: readable
+      with: [page]
 "#,
     )
     .unwrap()
@@ -61,15 +61,15 @@ fn compile(doc: Value) -> Result<Spec> {
 #[test]
 fn annotations_do_not_travel_through_extends_or_with() -> Result<()> {
     let mut doc = fixture();
-    doc["contracts"]["readable"]["lock"] = json!(true);
-    doc["contracts"]["page"]["note"] = json!("Keep this limit under review.");
+    doc["model"]["contracts"]["readable"]["lock"] = json!(true);
+    doc["model"]["contracts"]["page"]["note"] = json!("Keep this limit under review.");
     let spec = compile(doc.clone())?;
     assert_eq!(
         spec::protected_paths(spec.state()),
-        ["/contracts/page/note", "/contracts/readable"]
+        ["/model/contracts/page/note", "/model/contracts/readable"]
     );
     assert_eq!(spec.actions(), compile(fixture())?.actions());
-    doc["contracts"]["empty"] = json!({"lock":true,"note":"No fields yet."});
+    doc["model"]["contracts"]["empty"] = json!({"lock":true,"note":"No fields yet."});
     assert!(compile(doc).is_err());
     Ok(())
 }
@@ -120,7 +120,10 @@ fn inherited_signature_checks_and_errors_preserve_the_source() -> Result<()> {
     let source = &spec.state()["features"]["catalog"]["flows"]["find"]["actions"]["list"];
     assert_eq!(source["extends"], "search");
     assert_eq!(source["with"], json!(["filter", "page"]));
-    assert_eq!(spec.state()["contracts"]["search"]["with"], json!(["page"]));
+    assert_eq!(
+        spec.state()["model"]["contracts"]["search"]["with"],
+        json!(["page"])
+    );
     let reloaded = compile(spec.state().clone())?;
     assert_eq!(spec.view(), reloaded.view());
     assert_eq!(spec.actions(), reloaded.actions());
@@ -139,60 +142,68 @@ fn reject(pointer: &str, update: Value, fragment: &str) {
 
 #[test]
 fn invalid_graphs_and_silent_overrides_are_rejected() {
-    reject("/contracts/unused", json!({"extends":"unknown"}), "unknown");
     reject(
-        "/contracts/unused",
+        "/model/contracts/unused",
+        json!({"extends":"unknown"}),
+        "unknown",
+    );
+    reject(
+        "/model/contracts/unused",
         json!({"inputs":{"n":"Missing"}}),
         "Missing",
     );
-    reject("/contracts/page/with", json!(["filter"]), "cycle");
-    reject("/contracts/readable/extends", json!("search"), "cycle");
+    reject("/model/contracts/page/with", json!(["filter"]), "cycle");
     reject(
-        "/contracts/filter/with",
+        "/model/contracts/readable/extends",
+        json!("search"),
+        "cycle",
+    );
+    reject(
+        "/model/contracts/filter/with",
         json!(["search"]),
         "'with' accepts only",
     );
     reject(
-        "/contracts/filter/inputs/limit",
+        "/model/contracts/filter/inputs/limit",
         json!("Name"),
         "conflicting inputs.limit",
     );
     reject(
-        "/contracts/search/errors",
+        "/model/contracts/search/errors",
         json!({"blocked":"bounded"}),
         "conflicting errors.blocked",
     );
     reject(
-        "/contracts/search/allow",
+        "/model/contracts/search/allow",
         json!(["reader", "staff"]),
         "conflicting allow",
     );
     reject(
-        "/contracts/search/kind",
+        "/model/contracts/search/kind",
         json!("command"),
         "conflicting kind",
     );
     reject(
-        "/contracts/search/result",
+        "/model/contracts/search/result",
         json!("Name"),
         "conflicting result",
     );
     reject(
-        "/contracts/search/checks",
+        "/model/contracts/search/checks",
         json!({"exact":"Also exact."}),
         "Duplicate check",
     );
     reject(
-        "/contracts/page/checks/bounded",
+        "/model/contracts/page/checks/bounded",
         json!({"basis":"documented","expect":"Limit applies."}),
         "needs a source",
     );
     reject(
-        "/contracts/page/errors",
+        "/model/contracts/page/errors",
         json!({"bad":"exact"}),
         "failure check",
     );
-    reject("/contracts/unused", json!({}), "empty contract");
+    reject("/model/contracts/unused", json!({}), "empty contract");
 }
 
 #[test]
@@ -255,7 +266,7 @@ fn visual_bindings_and_effects_survive_factoring() -> Result<()> {
                 }
             }
         }
-        root["contracts"] = contracts;
+        root["model"]["contracts"] = contracts;
         let compact = compile(root)?;
         assert_eq!(compact.actions(), original.actions(), "{}", path.display());
         assert_eq!(compact.view(), original.view(), "{}", path.display());
