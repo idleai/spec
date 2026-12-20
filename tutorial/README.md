@@ -4,19 +4,23 @@ Marta is on the train home. She opens **Matchday**, a service for following live
 
 When Marta reconnects, the score is **1–1** again. Did the page load an old score, or was the goal ruled out?
 
-You’ll write Matchday’s spec from a blank file. Start with what Marta sees. Add a field or a rule each time you find a question the current draft can’t answer. By the end you’ll be able to tell a correction from a delayed message, explain what to display offline and check both the live list and the match page.
+You’ll write Matchday’s spec from a blank file. Start with what Marta sees. Add a field or a rule each time you find a question the current draft can’t answer. By the end you’ll be able to tell a correction from a delayed message, check both screens and generate the HTTP API the feed and the phone use to exchange scores.
 
 The European Clubs Cup, teams and match reports are fictional. You can write the spec with a text editor. To check it, use a checkout of this repository, stable Rust 1.89 or later and a native linker. No live feed or running website is required.
 
 | Where you are | What you’ll write |
 |---|---|
-| [First draft](#1-start-with-the-fan) | A role, a goal, a flow and a check in one file |
+| [First draft](#1-start-with-the-fan) | A feature with a goal and a canvas link, then its first flow and check |
 | [Reading a match](#2-decide-what-a-score-must-tell-you) | A typed score and a query that returns it |
 | [Choosing a match](#4-add-the-live-list) | Two queries sharing rules and a result passed from one call to another |
 | [Reporting a goal](#6-let-the-feed-change-one-match) | A command that identifies the right match and updates its score |
 | [Recovering the connection](#8-bring-marta-back-online) | Corrections, late messages, conditional steps and a fresh read |
 | [Full time](#10-blow-the-final-whistle) | An exercise with a worked answer |
 | [Checking the screens](#11-connect-the-live-list-to-the-match-page) | A web journey, typed bindings and a timed inspection |
+| [Exposing the API](#12-give-the-feed-and-the-phone-one-api) | A shared write, an inline read, typed errors and a response assembled from two calls |
+| [Testing retries](#13-replay-the-correction-over-http) | A lost receipt, a stale write, two refreshes and a broken match link |
+| [Generating the API](#14-generate-the-api-descriptions) | A manual release label, the API surface, OpenAPI 3.1 and Swagger 2.0 |
+| [Linking designs](#16-link-designs-to-behavior) | A live canvas on a feature and saved screenshots on a check |
 
 Run all commands from the repository root. Work in `my-matchday/` so you can compare your files with the finished [main.yaml](matchday/main.yaml), [model.yaml](matchday/model.yaml) and [web.yaml](matchday/web.yaml).
 
@@ -26,12 +30,13 @@ mkdir my-matchday
 
 ## 1. Start with the fan
 
-Ask Marta what she would look for first. “How long have they played, and who’s winning?” That’s enough for a first draft.
+Ask Marta what she would look for first. “How long have they played, and who’s winning?”
 
-Save this block as **`my-matchday/main.yaml`**.
+The team has sketched the live scores on a shared canvas. Start the feature with Marta’s goal and a link to that sketch. Save this block as **`my-matchday/main.yaml`**.
 
 ```yaml
-format: idle-spec/0.1/product
+format: idle-spec/0.1.1/product
+version: "1.0.0"
 product:
   name: Matchday
   purpose: Help fans follow live European football scores.
@@ -41,6 +46,25 @@ product:
 features:
   live-scores:
     goal: See the current score without refreshing the page.
+    links:
+      - https://design.example/matchday#live-scores
+```
+
+You can paste any HTTP or HTTPS URL into `links`. Here, `#live-scores` opens the relevant part of the canvas. Keep the `#` next to the URL. A space before it starts a YAML comment.
+
+The `.example` addresses in this tutorial are placeholders. The compiler checks URL syntax offline. Run this command now and at each checkpoint.
+
+```sh
+cargo run --locked -- check my-matchday
+```
+
+**Checkpoint** — 1 feature, 0 flows, 0 actions. The team can keep revising the sketch at the same URL while you work out the first flow.
+
+### Add the first flow
+
+At 67 minutes the teams are level. What should Marta see when she opens the match? Append this block to **`my-matchday/main.yaml`**. Align `flows` with `links`, four spaces in.
+
+```yaml
     flows:
       show-score:
         as: fan
@@ -53,7 +77,8 @@ features:
 
 Read it from the outside in.
 
-- `format` identifies the [version and document kind](../FORMAT.md#format-version). This file describes one product.
+- `format` identifies the grammar version and document kind. This file describes one product. [Format versions](../FORMAT.md#format-version)
+- `version` is your own release label for the spec. Edit it whenever you want to publish a new version.
 - `product` tells us why Matchday exists. A role names a participant. `as: fan` refers to the role above.
 - The `live-scores` feature groups work around a goal. The `show-score` flow tells one story about reaching it.
 - Each item under `steps` has a local name. Later we’ll connect `read` to a screen.
@@ -61,13 +86,7 @@ Read it from the outside in.
 
 Use two spaces for each level in this guide. Keep `checks` aligned with `steps` because both belong to the flow. Choose IDs that can stay the same when you rewrite the sentences.
 
-Run this command after every checkpoint.
-
-```sh
-cargo run --locked -- check my-matchday
-```
-
-**Checkpoint** — 1 feature, 1 flow, 0 actions. This is already a valid spec. The compiler checks structure and references. It can’t tell who scored.
+**Checkpoint** — 1 feature, 1 flow, 0 actions. The compiler checks structure and references. It can’t tell who scored.
 
 The first draft has a problem. A page frozen at 67 minutes would keep showing the right numbers after the goal was ruled out. Marta still needs to know what happened in the tunnel.
 
@@ -94,13 +113,14 @@ Create **`my-matchday/model.yaml`**. Start directly with `types`.
 types:
   CompetitionId: {type: string, minLength: 1}
   MatchId: {type: string, minLength: 1}
+  Revision: {type: integer, minimum: 1}
   Goals: {type: integer, minimum: 0}
   Score:
     type: object
     required: [revision, status, clock, home, away, notice]
     additionalProperties: false
     properties:
-      revision: {type: integer, minimum: 1}
+      revision: {$ref: '#/$defs/Revision'}
       status: {enum: [live, finished]}
       clock: {type: string, minLength: 1}
       home: {$ref: '#/$defs/Goals'}
@@ -129,7 +149,8 @@ The match page needs a way to ask for the current score. Match numbers can repea
 **Replace all of `my-matchday/main.yaml`** with the following. This is the only whole-file replacement. The 67th-minute example will return as a concrete call in section 5.
 
 ```yaml
-format: idle-spec/0.1/product
+format: idle-spec/0.1.1/product
+version: "1.0.0"
 product:
   name: Matchday
   purpose: Help fans follow live European football scores.
@@ -142,6 +163,9 @@ model: {file: model.yaml}
 features:
   live-scores:
     goal: See the current score without refreshing the page.
+    links:
+      - url: https://design.example/matchday#live-scores
+        title: Live scores overview
     flows:
       show-score:
         as: fan
@@ -167,6 +191,8 @@ features:
             result: Score
 ```
 
+The canvas URL now has a name. Use `url` with an optional `title` when a short label helps a reviewer choose which link to open. [Link syntax](../FORMAT.md#links)
+
 Trace `match` through the file. The flow’s `inputs` declare the parameters a caller can supply. On the step, the left side of `match: {input: match}` names the action parameter. The right side pulls the value from the current flow. The action’s own `inputs` give the compiler the type to expect.
 
 `readScore` is a **query** because reading leaves the score unchanged. The `read` step inherits `as: fan`, which satisfies `allow: [fan]`. The compiler checks the roles on `perform` calls. The running service still has to enforce permissions.
@@ -181,7 +207,7 @@ The sentence under `checks` defines a rule. On the call, `expect: {check: score-
 
 Marta usually starts on the competition page. To choose a match she needs team names, the score and a stable way to open the right row. The full list can change order while she’s looking at it.
 
-**First**, append this type to **`my-matchday/model.yaml`**. Align `Match` with `Score`, two spaces in. The team names stay with the fixture when the score changes.
+**First**, append three types to **`my-matchday/model.yaml`**. Align them with `Score`, two spaces in. The team names stay with the fixture when the score changes. A receipt tells the provider how Matchday handled a report. If someone requests a missing fixture, the error carries the exact pair of IDs they tried.
 
 ```yaml
   Match:
@@ -193,6 +219,14 @@ Marta usually starts on the competition page. To choose a match she needs team n
       homeTeam: {type: string, minLength: 1}
       awayTeam: {type: string, minLength: 1}
       score: {$ref: '#/$defs/Score'}
+  Receipt: {enum: [applied, duplicate]}
+  MissingMatch:
+    type: object
+    required: [competition, match]
+    additionalProperties: false
+    properties:
+      competition: {$ref: '#/$defs/CompetitionId'}
+      match: {$ref: '#/$defs/MatchId'}
 ```
 
 **Next**, compare the reads and the future write. A tick means the action needs that group of rules.
@@ -203,10 +237,10 @@ Marta usually starts on the competition page. To choose a match she needs team n
 | Open one match | ✓ | ✓ |
 | Publish a score | | ✓ |
 
-Each column is a reason to share a [contract](../FORMAT.md#shared-action-contracts). Insert the next block in **`my-matchday/main.yaml`** between `model` and `features`. Start `contracts` at the left edge.
+Each column becomes an action template. Append this block to **`my-matchday/model.yaml`**. Align `action_templates` with `types` at the left edge. [Action templates](../FORMAT.md#action-templates)
 
 ```yaml
-contracts:
+action_templates:
   fanRead:
     kind: query
     allow: [fan]
@@ -215,13 +249,16 @@ contracts:
         expect: For each match shown, use its latest accepted revision.
         basis: proposed
   byMatch:
-    inputs: {competition: CompetitionId, match: MatchId}
+    inputs:
+      competition: {type: CompetitionId, required: true}
+      match: {type: MatchId, required: true}
     checks:
       known-match:
         when: There is no match with this ID in this competition.
         expect: Report an unknown match and leave all scores unchanged.
         basis: proposed
-    errors: {unknown_match: known-match}
+    errors:
+      unknown_match: {check: known-match, type: MissingMatch}
 ```
 
 **Finally**, find `readScore:` under `actions:` at the bottom of **`main.yaml`**. Keep the `actions:` line. Replace `readScore:` and everything below it with the following block. The first line has ten spaces. The new flow `list-live` has six, just like `show-score`.
@@ -255,9 +292,13 @@ contracts:
 
 Read the two declarations side by side.
 
-- `extends: fanRead` supplies the query kind, the fan role and the `current-score` rule to both actions. Use `extends` for one parent signature.
+- `extends: fanRead` supplies the query kind, the fan role and the `current-score` rule to both actions. Use `extends` for one parent template.
 - `with: [byMatch]` adds both inputs, a check and an error to `readScore`. A `with` group can supply these to a command too. It can’t impose a kind, result, service or permission list.
 - `listLive` only needs a competition. It returns an array of matches. Quote `'Match[]'` so the brackets stay in the type name.
+
+In `model.yaml`, `types.MissingMatch` describes the error payload. The `byMatch` action template names the two required inputs, the rule to check and the type of the `unknown_match` error. An action can reuse all three decisions with `with: [byMatch]`. The flow still declares its own inputs and passes them to the action in a step.
+
+Try removing `competition: {input: competition}` from the `read` step. The inherited `required: true` makes that omission a compiler error. Restore it. The short form `competition: CompetitionId` still lets a story leave the argument unspecified.
 
 The list and detail page can disagree for a good reason. If a goal arrives between the two reads, the second read should be newer. Our first concrete case will hold the revision fixed so we can spot a disagreement that really is a mistake.
 
@@ -328,11 +369,9 @@ We need to replace the whole score when a newer revision arrives. Before writing
 | Same revision, different fields | `revision_conflict` error | Unchanged |
 | Lower revision | `stale` error | Unchanged |
 
-Append this block to **`my-matchday/model.yaml`**. `Receipt` is the final entry under `types`. Start `storage` and `services` at the left edge.
+Append this block to **`my-matchday/model.yaml`**. Align `storage` and `services` with `action_templates` at the left edge.
 
 ```yaml
-  Receipt: {enum: [applied, duplicate]}
-
 storage:
   resources: [Match]
   keys: {Match: [competition, id]}
@@ -355,7 +394,10 @@ Append a second feature to **`my-matchday/main.yaml`**. Align `score-updates` wi
       publish-score:
         as: feed
         story: Report a complete score for an existing match.
-        inputs: {competition: CompetitionId, match: MatchId, score: Score}
+        inputs:
+          competition: {type: CompetitionId, required: true}
+          match: {type: MatchId, required: true}
+          score: {type: Score, required: true}
         returns: send
         steps:
           - send:
@@ -387,7 +429,7 @@ Append a second feature to **`my-matchday/main.yaml`**. Align `score-updates` wi
             service: scores
             allow: [feed]
             with: [byMatch]
-            inputs: {score: Score}
+            inputs: {score: {type: Score, required: true}}
             result: Receipt
             errors: {revision_conflict: conflict, stale: late}
             changes:
@@ -404,7 +446,7 @@ Append a second feature to **`my-matchday/main.yaml`**. Align `score-updates` wi
 Read this declaration in three passes.
 
 1. **Who can write?** `publishScore` is a command owned by the `scores` service. Only the `feed` role may perform it. It shares `byMatch` with the fan’s query. It has its own result and permissions.
-2. **What can happen?** The action inherits the four checks of its declaring flow. Its two local errors point at `conflict` and `late`. The contract adds `unknown_match` and its check. The successful replies come from `Receipt`.
+2. **What can happen?** The action inherits the four checks of its declaring flow. Its two local errors point at `conflict` and `late`. The `byMatch` template adds `unknown_match` and its check. The successful replies come from `Receipt`.
 3. **What changes?** `target.keys` maps the command’s `competition` and `match` inputs to the stored fields `competition` and `id`. The `set` operand takes the complete `Score` from the command. The compiler checks the key fields and the value type. The service must enforce the `when` condition.
 
 There are two ways to reuse a flow. The feature’s `uses: [show-score]` includes the existing read in this second goal. It adds no step. A step with `use: show-score` actually calls it.
@@ -528,7 +570,7 @@ Delayed goal              #42 → stale          1–1  #43          2–1  Reco
 Connection returns                             1–1  #43          1–1  Goal ruled out
 ```
 
-**Why does the delayed step use `perform`?** The `stale` code belongs to `publishScore`. A flow can export a result with `returns`. It doesn’t automatically expose the error codes of its internal action. We call the action directly to name that error.
+**Why does the delayed step use `perform`?** So far only `publishScore` declares `stale`. The flow exports the receipt through `returns`. Section 12 will add an explicit `errors` map to the flow so callers can also select `stale` through `use`.
 
 **Why repeat the `when` sentence?** The `reopen` step needs the IDs from `board`. If that call was skipped, there is no row to read. The compiler requires identical condition text on both steps. A step with this kind of condition, called a guard, also can’t supply the flow’s unconditional `returns`.
 
@@ -640,7 +682,7 @@ context:
   selectedMatch: {type: MatchId, supplied_by: The selected row or saved URL.}
 ```
 
-**Next**, create **`my-matchday/web.yaml`**.
+**Next**, create **`my-matchday/web.yaml`**. The feature links to the live scores overview. Give the `detail` screen its own link so a reviewer can jump straight to the match page frame on the same canvas.
 
 ```yaml
 platform: web
@@ -671,6 +713,8 @@ screens:
         expect: One Lisbon row shows 1–1 and Goal ruled out.
   detail:
     title: Match centre
+    links:
+      - https://design.example/matchday#match-centre
     regions:
       - {id: score-line, name: Score and match status, parent: viewport}
     controls: []
@@ -701,20 +745,314 @@ Walk through the mapping as Marta.
 2. Marta follows `match-link` on the board. The `via` entry names the control on the preceding screen. Visit **2** opens the detail page with the selected IDs.
 3. `implements` connects the `board` and `open` steps of `open-from-board` to those visit numbers. The checks under each screen tell a tester where to look, what to do and what to expect.
 
-A screen binding supplies **every** action input from a context slot of the same type. A story can leave an argument unspecified. A binding must tell the screen where to get it. Try changing `match: selectedMatch` to `match: selectedCompetition` and run the compiler. Then restore the binding.
+A screen binding supplies each required action input from a context slot of the same type. The short form also requires a slot on screens. You can omit an input declared with `required: false`. Try changing `match: selectedMatch` to `match: selectedCompetition` and run the compiler. Then restore the binding.
 
 The screen mapping describes the initial reads and the behavior Marta should observe. An implementation can poll or subscribe to a stream. Either choice has to meet the same five-second goal and survive the tunnel.
 
-Check your work against the finished package.
+**Checkpoint** — 2 features, 8 flows, 3 actions. The screens reuse the behavior you’ve already described.
+
+## 12. Give the feed and the phone one API
+
+Marta reconnects and hears “Goal ruled out.” A moment later her phone checks again. The correction should still be visible, but reading it aloud twice would sound like a second overturned goal.
+
+Give the feed and the phone two operations on the same match. The phone sends the revision it has already shown. That lets the service decide whether there’s anything new to announce.
+
+| Request | Who calls it | What comes back |
+|---|---|---|
+| `PUT /competitions/EC/matches/M17/score` | The feed sends a complete score | A receipt or a typed error |
+| `GET /competitions/EC/matches/M17/score?after=42` | The phone last showed revision 42 | The match ID, current score and announcement |
+
+### Describe the new values
+
+In **`my-matchday/model.yaml`**, insert these types immediately above `action_templates:`. Use the same two-space indent as `MissingMatch`.
+
+```yaml
+  RevisionProblem:
+    type: object
+    required: [received, current]
+    additionalProperties: false
+    properties:
+      received: {$ref: '#/$defs/Revision'}
+      current: {$ref: '#/$defs/Revision'}
+  Announcement: {type: string, enum: [none, goal, goal-ruled-out]}
+```
+
+`RevisionProblem` tells the provider which revision it sent and which one Matchday holds. For a conflict the numbers match. For a stale report the stored number is higher. Both fields use the same `Revision` as `Score.revision`.
+
+`Announcement` is a decision for this particular read. A score can carry `notice: goal-ruled-out` for several minutes while the phone receives `announcement: none` on later reads.
+
+### Share one write between an action and a flow
+
+In **`my-matchday/main.yaml`**, find the `publishScore` **action** in `publish-score`. Replace its one-line `errors: {revision_conflict: conflict, stale: late}` with this block. Keep `changes:` just below it.
+
+```yaml
+            errors:
+              revision_conflict: {check: conflict, type: RevisionProblem}
+              stale: {check: late, type: RevisionProblem}
+            api: {ref: scores/publish}
+```
+
+The action gets its two required IDs and third error, `unknown_match`, from `model.action_templates.byMatch`. Its own `score` input supplies the entire JSON request body.
+
+Append this block at the **left edge** of **`main.yaml`**, after `platforms`. The reference `scores/publish` names the group and operation below. Quote the HTTP status keys so YAML reads them as strings.
+
+```yaml
+apis:
+  scores:
+    title: Matchday scores
+    version: "1.0.0"
+    operations:
+      publish:
+        http:
+          method: PUT
+          path: /competitions/{competition}/matches/{match}/score
+          parameters:
+            competition: {in: path}
+            match: {in: path}
+          body: score
+          responses:
+            "200": {result: true}
+            "404": {error: unknown_match}
+            "409": {error: revision_conflict}
+            "422": {error: stale}
+```
+
+Run `cargo run --locked -- check my-matchday`. The action now exposes one PUT. Both `applied` and `duplicate` are successful receipts. A conflicting report gets 409. A late one gets 422. Both error bodies have the shape we just defined.
+
+Now connect the **flow**. A caller using `use: publish-score` should see the same receipts and errors as one using `perform: publishScore`. Insert this block immediately below `returns: send`, aligned with `returns`.
+
+```yaml
+        errors:
+          unknown_match: {check: unknown-report, type: MissingMatch}
+          revision_conflict: {check: conflict, type: RevisionProblem}
+          stale: {check: late, type: RevisionProblem}
+        api: {ref: scores/publish}
+```
+
+Add this rule inside the same flow’s `checks:`, just above `newer:`.
+
+```yaml
+          unknown-report:
+            when: The requested match does not exist in this competition.
+            expect: Return both requested IDs before comparing revisions.
+            basis: proposed
+```
+
+The flow and action agree on input names, types, presence, result and error bodies. Their checks answer different questions about a missing match. The flow’s `unknown-report` specifies the order of validation. The action’s inherited `known-match` protects other scores. The compiler keeps both links on the shared operation.
+
+```text
+apis.scores.operations.publish       PUT
+|-- score-updates / publish-score     use: publish-score
+|   |-- unknown_match -> unknown-report
+|-- score-updates / publish-score / publishScore
+    |-- unknown_match -> known-match    (from model.action_templates.byMatch)
+```
+
+**Checkpoint** — Run `cargo run --locked -- api my-matchday`. Find `publish.targets` under `apis.scores.operations`. You should see two targets. In `calls`, look for `goal-twice.retry` and `recover-correction.delayed`. One uses the flow and one performs the action. Both lead to the same PUT.
+
+### Build the read from two calls
+
+The phone needs a consistent answer. If the score changes between reading it and deciding what to announce, a second database read could pair the old score with a new announcement. Give the decision step the exact value from the first read.
+
+Insert this **third feature** in **`main.yaml`**, immediately above `platforms:`. Align `reconnect` with `score-updates`, two spaces from the left.
+
+```yaml
+  reconnect:
+    goal: Explain a correction once when a fan reconnects.
+    flows:
+      sync-match:
+        as: fan
+        story: Refresh the score and decide what the phone should announce.
+        inputs:
+          competition: {type: CompetitionId, required: true}
+          match: {type: MatchId, required: true}
+          seen: {type: Revision, required: false}
+        outputs:
+          match: {input: match}
+          score: {step: current}
+          announcement: {step: decide}
+        errors:
+          unknown_match: {check: missing-link, type: MissingMatch}
+        api:
+          group: scores
+          id: sync
+          http:
+            method: GET
+            path: /competitions/{competition}/matches/{match}/score
+            parameters:
+              competition: {in: path}
+              match: {in: path}
+              seen: {in: query, name: after}
+            responses:
+              "200": {result: true}
+              "404": {error: unknown_match}
+        steps:
+          - current:
+              perform: readScore
+              inputs:
+                competition: {input: competition}
+                match: {input: match}
+          - decide:
+              perform: chooseAnnouncement
+              inputs:
+                score: {step: current}
+                seen: {input: seen}
+        checks:
+          missing-link:
+            when: The saved link identifies no match in this competition.
+            expect: Return the requested IDs and stop before choosing an announcement.
+            basis: proposed
+          announce-once:
+            expect: Announce the notice only if seen was supplied, the score is newer and the notice has a non-null value. Otherwise return none.
+            basis: proposed
+        actions:
+          chooseAnnouncement:
+            extends: fanRead
+            inputs:
+              score: {type: Score, required: true}
+              seen: {type: Revision, required: false}
+            result: Announcement
+            checks: [announce-once]
+```
+
+Here the HTTP mapping lives on `sync-match` itself. It joins the existing `scores` group. The two internal actions each do one job. The phone makes one GET.
+
+- `current` performs the `readScore` query declared under `live-scores`. It inherits both required IDs and the typed error through `byMatch`.
+- `decide` receives that same score. The optional input `seen` travels as the query parameter `after`. When Marta opens a match for the first time, the phone omits it.
+- `outputs` builds the response. The match comes from the request, the score from `current` and the announcement from `decide`. The compiler infers all three types. A caller can select `/score/revision` without knowing the names of either private step.
+
+**Checkpoint** — 3 features, 9 flows, 4 actions. Try changing the HTTP mapping to `seen: {in: path}`. The URL has no such placeholder, and optional values belong outside the path. Restore the query mapping. [API bindings](../FORMAT.md#api-operations)
+
+## 13. Replay the correction over HTTP
+
+The provider sends the correction, loses the receipt and retries. An old goal report then arrives out of order. Marta’s phone catches up and refreshes again.
+
+In **`main.yaml`**, add this flow just above `platforms:`, aligned with `sync-match` at six spaces.
+
+```yaml
+      retry-correction:
+        as: fan
+        story: Recover a lost receipt and refresh the phone twice without repeating the announcement.
+        when: Both the phone and Matchday have EC match M17 at revision 42. No new play follows the correction.
+        steps:
+          - correct:
+              as: feed
+              use: publish-score
+              inputs:
+                competition: {value: EC}
+                match: {value: M17}
+                score: {value: {revision: 43, status: live, clock: 70′, home: 1, away: 1, notice: goal-ruled-out}}
+              expect: {result: applied}
+          - retry:
+              as: feed
+              use: publish-score
+              inputs:
+                competition: {value: EC}
+                match: {value: M17}
+                score: {value: {revision: 43, status: live, clock: 70′, home: 1, away: 1, notice: goal-ruled-out}}
+              expect: {result: duplicate}
+          - late:
+              as: feed
+              use: publish-score
+              inputs:
+                competition: {value: EC}
+                match: {value: M17}
+                score: {value: {revision: 42, status: live, clock: 68′, home: 2, away: 1, notice: goal}}
+              expect: {error: stale, payload: {received: 42, current: 43}}
+          - first:
+              use: sync-match
+              inputs: {competition: {value: EC}, match: {value: M17}, seen: {value: 42}}
+              expect:
+                result:
+                  match: M17
+                  score: {revision: 43, status: live, clock: 70′, home: 1, away: 1, notice: goal-ruled-out}
+                  announcement: goal-ruled-out
+          - refresh:
+              use: sync-match
+              inputs:
+                competition: {value: EC}
+                match: {step: first, path: /match}
+                seen: {step: first, path: /score/revision}
+              expect:
+                result:
+                  match: M17
+                  score: {revision: 43, status: live, clock: 70′, home: 1, away: 1, notice: goal-ruled-out}
+                  announcement: none
+```
+
+Trace the two GETs. After the first succeeds, the phone records the revision it actually displayed. The second call gets that revision from the first result.
+
+```text
+first     GET .../score?after=42
+|-- score.revision = 43  ------> refresh  GET .../score?after=43
+|-- score.notice = goal-ruled-out         |-- score.notice = goal-ruled-out
+|-- announcement = goal-ruled-out         |-- announcement = none
+```
+
+The visible notice stays on the page. The phone speaks once. If it sent `after=42` again, the service would still consider revision 43 new to that phone.
+
+The `late` step now selects `stale` through the flow. Change `current: 43` in its payload to `current: 0`. Run the check and look for `invalid payload for stale`. Restore 43. The compiler checks each revision against its schema. A running test can check that the service reported the actual stored revision.
+
+### Try a link from the wrong competition
+
+Marta opens an old link for LC, then picks EC. Both requests omit `seen`. Add this flow immediately below `retry-correction`, at the same indentation.
+
+```yaml
+      wrong-competition:
+        as: fan
+        story: Follow a broken link and select the right competition.
+        when: M17 is absent from LC. In EC the goal was ruled out at revision 43.
+        steps:
+          - follow:
+              use: sync-match
+              inputs: {competition: {value: LC}, match: {value: M17}}
+              expect: {error: unknown_match, payload: {competition: LC, match: M17}}
+          - fresh:
+              use: sync-match
+              inputs: {competition: {value: EC}, match: {value: M17}}
+              expect:
+                result:
+                  match: M17
+                  score: {revision: 43, status: live, clock: 70′, home: 1, away: 1, notice: goal-ruled-out}
+                  announcement: none
+```
+
+The first call expects a 404 with both attempted IDs. The second gets a 200. With no previous revision to compare, the phone displays the correction quietly. Try deleting `match: {value: M17}` from `fresh`. The checker reports `missing required input match`. Restore it.
+
+**Checkpoint** — 3 features, 11 flows, 4 actions. The two new stories add calls to the same two operations.
+
+## 14. Generate the API descriptions
+
+Publish this revision of the Matchday spec by changing the **top-level** `version` in **`my-matchday/main.yaml`** from `"1.0.0"` to `"1.1.0"`. The scores API is on its first release.
+
+| Field | Value | What it versions |
+|---|---|---|
+| `format` | `idle-spec/0.1.1/product` | The grammar the compiler reads |
+| `version` | `"1.1.0"` | Your Matchday spec, including the new reconnect stories |
+| `apis.scores.version` | `"1.0.0"` | The HTTP API that clients use |
+| `score.revision` | `43` | One report about M17 in EC |
+
+Run these commands from the repository root. The first two summaries should agree.
 
 ```sh
 cargo run --locked -- check my-matchday
 cargo run --locked -- check tutorial/matchday
+cargo run --locked -- api my-matchday -o my-matchday/api.json
+cargo run --locked -- openapi my-matchday --api scores -o my-matchday/openapi.json
+cargo run --locked -- swagger my-matchday --api scores -o my-matchday/swagger.json
 ```
 
-Both summaries should report **2 features, 8 flows and 3 actions**. The screens reuse the behavior you’ve already described.
+Open the JSON files and follow one correction from the story into each description.
 
-## 12. Review the match with someone else
+| File | What to look for |
+|---|---|
+| `api.json` | In `apis.scores.operations.publish.calls`, find the `late` step of `retry-correction`. Its `use` points to `publish-score`. Both targets map `stale` to `late`. |
+| `openapi.json` | Under `paths`, one path has `put` and `get`. PUT takes a `Score` and can return `RevisionProblem` on 422. GET has an optional `after` parameter and three required response fields on 200. Look up their definitions in `components.schemas`. |
+| `swagger.json` | The same PUT gets one `in: body` parameter. The GET’s `after` parameter carries its integer type and minimum directly. Shared schemas live under `definitions`. |
+
+Both HTTP descriptions show `info.version` as `1.0.0` and `x-idle-spec-version` as `1.1.0`. Each operation’s `x-idle-targets` and `x-idle-calls` lead back to the product declarations and the steps that exercise them.
+
+## 15. Review the match with someone else
 
 Give a teammate the [delivery table](#2-decide-what-a-score-must-tell-you) with the final two columns covered. You play the feed. They play the service. A third person can describe what Marta sees. At every delivery compare three answers independently.
 
@@ -733,12 +1071,47 @@ The rules here use `basis: proposed` because we designed this service. As you le
 | The team chose a five-second target. | Keep `basis: proposed`. A `note` on the flow can explain why the clock starts at acceptance. |
 | A tester reproduced the reconnect sequence on a build. | Use `basis: observed` for the behavior they saw. Record the build, starting state, deliveries and visible result. |
 | The provider publishes a guarantee about revisions. | Use `basis: documented` for that guarantee. Add a [source](../FORMAT.md#checks) under `sources` in `model.yaml` with its title, URL and the check ID in `supports`. |
-| A test exercises two conflicting reports with the same revision. | Add a [direct test link](../FORMAT.md#direct-source-links) on the relevant check, pinned to the commit and line range. Keep the source entry for any documented rule. |
+| A test exercises two conflicting reports with the same revision. | Add a [direct test link](../FORMAT.md#links) on the relevant check, pinned to the commit and line range. Keep the source entry for any documented rule. |
 
 If the team uses reconciliation, [`note` and `lock`](../FORMAT.md#human-notes-and-locks) can preserve decisions. Locking `recover-correction` protects that flow’s steps and checks. The `publishScore` action it calls still belongs to `publish-score` and can change independently.
 
-### One last test
+### Review the explanation
 
 Imagine the page shows 1–1 at 70′ after the tunnel, with no explanation. The totals are right. Would you ship it?
 
 Compare `recover-correction.reopen` with the inspection on the match page. The first asks the service to return `notice: goal-ruled-out`. The second asks the interface to show “Goal ruled out”. If the service returns the notice and the page drops it, you know where to investigate. That’s the answer Marta needed when she came out of the tunnel.
+
+## 16. Link designs to behavior
+
+Marta looks away just as the train leaves the tunnel. Ten seconds later she sees 1–1. Can she still tell why Lisbon lost the lead?
+
+The design team is comparing a brief alert with a message beside the score. They keep the alternatives and review comments on a shared canvas. Link the canvas and the issue tracking this question to `score-updates`. Insert these lines just above `uses: [show-score]` in `my-matchday/main.yaml`.
+
+```yaml
+    links:
+      - url: https://design.example/matchday#reconnect
+        title: Reconnect journey
+      - https://issues.example/MD-43
+```
+
+You can mix titled links and plain URLs in the same list. The canvas link takes a reviewer to the reconnect sketches. The issue records why the team chose a particular design.
+
+### Give a check a stable reference
+
+The team tries keeping “Goal ruled out” beside the score. The `explain-correction` check covers two screens. Save a screenshot of each at the same revision so a reviewer can compare them even as the canvas evolves.
+
+Find `recover-correction` under `score-updates.flows`. Add these lines below `basis: proposed` in its `explain-correction` check.
+
+```yaml
+            links:
+              - https://design.example/matchday/v7/live-list.png
+              - https://design.example/matchday/v7/match-page.png
+```
+
+```sh
+cargo run --locked -- check my-matchday
+```
+
+Try changing the second URL to `v7/match-page.png`. The checker flags the relative path. Restore the full URL. The compiler checks URL syntax offline, so you can run this exercise with the sample addresses.
+
+**Checkpoint** — 3 features, 11 flows, 4 actions. The screenshots show the intended behavior. Keep `basis: proposed` until someone verifies what the build displays after reconnecting. [Link syntax](../FORMAT.md#links)

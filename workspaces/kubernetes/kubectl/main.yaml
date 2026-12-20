@@ -1,4 +1,4 @@
-format: idle-spec/0.1/product
+format: idle-spec/0.1.1/product
 product:
   name: kubectl
   purpose: Inspect the resource use of selected pods from the command line.

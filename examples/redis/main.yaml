@@ -1,4 +1,4 @@
-format: idle-spec/0.1/product
+format: idle-spec/0.1.1/product
 
 product:
   name: Redis
@@ -9,12 +9,6 @@ product:
     consumer: Processes entries on behalf of a consumer group.
     operator: Monitors availability, durability and memory across Redis instances.
     subscriber: Receives live messages on a subscribed connection.
-
-contracts:
-  transactionControl:
-    kind: command
-    allow: [client]
-    result: OK
 
 features:
   expiring-values:

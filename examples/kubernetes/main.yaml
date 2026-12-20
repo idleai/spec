@@ -1,4 +1,4 @@
-format: idle-spec/0.1/product
+format: idle-spec/0.1.1/product
 
 product:
   name: Kubernetes
@@ -11,18 +11,6 @@ product:
     kubelet: Starts containers, checks their health and reports their status on one node.
     client: Lists and watches objects and routes requests to a service.
     administrator: Sets policy and provisions shared cluster resources.
-
-contracts:
-  deploymentControl:
-    kind: command
-    allow: [operator]
-    inputs: {name: Name, namespace: Namespace}
-    result: Deployment
-  failedProbe:
-    kind: command
-    allow: [kubelet]
-    inputs: {pod: Pod, consecutive: Count, probe: Probe}
-    result: Pod
 
 features:
   run-jobs:

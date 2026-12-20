@@ -14,10 +14,10 @@ class Signatures(unittest.TestCase):
                  "Number": {"x-signature": "int", "type": "integer"}, "Unknown": {}}
         spec = {
             "product": {"checks": {"public": "Product rule."}},
-            "contracts": {
-                "shared": {"checks": {"common": "Contract rule."}},
+            "model": {"action_templates": {
+                "shared": {"checks": {"common": "Template rule."}},
                 "read": {"with": ["shared"], "result": "Frame"},
-            },
+            }},
         }
         feature = {"checks": {"feature": "Feature rule."}}
         flow = {"checks": {"local": "Flow rule."}}
@@ -38,27 +38,27 @@ class Signatures(unittest.TestCase):
                 "kind": "query",
                 "inputs": {
                     "namespace": "Namespace",
-                    "pretty": "Flag",
+                    "pretty": {"type": "Flag", "required": i == 0},
                     "name": "Name" if i else "OtherName",
                 },
                 "result": f"Resource{i}",
-                "errors": {"unauthorized": "denied"},
+                "errors": {"unauthorized": {"check": "denied", "type": "Problem"}},
             }
         before = deepcopy(actions)
         result = factor("kubernetes", actions, inherit=True, use_parts=True)
-        self.assertTrue(result["contracts"])
+        self.assertTrue(result["action_templates"])
         self.assertEqual(before, actions)
         for key, signature in result["actions"].items():
-            self.assertEqual(expand(result["contracts"], signature), before[key])
+            self.assertEqual(expand(result["action_templates"], signature), before[key])
 
     def test_completion_traverses_both_parents_of_an_action(self):
         call = {"perform": "apply", "inputs": {"name": {"input": "item"}, "limit": {"value": 0}}}
         spec = {
-            "contracts": {
+            "model": {"action_templates": {
                 "identity": {"inputs": {"name": "Name"}},
                 "write": {"extends": "identity", "inputs": {"namespace": "Namespace"}},
-                "options": {"with": ["identity"], "inputs": {"dry": "Flag", "limit": "Count"}},
-            },
+                "options": {"with": ["identity"], "inputs": {"dry": {"type": "Flag", "required": False}, "limit": "Count"}},
+            }},
             "features": {"configuration": {"flows": {"save": {
                 "inputs": {"item": "Name"}, "steps": [{"submit": call}],
                 "actions": {"apply": {"extends": "write", "with": ["options"]}},

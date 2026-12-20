@@ -178,6 +178,29 @@ types:
   LogicalScalar: {type: [boolean, 'null', number, string]}
   DateOperand: {type: array, items: {type: [string, 'null']}}
 
+action_templates:
+  nullableLogic:
+    kind: query
+    inputs: {mask: 'Truth[]', other: LogicalScalar}
+    result: 'Truth[]'
+    checks:
+      boolean-scalar:
+        when: A nullable Boolean mask is combined with a scalar using AND, OR or XOR.
+        expect: Accept a Python or NumPy Boolean or pd.NA (represented by null). Reject numbers
+          and strings with TypeError, even for an empty mask.
+        basis: proposed
+        links:
+          - code: https://github.com/pandas-dev/pandas/blob/d83b825eb8320af0bc7a7ba65df299a89f34ff87/pandas/core/arrays/boolean.py#L420-L430
+          - code: https://github.com/pandas-dev/pandas/blob/d83b825eb8320af0bc7a7ba65df299a89f34ff87/pandas/core/arraylike.py#L81-L87
+          - code: https://github.com/pandas-dev/pandas/blob/d83b825eb8320af0bc7a7ba65df299a89f34ff87/pandas/core/arraylike.py#L95-L101
+          - code: https://github.com/pandas-dev/pandas/blob/d83b825eb8320af0bc7a7ba65df299a89f34ff87/pandas/core/arraylike.py#L109-L115
+    errors: {TypeError: boolean-scalar}
+  frameTransform:
+    kind: query
+    allow: [analyst]
+    inputs: {frame: Frame}
+    result: Frame
+
 storage:
   resources: [ColumnState]
   keys:

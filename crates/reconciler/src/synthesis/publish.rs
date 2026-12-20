@@ -208,7 +208,7 @@ impl Pass<'_> {
                         })
                 };
                 if same(&doc["product"])
-                    || doc["contracts"].obj().values().any(same)
+                    || doc["model"]["action_templates"].obj().values().any(same)
                     || doc["features"]
                         .obj()
                         .values()

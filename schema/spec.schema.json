@@ -10,20 +10,13 @@
   ],
   "properties": {
     "format": {
-      "const": "idle-spec/0.1/product"
+      "const": "idle-spec/0.1.1/product"
+    },
+    "version": {
+      "$ref": "#/$defs/single-line"
     },
     "product": {
       "$ref": "#/$defs/product"
-    },
-    "contracts": {
-      "type": "object",
-      "propertyNames": {
-        "$ref": "#/$defs/id"
-      },
-      "additionalProperties": {
-        "$ref": "#/$defs/contract"
-      },
-      "minProperties": 1
     },
     "features": {
       "type": "object",
@@ -34,6 +27,9 @@
         "$ref": "#/$defs/feature"
       },
       "minProperties": 1
+    },
+    "apis": {
+      "$ref": "#/$defs/api-groups"
     },
     "platforms": {
       "type": "object",
@@ -67,7 +63,7 @@
         "links": {
           "type": "array",
           "items": {
-            "$ref": "#/$defs/code-link"
+            "$ref": "#/$defs/link"
           },
           "minItems": 1
         },
@@ -111,13 +107,6 @@
         "note": {
           "$ref": "#/$defs/plain-text"
         },
-        "links": {
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/code-link"
-          },
-          "minItems": 1
-        },
         "goal": {
           "$ref": "#/$defs/plain-text"
         },
@@ -133,6 +122,13 @@
         },
         "uses": {
           "$ref": "#/$defs/ids"
+        },
+        "links": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/link"
+          },
+          "minItems": 1
         },
         "platforms": {
           "type": "array",
@@ -162,6 +158,15 @@
               "properties": {
                 "flows": false
               }
+            },
+            {
+              "required": [
+                "links"
+              ],
+              "properties": {
+                "flows": false,
+                "uses": false
+              }
             }
           ]
         }
@@ -183,7 +188,7 @@
         "links": {
           "type": "array",
           "items": {
-            "$ref": "#/$defs/code-link"
+            "$ref": "#/$defs/link"
           },
           "minItems": 1
         },
@@ -198,6 +203,22 @@
         },
         "returns": {
           "$ref": "#/$defs/id"
+        },
+        "outputs": {
+          "type": "object",
+          "propertyNames": {
+            "$ref": "#/$defs/id"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/selection"
+          },
+          "minProperties": 1
+        },
+        "errors": {
+          "$ref": "#/$defs/failures"
+        },
+        "api": {
+          "$ref": "#/$defs/exposure"
         },
         "when": {
           "$ref": "#/$defs/plain-text"
@@ -236,6 +257,24 @@
       },
       "additionalProperties": false,
       "allOf": [
+        {
+          "anyOf": [
+            {
+              "required": [],
+              "properties": {
+                "outputs": false
+              }
+            },
+            {
+              "required": [
+                "outputs"
+              ],
+              "properties": {
+                "returns": false
+              }
+            }
+          ]
+        },
         {
           "anyOf": [
             {
@@ -283,7 +322,7 @@
         "links": {
           "type": "array",
           "items": {
-            "$ref": "#/$defs/code-link"
+            "$ref": "#/$defs/link"
           },
           "minItems": 1
         },
@@ -350,8 +389,31 @@
         "$ref": "#/$defs/id"
       },
       "additionalProperties": {
-        "$ref": "#/$defs/type-name"
+        "$ref": "#/$defs/parameter"
       }
+    },
+    "parameter": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/type-name"
+        },
+        {
+          "type": "object",
+          "required": [
+            "type",
+            "required"
+          ],
+          "properties": {
+            "type": {
+              "$ref": "#/$defs/type-name"
+            },
+            "required": {
+              "type": "boolean"
+            }
+          },
+          "additionalProperties": false
+        }
+      ]
     },
     "arguments": {
       "type": "object",
@@ -364,6 +426,23 @@
       "minProperties": 1
     },
     "argument": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/selection"
+        },
+        {
+          "type": "object",
+          "required": [
+            "value"
+          ],
+          "properties": {
+            "value": {}
+          },
+          "additionalProperties": false
+        }
+      ]
+    },
+    "selection": {
       "anyOf": [
         {
           "$ref": "#/$defs/input-ref"
@@ -380,16 +459,6 @@
             "path": {
               "$ref": "#/$defs/pointer"
             }
-          },
-          "additionalProperties": false
-        },
-        {
-          "type": "object",
-          "required": [
-            "value"
-          ],
-          "properties": {
-            "value": {}
           },
           "additionalProperties": false
         }
@@ -434,7 +503,8 @@
           "properties": {
             "error": {
               "$ref": "#/$defs/id"
-            }
+            },
+            "payload": {}
           },
           "additionalProperties": false
         },
@@ -464,8 +534,58 @@
         }
       ]
     },
-    "code-link": {
+    "failures": {
+      "type": "object",
+      "propertyNames": {
+        "$ref": "#/$defs/id"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/failure"
+      }
+    },
+    "failure": {
       "anyOf": [
+        {
+          "$ref": "#/$defs/id"
+        },
+        {
+          "type": "object",
+          "required": [
+            "check",
+            "type"
+          ],
+          "properties": {
+            "check": {
+              "$ref": "#/$defs/id"
+            },
+            "type": {
+              "$ref": "#/$defs/type-name"
+            }
+          },
+          "additionalProperties": false
+        }
+      ]
+    },
+    "link": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/url"
+        },
+        {
+          "type": "object",
+          "required": [
+            "url"
+          ],
+          "properties": {
+            "url": {
+              "$ref": "#/$defs/url"
+            },
+            "title": {
+              "$ref": "#/$defs/single-line"
+            }
+          },
+          "additionalProperties": false
+        },
         {
           "type": "object",
           "required": [
@@ -521,7 +641,7 @@
         "links": {
           "type": "array",
           "items": {
-            "$ref": "#/$defs/code-link"
+            "$ref": "#/$defs/link"
           },
           "minItems": 1
         },
@@ -553,7 +673,7 @@
         "command"
       ]
     },
-    "contract": {
+    "action-template": {
       "type": "object",
       "required": [],
       "properties": {
@@ -588,13 +708,7 @@
           "$ref": "#/$defs/checks"
         },
         "errors": {
-          "type": "object",
-          "propertyNames": {
-            "$ref": "#/$defs/id"
-          },
-          "additionalProperties": {
-            "$ref": "#/$defs/id"
-          }
+          "$ref": "#/$defs/failures"
         }
       },
       "additionalProperties": false
@@ -614,7 +728,7 @@
             "links": {
               "type": "array",
               "items": {
-                "$ref": "#/$defs/code-link"
+                "$ref": "#/$defs/link"
               },
               "minItems": 1
             },
@@ -635,13 +749,10 @@
               "uniqueItems": true
             },
             "errors": {
-              "type": "object",
-              "propertyNames": {
-                "$ref": "#/$defs/id"
-              },
-              "additionalProperties": {
-                "$ref": "#/$defs/id"
-              }
+              "$ref": "#/$defs/failures"
+            },
+            "api": {
+              "$ref": "#/$defs/exposure"
             },
             "kind": {
               "const": "query"
@@ -670,7 +781,7 @@
             "links": {
               "type": "array",
               "items": {
-                "$ref": "#/$defs/code-link"
+                "$ref": "#/$defs/link"
               },
               "minItems": 1
             },
@@ -691,13 +802,10 @@
               "uniqueItems": true
             },
             "errors": {
-              "type": "object",
-              "propertyNames": {
-                "$ref": "#/$defs/id"
-              },
-              "additionalProperties": {
-                "$ref": "#/$defs/id"
-              }
+              "$ref": "#/$defs/failures"
+            },
+            "api": {
+              "$ref": "#/$defs/exposure"
             },
             "kind": {
               "const": "command"
@@ -726,7 +834,7 @@
             "links": {
               "type": "array",
               "items": {
-                "$ref": "#/$defs/code-link"
+                "$ref": "#/$defs/link"
               },
               "minItems": 1
             },
@@ -747,13 +855,10 @@
               "uniqueItems": true
             },
             "errors": {
-              "type": "object",
-              "propertyNames": {
-                "$ref": "#/$defs/id"
-              },
-              "additionalProperties": {
-                "$ref": "#/$defs/id"
-              }
+              "$ref": "#/$defs/failures"
+            },
+            "api": {
+              "$ref": "#/$defs/exposure"
             },
             "extends": {
               "$ref": "#/$defs/id"
@@ -769,6 +874,238 @@
               "items": {
                 "$ref": "#/$defs/change"
               }
+            }
+          },
+          "additionalProperties": false
+        }
+      ]
+    },
+    "exposure": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/api-binding"
+        },
+        {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/api-binding"
+          },
+          "minItems": 1
+        }
+      ]
+    },
+    "api-binding": {
+      "anyOf": [
+        {
+          "type": "object",
+          "required": [
+            "ref"
+          ],
+          "properties": {
+            "ref": {
+              "$ref": "#/$defs/operation-ref"
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": [
+            "http"
+          ],
+          "properties": {
+            "group": {
+              "$ref": "#/$defs/id"
+            },
+            "id": {
+              "$ref": "#/$defs/id"
+            },
+            "http": {
+              "$ref": "#/$defs/http"
+            }
+          },
+          "additionalProperties": false
+        }
+      ]
+    },
+    "operation-ref": {
+      "type": "string",
+      "pattern": "^(?:[a-zA-Z0-9_][a-zA-Z0-9_.-]*/[a-zA-Z0-9_][a-zA-Z0-9_.-]*)$"
+    },
+    "api-groups": {
+      "type": "object",
+      "propertyNames": {
+        "$ref": "#/$defs/id"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/api-group"
+      },
+      "minProperties": 1
+    },
+    "api-group": {
+      "type": "object",
+      "required": [],
+      "properties": {
+        "title": {
+          "$ref": "#/$defs/single-line"
+        },
+        "version": {
+          "$ref": "#/$defs/single-line"
+        },
+        "operations": {
+          "type": "object",
+          "propertyNames": {
+            "$ref": "#/$defs/id"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/operation"
+          },
+          "minProperties": 1
+        }
+      },
+      "additionalProperties": false
+    },
+    "operation": {
+      "type": "object",
+      "required": [
+        "http"
+      ],
+      "properties": {
+        "perform": {
+          "$ref": "#/$defs/id"
+        },
+        "use": {
+          "$ref": "#/$defs/id"
+        },
+        "http": {
+          "$ref": "#/$defs/http"
+        }
+      },
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "anyOf": [
+            {
+              "required": [],
+              "properties": {
+                "use": false
+              }
+            },
+            {
+              "required": [
+                "use"
+              ],
+              "properties": {
+                "perform": false
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "http": {
+      "type": "object",
+      "required": [
+        "method",
+        "path",
+        "responses"
+      ],
+      "properties": {
+        "method": {
+          "$ref": "#/$defs/http-method"
+        },
+        "path": {
+          "$ref": "#/$defs/http-path"
+        },
+        "parameters": {
+          "type": "object",
+          "propertyNames": {
+            "$ref": "#/$defs/id"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/http-input"
+          },
+          "minProperties": 1
+        },
+        "body": {
+          "$ref": "#/$defs/id"
+        },
+        "responses": {
+          "type": "object",
+          "propertyNames": {
+            "$ref": "#/$defs/http-status"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/http-response"
+          },
+          "minProperties": 1
+        }
+      },
+      "additionalProperties": false
+    },
+    "http-method": {
+      "enum": [
+        "GET",
+        "POST",
+        "PUT",
+        "PATCH",
+        "DELETE",
+        "HEAD",
+        "OPTIONS",
+        "TRACE"
+      ]
+    },
+    "http-path": {
+      "type": "string",
+      "pattern": "^(?:/([a-zA-Z0-9._~!$&'()*+,;=:@/{}-]|%[0-9a-fA-F]{2})*)$"
+    },
+    "http-input": {
+      "type": "object",
+      "required": [
+        "in"
+      ],
+      "properties": {
+        "in": {
+          "enum": [
+            "path",
+            "query",
+            "header",
+            "cookie",
+            "body"
+          ]
+        },
+        "name": {
+          "$ref": "#/$defs/single-line"
+        }
+      },
+      "additionalProperties": false
+    },
+    "http-status": {
+      "type": "string",
+      "pattern": "^(?:[1-5][0-9]{2}|default)$"
+    },
+    "http-response": {
+      "anyOf": [
+        {
+          "type": "object",
+          "required": [
+            "result"
+          ],
+          "properties": {
+            "result": {
+              "type": "boolean"
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": [
+            "error"
+          ],
+          "properties": {
+            "error": {
+              "$ref": "#/$defs/id"
             }
           },
           "additionalProperties": false
@@ -810,7 +1147,7 @@
         "links": {
           "type": "array",
           "items": {
-            "$ref": "#/$defs/code-link"
+            "$ref": "#/$defs/link"
           },
           "minItems": 1
         },
@@ -943,7 +1280,10 @@
       ],
       "properties": {
         "format": {
-          "const": "idle-spec/0.1/workspace"
+          "const": "idle-spec/0.1.1/workspace"
+        },
+        "version": {
+          "$ref": "#/$defs/single-line"
         },
         "modules": {
           "type": "object",
@@ -999,17 +1339,10 @@
       ],
       "properties": {
         "format": {
-          "const": "idle-spec/0.1/module"
+          "const": "idle-spec/0.1.1/module"
         },
-        "contracts": {
-          "type": "object",
-          "propertyNames": {
-            "$ref": "#/$defs/id"
-          },
-          "additionalProperties": {
-            "$ref": "#/$defs/contract"
-          },
-          "minProperties": 1
+        "version": {
+          "$ref": "#/$defs/single-line"
         },
         "features": {
           "type": "object",
@@ -1020,6 +1353,9 @@
             "$ref": "#/$defs/feature"
           },
           "minProperties": 1
+        },
+        "apis": {
+          "$ref": "#/$defs/api-groups"
         },
         "model": {
           "$ref": "#/$defs/model"
@@ -1103,6 +1439,16 @@
           "additionalProperties": {
             "$ref": "#/$defs/domain-schema"
           }
+        },
+        "action_templates": {
+          "type": "object",
+          "propertyNames": {
+            "$ref": "#/$defs/id"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/action-template"
+          },
+          "minProperties": 1
         },
         "storage": {
           "$ref": "#/$defs/storage"
@@ -1293,7 +1639,7 @@
         "links": {
           "type": "array",
           "items": {
-            "$ref": "#/$defs/code-link"
+            "$ref": "#/$defs/link"
           },
           "minItems": 1
         },
@@ -1346,7 +1692,7 @@
         "links": {
           "type": "array",
           "items": {
-            "$ref": "#/$defs/code-link"
+            "$ref": "#/$defs/link"
           },
           "minItems": 1
         },
@@ -1480,7 +1826,7 @@
         "links": {
           "type": "array",
           "items": {
-            "$ref": "#/$defs/code-link"
+            "$ref": "#/$defs/link"
           },
           "minItems": 1
         },
@@ -1543,7 +1889,7 @@
         "links": {
           "type": "array",
           "items": {
-            "$ref": "#/$defs/code-link"
+            "$ref": "#/$defs/link"
           },
           "minItems": 1
         },
@@ -1592,7 +1938,7 @@
         "links": {
           "type": "array",
           "items": {
-            "$ref": "#/$defs/code-link"
+            "$ref": "#/$defs/link"
           },
           "minItems": 1
         },
@@ -1635,7 +1981,7 @@
         "links": {
           "type": "array",
           "items": {
-            "$ref": "#/$defs/code-link"
+            "$ref": "#/$defs/link"
           },
           "minItems": 1
         },
@@ -1683,7 +2029,7 @@
         "links": {
           "type": "array",
           "items": {
-            "$ref": "#/$defs/code-link"
+            "$ref": "#/$defs/link"
           },
           "minItems": 1
         },
@@ -1763,7 +2109,7 @@
     },
     "url": {
       "type": "string",
-      "pattern": "^(?:https?://[^/ ]+.*)$",
+      "pattern": "^(?:https?://([^/?#@\\s]*@)?[^/:?#@\\s][^/?#@\\s]*([/?#].*)?)$",
       "format": "uri"
     },
     "object": {

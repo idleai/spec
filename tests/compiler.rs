@@ -49,9 +49,9 @@ fn grammar_outputs_match_the_source() -> Result<()> {
     let generated = Path::new(env!("OUT_DIR"));
     for name in ["spec.grammar", "spec.schema.json"] {
         let path = Path::new("schema").join(name);
-        let expected = fs::read(generated.join(name))?;
+        let expected = fs::read_to_string(generated.join(name))?;
         assert!(
-            fs::read(&path).is_ok_and(|actual| actual == expected),
+            fs::read_to_string(&path).is_ok_and(|actual| actual.replace("\r\n", "\n") == expected),
             "{} is stale. Copy both generated files from {} into schema/",
             path.display(),
             generated.display()
@@ -60,31 +60,34 @@ fn grammar_outputs_match_the_source() -> Result<()> {
     Ok(())
 }
 
-fn yaml_blocks(markdown: &str) -> impl Iterator<Item = &str> {
-    markdown
-        .split("```yaml\n")
-        .skip(1)
-        .map(|block| block.split_once("\n```").expect("unclosed YAML block").0)
+fn yaml_blocks(markdown: &str) -> impl Iterator<Item = String> + '_ {
+    markdown.split("```yaml").skip(1).map(|block| {
+        let text = block.split_once("\n```").expect("unclosed YAML block").0;
+        text.trim_matches(['\r', '\n']).replace("\r\n", "\n")
+    })
 }
 
 #[test]
 fn guide_yaml_matches_the_compiler_and_product_examples() -> Result<()> {
     for entry in yaml_blocks(include_str!("../README.md")) {
-        resolve(parse_yaml(entry)?)?;
+        resolve(parse_yaml(&entry)?)?;
     }
 
-    // FORMAT.md quotes parts of the same documents that `spec check examples` validates.
+    // FORMAT.md quotes declarations from the tutorial and example products.
     let main = read_yaml(Path::new("examples/eventbrite/main.yaml"))?;
     let web = read_yaml(Path::new("examples/eventbrite/web.yaml"))?;
     let compose = read_yaml(Path::new("examples/docker-compose/main.yaml"))?;
+    let matchday = read_yaml(Path::new("tutorial/matchday/main.yaml"))?;
     let sources = [
+        &matchday["features"]["score-updates"],
         &main,
         &main["features"]["get-and-manage-tickets"]["flows"]["buy-ticket"],
+        &main["features"]["admit-and-settle"]["flows"]["check-in-ticket"]["actions"]["scanTicket"],
         &web["flows"]["buy-ticket"],
         &compose["features"]["resolve-project"]["flows"]["validate-wait-timeout"],
     ];
     for block in yaml_blocks(include_str!("../FORMAT.md")) {
-        let excerpt = parse_yaml(block)?;
+        let excerpt = parse_yaml(&block)?;
         let fields = excerpt.as_object().expect("expected a YAML mapping");
         assert!(
             sources.iter().any(|source| fields
@@ -100,11 +103,12 @@ fn guide_yaml_matches_the_compiler_and_product_examples() -> Result<()> {
 fn tutorial_builds_the_finished_product_one_edit_at_a_time() -> Result<()> {
     let blocks: Vec<_> = yaml_blocks(include_str!("../tutorial/README.md")).collect();
     let [
-        draft,
+        first_feature,
+        first_flow,
         types,
         read,
         fixture,
-        contracts,
+        action_templates,
         board,
         open,
         storage,
@@ -112,11 +116,22 @@ fn tutorial_builds_the_finished_product_one_edit_at_a_time() -> Result<()> {
         context,
         web,
         platforms,
+        api_types,
+        publish_action,
+        apis,
+        publish_flow,
+        unknown_report,
+        reconnect,
+        retry,
+        wrong_link,
+        feature_links,
+        check_links,
     ] = blocks.as_slice()
     else {
         panic!("Update the tutorial checkpoints to match the YAML blocks");
     };
-    assert!(yaml_blocks(include_str!("../README.md")).any(|block| block == *draft));
+    let draft = format!("{first_feature}\n{first_flow}");
+    assert!(yaml_blocks(include_str!("../README.md")).any(|block| block == draft));
 
     let dir = tempfile::tempdir()?;
     let entry = dir.path().join("main.yaml");
@@ -130,22 +145,23 @@ fn tutorial_builds_the_finished_product_one_edit_at_a_time() -> Result<()> {
         Ok(())
     };
 
-    check(draft, 1, 1, 0)?;
+    check(first_feature, 1, 0, 0)?;
+    check(&draft, 1, 1, 0)?;
     fs::write(&model, types)?;
     check(read, 1, 1, 1)?;
 
     // Section 4 shares the query signature and adds the list beside the detail flow.
-    fs::write(&model, format!("{types}\n{fixture}"))?;
+    let shared = format!("{types}\n{fixture}\n\n{action_templates}");
+    fs::write(&model, &shared)?;
     let (prefix, _) = read
         .split_once("          readScore:")
         .expect("missing readScore action");
-    let prefix = prefix.replace("features:", &format!("{contracts}\n\nfeatures:"));
     let mut main = format!("{prefix}{board}");
     check(&main, 1, 2, 2)?;
     main.push_str(&format!("\n\n{open}"));
     check(&main, 1, 3, 2)?;
 
-    let stored = format!("{types}\n{fixture}\n{storage}");
+    let stored = format!("{shared}\n{storage}");
     fs::write(&model, &stored)?;
     for (i, update) in updates.iter().enumerate() {
         main.push_str(&format!("\n\n{update}"));
@@ -154,7 +170,49 @@ fn tutorial_builds_the_finished_product_one_edit_at_a_time() -> Result<()> {
 
     fs::write(&model, format!("{stored}\n\n{context}"))?;
     fs::write(dir.path().join("web.yaml"), web)?;
-    check(&format!("{main}\n\n{platforms}"), 2, 8, 3)?;
+    main.push_str(&format!("\n\n{platforms}"));
+    check(&main, 2, 8, 3)?;
+
+    // Give the action a PUT, then expose that same operation through its flow.
+    fs::write(
+        &model,
+        format!("{types}\n{fixture}\n{api_types}\n\n{action_templates}\n{storage}\n\n{context}"),
+    )?;
+    main = main.replace(
+        "            errors: {revision_conflict: conflict, stale: late}",
+        publish_action,
+    );
+    main.push_str(&format!("\n\n{apis}"));
+    check(&main, 2, 8, 3)?;
+    main = main
+        .replace(
+            "        returns: send",
+            &format!("        returns: send\n{publish_flow}"),
+        )
+        .replace(
+            "          newer:",
+            &format!("{unknown_report}\n          newer:"),
+        );
+    check(&main, 2, 8, 3)?;
+
+    for (fragment, count) in [(reconnect, 9), (retry, 10), (wrong_link, 11)] {
+        let at = main
+            .find("\n\nplatforms:")
+            .expect("missing platform registration");
+        main.insert_str(at, &format!("\n\n{fragment}"));
+        check(&main, 3, count, 4)?;
+    }
+    main = main.replacen("version: \"1.0.0\"", "version: \"1.1.0\"", 1);
+    check(&main, 3, 11, 4)?;
+
+    let before = Spec::load(&entry)?.api_surface()?;
+    let membership = "    uses: [show-score]";
+    main = main.replace(membership, &format!("{feature_links}\n{membership}"));
+    check(&main, 3, 11, 4)?;
+    let next_flow = "\n\n      conflicting-score:";
+    main = main.replace(next_flow, &format!("\n{check_links}{next_flow}"));
+    check(&main, 3, 11, 4)?;
+
     for name in ["main.yaml", "model.yaml", "web.yaml"] {
         assert_eq!(
             read_yaml(&dir.path().join(name))?,
@@ -162,6 +220,37 @@ fn tutorial_builds_the_finished_product_one_edit_at_a_time() -> Result<()> {
             "Tutorial differs from {name}"
         );
     }
+    let spec = Spec::load(&entry)?;
+    let surface = spec.api_surface()?;
+    assert_eq!(surface, before);
+    let publish = &surface["apis"]["scores"]["operations"]["publish"];
+    assert_eq!(publish["targets"].as_array().unwrap().len(), 2);
+    assert!(publish["calls"].as_array().unwrap().contains(&json!({
+        "feature":"reconnect", "flow":"retry-correction", "step":"late", "use":"publish-score"
+    })));
+    let path = "/competitions/{competition}/matches/{match}/score";
+    let open = spec.openapi("scores")?;
+    assert_eq!(open["info"]["version"], "1.0.0");
+    assert_eq!(open["x-idle-spec-version"], "1.1.0");
+    assert_eq!(open["paths"].as_object().unwrap().len(), 1);
+    let get = &open["paths"][path]["get"];
+    assert_eq!(get["parameters"][2]["name"], "after");
+    assert_eq!(get["parameters"][2]["required"], false);
+    assert_eq!(
+        get["responses"]["200"]["content"]["application/json"]["schema"]["required"],
+        json!(["match", "score", "announcement"])
+    );
+    let swagger = spec.swagger("scores")?;
+    let put = &swagger["paths"][path]["put"];
+    assert_eq!(
+        put["parameters"][2]["schema"]["$ref"],
+        "#/definitions/Score"
+    );
+    assert_eq!(
+        put["responses"]["422"]["schema"]["$ref"],
+        "#/definitions/RevisionProblem"
+    );
+    assert_eq!(swagger["paths"][path]["get"]["parameters"][2]["minimum"], 1);
     Ok(())
 }
 
@@ -565,6 +654,21 @@ fn scope_is_enforced_for_composition_and_bindings() {
 }
 
 #[test]
+fn screen_bindings_can_omit_optional_parameters_and_check_supplied_types() -> Result<()> {
+    let mut doc = state();
+    doc["model"]["action_templates"]["preferences"] = json!({
+        "inputs":{"alternate":{"type":"Id","required":false}}
+    });
+    doc["features"]["reserve"]["flows"]["book-desk"]["actions"]["reserveDesk"]["with"] =
+        json!(["preferences"]);
+    resolve(doc.clone())?;
+    doc["platforms"]["web"]["document"]["screens"]["map"]["bindings"][0]["inputs"]["alternate"] =
+        json!("selectedDay");
+    reject(doc, "Invalid context type");
+    Ok(())
+}
+
+#[test]
 fn surface_hierarchy_anchors_and_triggers() {
     let trace = invalid_at("/platforms/ios/document/flows/booking-details");
     trace("implements/cancel-booking/find", json!(2), "invalid visit");
@@ -668,8 +772,10 @@ fn grammar_checks_names_and_package_references() {
 #[test]
 fn unsupported_sources_and_documented_claims() -> Result<()> {
     let mut doc = state();
-    doc["features"]["reserve"]["flows"]["book-desk"]["checks"]["confirmed"] =
-        json!({"basis":"documented","expect":"Desk held."});
+    doc["features"]["reserve"]["flows"]["book-desk"]["checks"]["confirmed"] = json!({
+        "basis":"documented", "expect":"Desk held.",
+        "links":[{"url":"https://example.org/desk","title":"Desk policy"}]
+    });
     reject(doc.clone(), "source URL");
     doc["model"]["sources"] = json!({"guide":{"title":"Desk policy","url":"https://example.org/desk","supports":["confirmed"]}});
     resolve(doc.clone())?;

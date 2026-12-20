@@ -1,23 +1,23 @@
-format: idle-spec/0.1/module
+format: idle-spec/0.1.1/module
 model:
   types:
     SelectorText: {type: string}
     LabelSelector:
       type: array
       items: {type: object, required: [key, operator]}
-contracts:
-  parse-selector:
-    kind: query
-    inputs: {text: SelectorText}
-    result: LabelSelector
-    errors: {invalid: invalid-set}
-    checks:
-      invalid-set:
-        when: An in or notin expression omits the opening parenthesis, as in "tier in web".
-        expect: Return a parse error without a selector.
-        links:
-          - code: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/staging/src/k8s.io/apimachinery/pkg/labels/selector.go#L744-L751
-          - code: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/staging/src/k8s.io/apimachinery/pkg/labels/selector.go#L809-L813
+  action_templates:
+    parse-selector:
+      kind: query
+      inputs: {text: SelectorText}
+      result: LabelSelector
+      errors: {invalid: invalid-set}
+      checks:
+        invalid-set:
+          when: An in or notin expression omits the opening parenthesis, as in "tier in web".
+          expect: Return a parse error without a selector.
+          links:
+            - code: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/staging/src/k8s.io/apimachinery/pkg/labels/selector.go#L744-L751
+            - code: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/staging/src/k8s.io/apimachinery/pkg/labels/selector.go#L809-L813
 features:
   labels:
     goal: Interpret label selectors consistently across clients and servers.

@@ -10,9 +10,9 @@
     "attach-summary"
   ],
   "revision": "55f52e57985ab40b2bce0e5747564787525abaae",
-  "package_sha256": "c4d6c6eaed5749c48b216b38c45db0735a6ff65a7c73482cc4b01861d87ac02e",
+  "package_sha256": "08db97ad807f7d011c1bb9f382646b38815dc9b1c53344275d203477019fea31",
   "responses_sha256": "a366a6abebc4fa20200b7452c392797bdb553feb7001fb0f79b65f6f9bf6b20a",
-  "seed_sha256": "2345a8ce031705124c0ce678a56613bf82f3e5f4334eac65c275b9a82a993518",
+  "seed_sha256": "4ef339b8c7f38e9ba97955f73ae3ef6114eac71d7be2611a1f770bcdd75c8b77",
   "answers": {
     "009fd5727bdcbf674dc5ae3d896976713277b3a4ab951a6ebc79276c6a965c3c": {
       "proposal": {

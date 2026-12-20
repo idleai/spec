@@ -44,7 +44,7 @@ fn reviewed(
         }
     }
     let mut owners = vec![&pkg.core["product"]];
-    owners.extend(pkg.core["contracts"].obj().values());
+    owners.extend(pkg.core["model"]["action_templates"].obj().values());
     for feature in pkg.core["features"].obj().values() {
         owners.push(feature);
         owners.extend(feature["flows"].obj().values());

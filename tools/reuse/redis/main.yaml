@@ -1,38 +1,9 @@
-format: idle-spec/0.1/product
+format: idle-spec/0.1.1/product
 product:
   name: Redis
   purpose: Read positions and count elements in sparse arrays.
   roles:
     client: Reads values by key.
-contracts:
-  arrayRead:
-    kind: query
-    allow: [client]
-    inputs: {key: Key}
-    checks:
-      wrong-type:
-        when: The key holds a string and the arguments are valid.
-        expect: Return WRONGTYPE and leave the string unchanged.
-        basis: observed
-        links:
-          - code: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/t_array.c#L111-L119
-          - code: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/t_array.c#L385-L403
-    errors: {WRONGTYPE: wrong-type}
-  arrayMeasure:
-    extends: arrayRead
-    result: Count
-    checks:
-      absent-count:
-        when: The key is absent.
-        expect: Return zero and leave the key absent.
-        basis: observed
-  indexed:
-    inputs: {index: Index}
-    checks:
-      absent-position:
-        when: A requested position is empty or the key is absent.
-        expect: Return null for that position.
-        basis: observed
 features:
   sparse-arrays:
     goal: Distinguish occupied positions from the length of the array.
@@ -62,3 +33,32 @@ model:
     Count: {type: integer, minimum: 0}
     Index: {type: integer, minimum: 0}
     Value: {type: [string, 'null']}
+  action_templates:
+    arrayRead:
+      kind: query
+      allow: [client]
+      inputs: {key: Key}
+      checks:
+        wrong-type:
+          when: The key holds a string and the arguments are valid.
+          expect: Return WRONGTYPE and leave the string unchanged.
+          basis: observed
+          links:
+            - code: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/t_array.c#L111-L119
+            - code: https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/t_array.c#L385-L403
+      errors: {WRONGTYPE: wrong-type}
+    arrayMeasure:
+      extends: arrayRead
+      result: Count
+      checks:
+        absent-count:
+          when: The key is absent.
+          expect: Return zero and leave the key absent.
+          basis: observed
+    indexed:
+      inputs: {index: Index}
+      checks:
+        absent-position:
+          when: A requested position is empty or the key is absent.
+          expect: Return null for that position.
+          basis: observed

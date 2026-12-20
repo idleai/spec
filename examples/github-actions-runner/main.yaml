@@ -1,4 +1,4 @@
-format: idle-spec/0.1/product
+format: idle-spec/0.1.1/product
 
 product:
   name: GitHub Actions runner
@@ -11,14 +11,6 @@ product:
     listener: Maintains the session, accepts jobs and coordinates worker processes.
     service: Supplies job messages and receives completion reports.
     author: Defines the job steps, actions, environments and status conditions.
-
-contracts:
-  statusCondition:
-    kind: query
-    allow: [runner]
-    inputs: {condition: Condition, jobStatus: Status}
-    result: Flag
-  workspaceCleanup: {kind: command, inputs: {tracking: TrackingRecord}, result: WorkspaceLayout}
 
 features:
   execute-steps:

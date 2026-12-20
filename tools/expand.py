@@ -36,13 +36,15 @@ def revision(path, *args):
 
 
 class Product:
-    def __init__(self, slug, contracts=False):
+    def __init__(self, slug, action_templates=False):
         self.slug = slug
-        self.contracts = contracts
+        self.action_templates = action_templates
         self.generated = {}
         self.root = ROOT / "data" / "checkouts" / slug
         folder = ROOT / "examples" / slug
         self.spec, self.model = (read(folder / f"{name}.yaml") for name in ("main", "model"))
+        self.model_source = self.spec["model"]
+        self.spec["model"] = self.model
         self.types = self.model["types"]
         self.pin = self.model["notes"]["revision"]
         if revision(self.root, "rev-parse", "HEAD") != self.pin or revision(
@@ -62,8 +64,8 @@ class Product:
         self.groups = collections.Counter()
         self.cache = {}
         self.checks = set(self.spec["product"].get("checks", {}))
-        for contract in self.spec.get("contracts", {}).values():
-            self.checks.update(contract.get("checks", {}))
+        for template in self.model.get("action_templates", {}).values():
+            self.checks.update(template.get("checks", {}))
         for feature in self.spec["features"].values():
             for scope in [feature, *feature.get("flows", {}).values()]:
                 self.checks.update(scope.get("checks", {}))
@@ -92,7 +94,7 @@ class Product:
         self.coverage.append(
             [name, group, ",".join(inputs) or "-", " ".join(self.links.get(name, [])) or "-"]
         )
-        if self.contracts and self.slug == "docker-compose":
+        if self.action_templates and self.slug == "docker-compose":
             # Compose already declares each command. Reuse the reviewed action
             # (and its checks) instead of generating a second signature.
             action = "cli." + name.removeprefix("docker ").replace(" ", ".")
@@ -143,11 +145,11 @@ class Product:
         if not actions:
             return
         edits = factor(self.slug, actions, inherit=True, use_parts=True)
-        if edits["contracts"]:
-            contracts = self.spec.setdefault("contracts", {})
-            if contracts.keys() & edits["contracts"].keys():
-                raise ValueError("Generated contract shadows an existing declaration")
-            contracts.update(edits["contracts"])
+        if edits["action_templates"]:
+            templates = self.model.setdefault("action_templates", {})
+            if templates.keys() & edits["action_templates"].keys():
+                raise ValueError("Generated action template shadows an existing declaration")
+            templates.update(edits["action_templates"])
         for name, signature in edits["actions"].items():
             actions[name].clear()
             actions[name].update(signature)
@@ -169,7 +171,8 @@ class Product:
             raise ValueError(f"Stale inventory {index}. Review the inputs before using --refresh.")
         out = BUILD / self.slug
         out.mkdir(parents=True, exist_ok=True)
-        for key, value in [("main", self.spec), ("model", self.model)]:
+        main = {**self.spec, "model": self.model_source}
+        for key, value in [("main", main), ("model", self.model)]:
             with (out / f"{key}.yaml").open("w") as stream:
                 yaml.dump(value, stream, Dumper=DUMPER, sort_keys=False, allow_unicode=True, width=110)
         flows = {
@@ -203,21 +206,24 @@ class Product:
 
 
 def parameter_schema(name):
+    if isinstance(name, dict):
+        name = name["type"]
     if name.endswith("[]"):
         return {"type": "array", "items": ref(name[:-2])}
     return ref(name)
 
 
 def action_parts(spec, action):
-    """Visit inherited declarations once, including nested and diamond contracts."""
+    """Visit inherited declarations once, even when templates share a parent."""
     seen = set()
+    templates = spec.get("model", {}).get("action_templates", {})
 
     def collect(item):
         parents = ([item["extends"]] if "extends" in item else []) + item.get("with", [])
         for parent in parents:
             if parent not in seen:
                 seen.add(parent)
-                yield from collect(spec["contracts"][parent])
+                yield from collect(templates[parent])
         yield item
 
     yield from collect(action)
@@ -669,7 +675,7 @@ PROJECTS = {
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out", type=Path, default=BUILD, help="Output directory for expanded products")
-    parser.add_argument("--contracts", action="store_true", help="Share matching interface signatures")
+    parser.add_argument("--action-templates", action="store_true", help="Share matching interface signatures")
     parser.add_argument("--refresh", action="store_true", help="Rewrite the tracked argument indexes")
     parser.add_argument(
         "--pandas-python",
@@ -683,11 +689,11 @@ if __name__ == "__main__":
         parser.error("Keep expanded products separate from reviewed examples")
     products = args.products or list(PROJECTS)
     for slug in products:
-        product = Product(slug, args.contracts)
+        product = Product(slug, args.action_templates)
         complete_inputs(product)
         PROJECTS[slug](product, args)
-        if args.contracts:
+        if args.action_templates:
             product.share_signatures()
         product.save(args.refresh)
-    if args.contracts and set(products) == set(PROJECTS):
+    if args.action_templates and set(products) == set(PROJECTS):
         shutil.copyfile(ROOT / "examples/open-source.yaml", BUILD / "workspace.yaml")

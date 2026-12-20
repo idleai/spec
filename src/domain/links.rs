@@ -1,6 +1,6 @@
 //! References describe values in a blueprint. They never read runtime data.
 use super::Types;
-use crate::{Fields, graph, validation_error, validator};
+use crate::{Fields, signature::input_type, validation_error, validator};
 use anyhow::{Context, Result, ensure};
 use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet};
@@ -12,6 +12,29 @@ fn named(name: &str) -> Value {
         Some(item) => json!({"type":"array","items":named(item)}),
         None => json!({"$ref":format!("#/$defs/{name}")}),
     }
+}
+
+// A single result retains its named type. Named outputs form an inline object schema.
+pub(crate) fn schema(ty: &Value) -> Value {
+    match ty.as_str() {
+        Some(name) => named(name),
+        None => ty.clone(),
+    }
+}
+
+fn callee<'a>(step: &Value, flows: &'a Value, actions: &'a Value) -> Option<&'a Value> {
+    if let Some(action) = step["perform"].as_str() {
+        actions.get(action)
+    } else {
+        flows.get(step["use"].as_str()?)
+    }
+}
+
+fn call_result<'a>(step: &Value, flows: &'a Value, actions: &'a Value) -> Option<&'a Value> {
+    if step["expect"].has("error") || step["expect"]["success"] == false {
+        return None;
+    }
+    callee(step, flows, actions)?.get("result")
 }
 
 impl Types {
@@ -31,8 +54,9 @@ impl Types {
         Ok(schema)
     }
 
-    fn select(&self, name: &str, reference: &Value) -> Result<Value> {
-        let mut schema = named(name);
+    fn select(&self, ty: &Value, reference: &Value) -> Result<Value> {
+        let name = ty.as_str().unwrap_or("result");
+        let mut schema = schema(ty);
         let path = reference["path"].text();
         for token in path.split('/').skip(1) {
             let field = token.replace("~1", "/").replace("~0", "~");
@@ -60,7 +84,46 @@ impl Types {
     fn input(&self, params: &Value, reference: &Value) -> Result<Value> {
         let key = reference["input"].text();
         params.knows(key, "input")?;
-        self.select(params[key].text(), reference)
+        self.select(input_type(&params[key]), reference)
+    }
+
+    pub(super) fn export(&self, id: &str, flows: &Value, actions: &Value) -> Result<Option<Value>> {
+        let flow = &flows[id];
+        let result = |source: &str, label: &str| -> Result<&Value> {
+            let step = flow["steps"]
+                .items()
+                .iter()
+                .find(|s| s["id"] == source)
+                .with_context(|| format!("{id}.{label}: unknown step {source}"))?;
+            ensure!(!step.has("when"), "{id}.{label}: conditional step {source}");
+            call_result(step, flows, actions)
+                .with_context(|| format!("{id}.{label}: no result from {source}"))
+        };
+        if let Some(step) = flow["returns"].as_str() {
+            return Ok(Some(result(step, "returns")?.clone()));
+        }
+        let Some(outputs) = flow.get("outputs") else {
+            return Ok(None);
+        };
+        let mut properties = json!({});
+        for (name, selection) in outputs.obj() {
+            let label = format!("outputs.{name}");
+            properties[name] = if let Some(step) = selection["step"].as_str() {
+                self.select(result(step, &label)?, selection)
+            } else {
+                let input = selection["input"].text();
+                ensure!(
+                    flow["inputs"][input]["required"] != false,
+                    "{id}.{label}: optional input {input} cannot guarantee an output"
+                );
+                self.input(&flow["inputs"], selection)
+            }
+            .with_context(|| format!("{id}.{label}"))?;
+        }
+        Ok(Some(json!({
+            "type": "object", "properties": properties,
+            "required": outputs.obj().keys().collect::<Vec<_>>(), "additionalProperties": false
+        })))
     }
 
     // Named endpoints must have the same type. An inline field may also
@@ -84,36 +147,36 @@ impl Types {
 
     pub(super) fn calls(&self, flows: &Value, actions: &Value) -> Result<()> {
         let mut validators = HashMap::new();
-        let mut literal = |ty: &str, value: &Value| -> Result<()> {
+        let mut literal = |ty: &Value, value: &Value| -> Result<()> {
             if !validators.contains_key(ty) {
-                let schema = json!({"$defs":self.root["$defs"],"allOf":[named(ty)]});
-                validators.insert(ty.to_owned(), validator(&schema)?);
+                let doc = json!({"$defs":self.root["$defs"],"allOf":[schema(ty)]});
+                validators.insert(ty.clone(), validator(&doc)?);
             }
             validators[ty]
                 .validate(value)
                 .map_err(|e| validation_error(&e))
         };
         for (id, flow) in flows.obj() {
-            for ty in flow["inputs"].obj().values() {
-                self.check_type(ty.text())?;
-            }
             let mut earlier = HashMap::new();
             for step in flow["steps"].items() {
                 let label = format!("{id}.{}", step["id"].text());
-                let callee = if let Some(name) = step["perform"].as_str() {
-                    &actions[name]
-                } else if let Some(name) = step["use"].as_str() {
-                    &flows[name]
-                } else {
+                let Some(callee) = callee(step, flows, actions) else {
                     continue;
                 };
+                let dest = &callee["inputs"];
+                for (arg, input) in dest.obj() {
+                    ensure!(
+                        input["required"] != true || step["inputs"].has(arg),
+                        "{label}: missing required input {arg}"
+                    );
+                }
                 for (arg, binding) in step["inputs"].obj() {
-                    let dest = &callee["inputs"];
                     dest.knows(arg, &format!("{label} argument"))?;
+                    let ty = input_type(&dest[arg]);
                     if let Some(value) = binding.get("value") {
-                        let ty = dest[arg].text();
-                        literal(ty, value)
-                            .with_context(|| format!("{label}.{arg}: invalid argument for {ty}"))?;
+                        literal(ty, value).with_context(|| {
+                            format!("{label}.{arg}: invalid argument for {}", ty.text())
+                        })?;
                         continue;
                     }
                     let actual = if let Some(source) = binding["step"].as_str() {
@@ -124,29 +187,46 @@ impl Types {
                             !previous.has("when") || previous["when"] == step["when"],
                             "{label}.{arg}: conditional step {source} needs the same guard"
                         );
-                        let ty = graph::call_result(previous, flows, actions)
+                        let ty = call_result(previous, flows, actions)
                             .with_context(|| format!("{label}.{arg}: no result from {source}"))?;
                         self.select(ty, binding)
                     } else {
+                        let source = binding["input"].text();
+                        ensure!(
+                            dest[arg]["required"] != true || flow["inputs"][source]["required"] != false
+                                || step.has("when"),
+                            "{label}.{arg}: optional input {source} needs a guard for a required parameter"
+                        );
                         self.input(&flow["inputs"], binding)
                     }
                     .with_context(|| format!("{label}.{arg}"))?;
                     ensure!(
-                        self.accepts(&named(dest[arg].text()), &actual)?,
+                        self.accepts(&schema(ty), &actual)?,
                         "{label}.{arg}: expected {}, got {actual}",
-                        dest[arg].text()
+                        ty.text()
                     );
                 }
                 let expect = &step["expect"];
                 if let Some(value) = expect.get("result") {
-                    let ty = callee["result"]
-                        .as_str()
+                    let ty = callee
+                        .get("result")
                         .with_context(|| format!("{label}: call has no exported result"))?;
-                    literal(ty, value)
-                        .with_context(|| format!("{label}: invalid expected result for {ty}"))?;
+                    literal(ty, value).with_context(|| {
+                        format!(
+                            "{label}: invalid expected result for {}",
+                            ty.as_str().unwrap_or("named outputs")
+                        )
+                    })?;
                 }
                 if let Some(error) = expect["error"].as_str() {
                     callee["errors"].knows(error, &format!("{label} error"))?;
+                    if let Some(value) = expect.get("payload") {
+                        let ty = callee["errors"][error]
+                            .get("type")
+                            .with_context(|| format!("{label}: {error} has no payload type"))?;
+                        literal(ty, value)
+                            .with_context(|| format!("{label}: invalid payload for {error}"))?;
+                    }
                 }
                 if let Some(check) = expect["check"].as_str() {
                     callee["checks"].knows(check, &format!("{label} check"))?;

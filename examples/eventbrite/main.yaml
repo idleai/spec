@@ -1,4 +1,5 @@
-format: idle-spec/0.1/product
+format: idle-spec/0.1.1/product
+version: "2026.12"
 
 product:
   name: Eventbrite
@@ -70,7 +71,12 @@ features:
         as: attendee
         story: Register and retrieve an issued ticket.
         inputs: {admission: Id, order: Id, price: Count}
-        returns: retrieve
+        outputs:
+          order: {step: order}
+          ticket: {step: retrieve}
+        errors:
+          sold_out: issueOrder-sold-out
+        api: {ref: admission/purchase}
         when: Tickets are on sale for an event in the attendee app.
         steps:
           - choose: Select the ticket and enter registration details.
@@ -270,7 +276,7 @@ features:
           - check-in-ticket:
               use: check-in-ticket
               as: staff
-              inputs: {ticket: {step: buy-ticket, path: /id}}
+              inputs: {ticket: {step: buy-ticket, path: /ticket/id}}
       check-in-ticket:
         as: staff
         story: Check in the ticket holder once and reject a repeated admission.
@@ -286,7 +292,7 @@ features:
               intent: Scan the same ticket a second time.
               perform: scanTicket
               inputs: {ticket: {step: admit, path: /id}}
-              expect: {error: already_used}
+              expect: {error: already_used, payload: {code: already_used}}
               when: Someone presents the same ticket a second time.
         checks:
           admit:
@@ -301,10 +307,23 @@ features:
             kind: command
             allow: [staff]
             inputs:
-              ticket: Id
+              ticket: {type: Id, required: true}
+              device: {type: Id, required: false}
             result: Ticket
             errors:
-              already_used: scanTicket-already-used
+              already_used: {check: scanTicket-already-used, type: ScanError}
+            api:
+              group: admission
+              id: scan
+              http:
+                method: POST
+                path: /tickets/{ticket}/scans
+                parameters:
+                  ticket: {in: path}
+                  device: {in: header, name: X-Scanner}
+                responses:
+                  "200": {result: true}
+                  "409": {error: already_used}
             changes:
               - entity: Ticket
                 target: {input: ticket}
@@ -337,6 +356,24 @@ features:
             service: settlement
 
     uses: [publish-event, buy-ticket, retrieve-ticket]
+
+# Illustrative HTTP mappings for the purchase and admission flows.
+apis:
+  admission:
+    title: Ticket admission
+    version: "1.0.0"
+    operations:
+      purchase:
+        http:
+          method: POST
+          path: /admissions/{admission}/orders
+          parameters:
+            admission: {in: path}
+            order: {in: body}
+            price: {in: body}
+          responses:
+            "201": {result: true}
+            "409": {error: sold_out}
 
 platforms:
   web:

@@ -154,6 +154,84 @@ types:
       service: {$ref: '#/$defs/Name'}
       digest: {$ref: '#/$defs/ServiceDigest'}
 
+action_templates:
+  cliQuery: {kind: query, result: ExitCode}
+  cliCommand: {kind: command, result: ExitCode}
+  invocation:
+    inputs: {dry-run: Flag, argv: 'Text[]'}
+  display:
+    inputs: {format: Text, quiet: Flag}
+  container:
+    inputs: {index: Integer}
+  projectFlags:
+    checks:
+      limit-env:
+        when: COMPOSE_PARALLEL_LIMIT is not an integer and --parallel was omitted.
+        expect: Reject the command with an integer diagnostic. An explicit --parallel takes precedence.
+        basis: observed
+        links:
+          - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/cmd/compose/compose.go#L655-L661
+          - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/cmd/compose/compose.go#L836-L849
+      ansi-conflict:
+        when: Both --no-ansi and --ansi always are set.
+        expect: Reject the conflicting options before executing the command.
+        basis: observed
+        links:
+          - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/cmd/compose/compose.go#L637-L641
+          - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/cmd/compose/compose.go#L766-L773
+  upCompatibility:
+    inputs: {abort-on-container-exit: Flag, abort-on-container-failure: Flag,
+      always-recreate-deps: Flag, attach: 'Text[]', attach-dependencies: Flag,
+      build: Flag, detach: Flag, exit-code-from: Text, force-recreate: Flag,
+      no-build: Flag, no-recreate: Flag, renew-anon-volumes: Flag,
+      wait: Flag, wait-timeout: Integer, watch: Flag}
+    checks:
+      reject-conflicting-options:
+        expect: Reject incompatible up options before creating or starting containers. Compatible flags
+          still require a valid project.
+        basis: proposed
+      up-exit-policy:
+        when: The operator names a service with --exit-code-from.
+        expect: Imply --abort-on-container-exit unless --abort-on-container-failure was selected.
+        basis: proposed
+      up-abort:
+        when: Both --abort-on-container-exit and --abort-on-container-failure are set.
+        expect: Reject the combination. Choose either any exit or failures only.
+        basis: proposed
+      reject-conflicting-options-attached-wait:
+        when: The operator selects --wait, --detach or both.
+        expect: Reject --attach, --attach-dependencies, --watch and either abort mode, including an
+          implied one.
+        basis: proposed
+      up-timeout:
+        when: The operator supplies --wait-timeout.
+        expect: Reject negative values. Zero and positive values pass this check.
+        basis: proposed
+      up-attach:
+        when: The operator supplies --attach.
+        expect: Reject --attach-dependencies.
+        basis: proposed
+        links:
+          - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/cmd/compose/up.go#L125-L133
+      up-build:
+        when: The operator selects --no-build.
+        expect: Reject either --build or --watch in the same invocation.
+        basis: proposed
+      reject-conflicting-options-conflicting-recreate:
+        when: The operator selects --no-recreate.
+        expect: Reject any of --force-recreate, --always-recreate-deps or --renew-anon-volumes.
+        basis: proposed
+      up-conflict-order:
+        when: The operator combines --wait and --attach with both --force-recreate and
+          --no-recreate. All other flags except --wait-timeout have their defaults.
+        expect: Reject a negative timeout first. With a nonnegative timeout, report the
+          attachment conflict before the recreation conflict.
+        basis: observed
+        links:
+          - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/cmd/compose/up.go#L182-L190
+          - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/cmd/compose/up.go#L194-L200
+          - code: https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/cmd/compose/up.go#L201-L209
+
 storage:
   resources: [Dependency, Container, Project, Mount, WatchedService, ServiceScale]
   keys:

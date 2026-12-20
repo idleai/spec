@@ -9,7 +9,7 @@ Consider the selector `tier in web`. The [label parser](modules/labels.yaml) req
 | [kubectl](kubectl/main.yaml) | `kubectl top pod` stops before querying discovery or metrics. | [RunTopPod](https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/staging/src/k8s.io/kubectl/pkg/cmd/top/top_pod.go#L213-L230) |
 | [kube-apiserver](apiserver/main.yaml) | The authorizer receives the parsing error and no label requirements. | [Request attributes](https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/staging/src/k8s.io/apiserver/pkg/endpoints/filters/authorization.go#L263-L274) |
 
-Search for `parse-failure` in the two product files to compare the outcomes. Search for `parseLabels` in the shared module for the typed query. Its `extends` contract declares the error once. The successful path uses the shared flow `parse-label-selector`. Both products provide their own definition of the `client` role.
+Search for `parse-failure` in the two product files to compare the outcomes. Search for `parseLabels` in the shared module for the typed query. The action inherits the error from the `parse-selector` template with `extends: parse-selector`. The successful path uses the shared flow `parse-label-selector`. Both products provide their own definition of the `client` role.
 
 ## Check the example
 

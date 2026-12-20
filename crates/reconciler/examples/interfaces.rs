@@ -74,7 +74,7 @@ fn take_apis(doc: &mut Value) -> Result<(Value, Value)> {
     );
     Ok((catalog, wrappers))
 }
-const STUDY_FORMAT: &str = "idle-spec/0.1/interfaces-study";
+const STUDY_FORMAT: &str = "idle-spec/0.1.1/interfaces-study";
 
 fn sidecar(slug: &str, catalog: &Value, features: &Value) -> Result<Value> {
     let mut out = json!({"format":STUDY_FORMAT,"interfaces":{}});

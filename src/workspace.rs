@@ -1,7 +1,7 @@
 //! Workspace membership is explicit. Only selected declarations enter a product's indexes.
 use crate::{
-    Fields, Object, PRODUCT_FORMAT, Spec, WORKSPACE_FORMAT, grammar, local_path, parent,
-    read_entry, validation_error,
+    Fields, MODULE_FORMAT, Object, PRODUCT_FORMAT, Spec, WORKSPACE_FORMAT, check_template_location,
+    grammar, local_path, parent, read_entry, validation_error,
 };
 use anyhow::{Context, Result, bail, ensure};
 use serde_json::{Value, json};
@@ -22,7 +22,7 @@ impl Entry {
         match root["format"].as_str() {
             Some(WORKSPACE_FORMAT) => Ok(Self::Workspace(Workspace::resolve(root, parent(path))?)),
             Some(PRODUCT_FORMAT) => Ok(Self::Product(Box::new(Spec::resolve(root, parent(path))?))),
-            Some(crate::MODULE_FORMAT) => {
+            Some(MODULE_FORMAT) => {
                 bail!("Check this module through its {WORKSPACE_FORMAT} manifest")
             }
             _ => bail!("/format: expected {PRODUCT_FORMAT} or {WORKSPACE_FORMAT}"),
@@ -39,11 +39,17 @@ struct Member {
 /// A manifest with locally resolved members and reusable, syntax-checked modules.
 /// Compile one member at a time so a large workspace need not fit in memory.
 pub struct Workspace {
+    version: Option<String>,
     members: Vec<Member>,
     modules: Object,
 }
 
 impl Workspace {
+    /// Version of the manifest, independent of each member's version.
+    pub fn version(&self) -> Option<&str> {
+        self.version.as_deref()
+    }
+
     pub fn load(path: &Path) -> Result<Self> {
         Self::resolve(read_entry(path)?, parent(path))
     }
@@ -59,11 +65,16 @@ impl Workspace {
         for (id, part) in manifest["modules"].obj() {
             let file = part["file"].text();
             let module = read_entry(&local_path(directory, file)?)?;
-            MODULE
-                .validate(&module)
-                .map_err(|e| validation_error(&e))
+            check_template_location(&module)
+                .and_then(|()| MODULE.validate(&module).map_err(|e| validation_error(&e)))
                 .with_context(|| format!("module {id} in {file}"))?;
-            ensure!(module.obj().len() > 1, "Empty module {id} in {file}");
+            ensure!(
+                module
+                    .obj()
+                    .keys()
+                    .any(|k| !matches!(k.as_str(), "format" | "version")),
+                "Empty module {id} in {file}"
+            );
             modules.insert(id.clone(), module);
         }
         let mut members = Vec::new();
@@ -84,7 +95,12 @@ impl Workspace {
                 modules: selected,
             });
         }
-        Ok(Self { members, modules })
+        let version = manifest["version"].as_str().map(str::to_owned);
+        Ok(Self {
+            version,
+            members,
+            modules,
+        })
     }
 
     /// Product IDs and entry paths in declaration order.
@@ -123,7 +139,7 @@ fn declarations(target: &mut Value, source: &Value, group: &str) -> Result<()> {
 }
 
 fn merge(root: &mut Value, module: &Value) -> Result<()> {
-    for group in ["contracts", "features"] {
+    for group in ["features", "apis"] {
         declarations(root, module, group)?;
     }
     let Some(model) = module.get("model") else {
@@ -134,7 +150,14 @@ fn merge(root: &mut Value, module: &Value) -> Result<()> {
         .unwrap()
         .entry("model")
         .or_insert_with(|| json!({}));
-    for group in ["types", "services", "context", "sources", "notes"] {
+    for group in [
+        "types",
+        "action_templates",
+        "services",
+        "context",
+        "sources",
+        "notes",
+    ] {
         declarations(target, model, group)?;
     }
     if let Some(storage) = model.get("storage") {

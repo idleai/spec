@@ -1,9 +1,11 @@
 //! Compile an ordered product specification. File resolution is local to the package.
-mod contracts;
+mod action_templates;
+mod api;
 mod domain;
 mod graph;
 mod project;
 mod review;
+mod signature;
 mod surface;
 mod workspace;
 
@@ -38,6 +40,11 @@ pub struct Spec {
 }
 
 impl Spec {
+    /// Version assigned by the author of this product specification.
+    pub fn version(&self) -> Option<&str> {
+        self.source["version"].as_str()
+    }
+
     /// Portable source with all local documents embedded.
     pub fn state(&self) -> &Value {
         self.state.get_or_init(|| {
@@ -102,12 +109,13 @@ impl Spec {
     }
 
     fn compile(mut root: Value) -> Result<Self> {
-        let (mut view, actions, graph) = graph::index(&root)?;
+        let (mut view, mut actions, graph) = graph::index(&root)?;
         surface::index(&mut view, &root["platforms"], &actions)?;
         // Keep the large screen documents once until someone requests an export.
         // take() leaves the original key in place for ordered serialization.
         view["platforms"] = root["platforms"].take();
-        domain::validate(&view, &actions)?;
+        domain::validate(&mut view, &actions, graph.callees_first()?)?;
+        api::index(&root, &mut view, &mut actions)?;
         Ok(Self {
             source: root,
             state: OnceLock::new(),
@@ -159,7 +167,18 @@ fn grammar(rule: &str) -> jsonschema::Validator {
     validator(&schema).expect("embedded spec schema")
 }
 
+fn check_template_location(doc: &Value) -> Result<()> {
+    for path in ["/contracts", "/model/contracts", "/action_templates"] {
+        ensure!(
+            doc.pointer(path).is_none(),
+            "Move {path} to /model/action_templates"
+        );
+    }
+    Ok(())
+}
+
 fn shape(doc: &Value) -> Result<()> {
+    check_template_location(doc)?;
     static SCHEMA: LazyLock<jsonschema::Validator> = LazyLock::new(|| grammar("spec"));
     SCHEMA.validate(doc).map_err(|err| {
         if err.schema_path().as_str() == "/$defs/action/anyOf"

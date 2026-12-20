@@ -1,4 +1,4 @@
-format: idle-spec/0.1/product
+format: idle-spec/0.1.1/product
 
 product:
   name: pandas
@@ -6,29 +6,6 @@ product:
   roles:
     analyst: Selects, aligns and aggregates data to answer reporting questions.
     engineer: Builds repeatable imports, validates schemas and exchanges data with other systems.
-
-contracts:
-  nullableLogic:
-    kind: query
-    inputs: {mask: 'Truth[]', other: LogicalScalar}
-    result: 'Truth[]'
-    checks:
-      boolean-scalar:
-        when: A nullable Boolean mask is combined with a scalar using AND, OR or XOR.
-        expect: Accept a Python or NumPy Boolean or pd.NA (represented by null). Reject numbers
-          and strings with TypeError, even for an empty mask.
-        basis: proposed
-        links:
-          - code: https://github.com/pandas-dev/pandas/blob/d83b825eb8320af0bc7a7ba65df299a89f34ff87/pandas/core/arrays/boolean.py#L420-L430
-          - code: https://github.com/pandas-dev/pandas/blob/d83b825eb8320af0bc7a7ba65df299a89f34ff87/pandas/core/arraylike.py#L81-L87
-          - code: https://github.com/pandas-dev/pandas/blob/d83b825eb8320af0bc7a7ba65df299a89f34ff87/pandas/core/arraylike.py#L95-L101
-          - code: https://github.com/pandas-dev/pandas/blob/d83b825eb8320af0bc7a7ba65df299a89f34ff87/pandas/core/arraylike.py#L109-L115
-    errors: {TypeError: boolean-scalar}
-  frameTransform:
-    kind: query
-    allow: [analyst]
-    inputs: {frame: Frame}
-    result: Frame
 
 features:
   prepare-orders:

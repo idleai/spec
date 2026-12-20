@@ -6,7 +6,7 @@ use std::{fs, path::Path, process::Command};
 const K8S: &str = "workspaces/kubernetes/workspace.yaml";
 
 #[test]
-fn shared_contracts_and_typed_calls_survive_independent_exports() -> Result<()> {
+fn shared_action_templates_and_typed_calls_survive_independent_exports() -> Result<()> {
     let workspace = Workspace::load(Path::new(K8S))?;
     let cli = workspace.product("kubectl")?;
     let server = workspace.product("apiserver")?;
@@ -59,10 +59,81 @@ fn write(dir: &Path, file: &str, data: Value) -> Result<()> {
 }
 
 #[test]
+fn module_operations_resolve_in_each_product_and_keep_the_products_version() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let module = json!({
+        "format":spec::MODULE_FORMAT, "version":"module-5",
+        "model":{"action_templates":{
+            "read":{"kind":"query","result":"Title"},
+            "access":{"inputs":{"id":"Title"}}
+        }},
+        "apis":{"public":{"operations":{"get":{"perform":"readArticle","http":{
+            "method":"GET","path":"/article","responses":{"200":{"result":true}}
+        }}}}}
+    });
+    let manifest = json!({
+        "format":spec::WORKSPACE_FORMAT,"version":"manifest-3",
+        "modules":{"library":{"file":"library.yaml"}},
+        "products":{"reader":{"file":"main.yaml","modules":["library"]}}
+    });
+    let mut product = read_yaml(Path::new("tests/fixtures/reading-list/main.yaml"))?;
+    product["version"] = json!("1.7");
+    product["model"]["types"]["Title"] = json!({"type":"string"});
+    product["features"]["reading-list"]["flows"]["save-article"]["actions"]["readArticle"] =
+        json!({"extends":"read","with":["access"],"api":{"ref":"public/get"}});
+    write(dir.path(), "library.yaml", module)?;
+    write(dir.path(), "main.yaml", product.clone())?;
+    let workspace = Workspace::resolve(manifest, dir.path())?;
+    assert_eq!(workspace.version(), Some("manifest-3"));
+    let err = workspace
+        .product("reader")
+        .err()
+        .expect("unmapped inherited input");
+    assert!(format!("{err:#}").contains("Unmapped input id"));
+    product["features"]["reading-list"]["flows"]["save-article"]["actions"]["readArticle"]
+        .as_object_mut()
+        .unwrap()
+        .shift_remove("with");
+    write(dir.path(), "main.yaml", product.clone())?;
+    let spec = workspace.product("reader")?;
+    assert_eq!(spec.openapi("public")?["info"]["version"], "1.7");
+    assert_eq!(
+        spec.state()["model"]["action_templates"]["access"]["inputs"]["id"],
+        "Title"
+    );
+    assert_eq!(
+        Spec::resolve(spec.state().clone(), dir.path())?.view(),
+        spec.view()
+    );
+
+    product.as_object_mut().unwrap().shift_remove("version");
+    product["features"]["reading-list"]["flows"]["save-article"]["actions"]["readArticle"]
+        .as_object_mut()
+        .unwrap()
+        .shift_remove("api");
+    product["model"]["action_templates"] = json!({"read":{"kind":"query","result":"Title"}});
+    write(dir.path(), "main.yaml", product.clone())?;
+    let err = workspace
+        .product("reader")
+        .err()
+        .expect("shadowed action template");
+    assert!(format!("{err:#}").contains("Duplicate action_templates.read"));
+    product["model"]
+        .as_object_mut()
+        .unwrap()
+        .shift_remove("action_templates");
+    write(dir.path(), "main.yaml", product)?;
+    let spec = workspace.product("reader")?;
+    assert_eq!(spec.actions()["readArticle"]["api"]["ref"], "public/get");
+    assert_eq!(spec.openapi("public")?["info"]["version"], "unversioned");
+    Ok(())
+}
+
+#[test]
 fn all_three_document_kinds_require_the_exact_format_version() -> Result<()> {
-    assert_eq!(spec::PRODUCT_FORMAT, "idle-spec/0.1/product");
-    assert_eq!(spec::WORKSPACE_FORMAT, "idle-spec/0.1/workspace");
-    assert_eq!(spec::MODULE_FORMAT, "idle-spec/0.1/module");
+    assert_eq!(spec::PRODUCT_FORMAT, "idle-spec/0.1.1/product");
+    assert_eq!(spec::WORKSPACE_FORMAT, "idle-spec/0.1.1/workspace");
+    assert_eq!(spec::MODULE_FORMAT, "idle-spec/0.1.1/module");
 
     let tmp = tempfile::tempdir()?;
     let dir = tmp.path();
@@ -81,12 +152,13 @@ fn all_three_document_kinds_require_the_exact_format_version() -> Result<()> {
         spec::PRODUCT_FORMAT
     );
 
-    for prefix in ["spec", "idle-spec/0.2", "idle-spec/0.1.0"] {
+    for prefix in ["spec", "idle-spec/0.1", "idle-spec/0.2", "idle-spec/0.1.0"] {
         let mut old = product.clone();
         old["format"] = json!(format!("{prefix}/product"));
         assert!(Spec::resolve(old, dir).is_err());
         let mut old = manifest.clone();
         old["format"] = json!(format!("{prefix}/workspace"));
+        assert!(Workspace::resolve(old.clone(), dir).is_err());
         write(dir, "workspace.yaml", old)?;
         let error = Entry::load(&dir.join("workspace.yaml")).err().unwrap();
         assert!(error.to_string().contains(spec::WORKSPACE_FORMAT));
@@ -119,7 +191,7 @@ fn only_selected_modules_enter_a_product_and_its_platforms() -> Result<()> {
     write(
         dir,
         "identity.yaml",
-        json!({"format":"idle-spec/0.1/module","model":{
+        json!({"format":spec::MODULE_FORMAT,"model":{
             "types":{"Id":id,"Owner":{"type":"object","properties":{"id":{"$ref":"#/$defs/Id"}}}},
             "storage":{"resources":["Owner"], "keys":{"Owner":["id"]}}
         }}),
@@ -127,14 +199,14 @@ fn only_selected_modules_enter_a_product_and_its_platforms() -> Result<()> {
     write(
         dir,
         "separate.yaml",
-        json!({"format":"idle-spec/0.1/module","model":{"types":{"Id":false}}}),
+        json!({"format":spec::MODULE_FORMAT,"model":{"types":{"Id":false}}}),
     )?;
     fs::copy(
         "tests/fixtures/reading-list/main.yaml",
         dir.join("reader.yaml"),
     )?;
     let mut root = json!({
-        "format":"idle-spec/0.1/workspace",
+        "format":spec::WORKSPACE_FORMAT,
         "modules":{"identity":{"file":"identity.yaml"},"separate":{"file":"separate.yaml"}},
         "products":{
             "mobile":{"file":"mobile/main.yaml","modules":["identity"]},
@@ -197,7 +269,7 @@ fn workspace_paths_cannot_escape() -> Result<()> {
     write(
         tmp.path(),
         "part.yaml",
-        json!({"format":"idle-spec/0.1/module","model":{}}),
+        json!({"format":spec::MODULE_FORMAT,"model":{}}),
     )?;
     fs::copy(
         "tests/fixtures/reading-list/main.yaml",
@@ -205,7 +277,7 @@ fn workspace_paths_cannot_escape() -> Result<()> {
     )?;
     let reject = |path: &str| {
         let manifest = json!({
-            "format":"idle-spec/0.1/workspace", "products":{"app":{"file":"product.yaml"}},
+            "format":spec::WORKSPACE_FORMAT, "products":{"app":{"file":"product.yaml"}},
             "modules":{"outside":{"file":path}}
         });
         let err = Workspace::resolve(manifest, &dir)

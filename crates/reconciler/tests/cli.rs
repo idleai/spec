@@ -75,7 +75,7 @@ impl Fixture {
         ]);
         let rev = git(&["rev-parse", "HEAD"]);
         fs::write(files.join("items.go"), "edited working copy").unwrap();
-        let seed = json!({"format":"idle-spec/0.1/product","product":{"name":"Items","purpose":"Select items.","roles":{"user":"Chooses items."}},
+        let seed = json!({"format":spec::PRODUCT_FORMAT,"product":{"name":"Items","purpose":"Select items.","roles":{"user":"Chooses items."}},
             "features":{"existing":{"goal":"Choose.","flows":{"choose":{"as":"user","story":"Select a count.","checks":{"available":"Keep existing items."}}}}},
             "model":{"notes":{"revision":rev}}});
         fs::write(
@@ -180,6 +180,8 @@ fn mock_inference(
                 assert!(Instant::now() < deadline, "inference request missing");
                 thread::sleep(Duration::from_millis(10));
             };
+            // Windows inherits the listener's nonblocking mode on accepted sockets.
+            socket.set_nonblocking(false).unwrap();
             socket
                 .set_read_timeout(Some(Duration::from_secs(4)))
                 .unwrap();
@@ -264,7 +266,7 @@ fn typed_fixture() -> Fixture {
             "Item":{"type":"object","properties":{"key":{"$ref":"#/$defs/Id"},"reserved":{"type":"integer"}}}
         });
         doc["model"]["storage"] = json!({"resources":["Item"],"key":"key"});
-        doc["contracts"] = json!({
+        doc["model"]["action_templates"] = json!({
             "visible":{"inputs":{"count":"Count"},"note":"Private note."},
             "hidden":{"lock":true,"inputs":{"privateParam":"Count"}},
             "nested":{"with":["hidden"]}
@@ -470,12 +472,21 @@ fn typed_revisions_cannot_replace_the_case_and_declared_errors_have_no_export() 
 #[test]
 fn synthesis_corrects_an_overgeneralization_with_a_second_file_and_replays() {
     let f = quantity_fixture();
+    let links = json!([
+        {"url":"https://design.example/quantity","title":"Quantity selector"},
+        "https://issues.example/items/42"
+    ]);
+    edit(f.seed(), |doc| {
+        doc["features"]["existing"]["links"] = links.clone();
+    });
     let (base, server) = mock_inference(2, |i, payload| {
         let prompt = payload["messages"][1]["content"].as_str().unwrap();
         assert!(prompt.to_ascii_lowercase().contains("json"));
         assert!(prompt.contains("Select a count.") && prompt.contains("Keep existing items."));
         assert!(prompt.contains("pkg/items.go") && prompt.contains("pkg/orders.go"));
         assert!(!prompt.contains("Private reviewer context.") && !prompt.contains("Locked story."));
+        assert!(!prompt.contains("design.example") && !prompt.contains("issues.example"));
+        assert!(!prompt.contains("Quantity selector"));
         if i == 0 {
             let mut transcript = draft();
             transcript["id"] = json!("path");
@@ -525,6 +536,7 @@ fn synthesis_corrects_an_overgeneralization_with_a_second_file_and_replays() {
             .ends_with("pkg/orders.go#L4")
     );
     assert_eq!(flows["choose"]["note"], "Private reviewer context.");
+    assert_eq!(spec.state()["features"]["existing"]["links"], links);
     assert_eq!(
         flows["reserved"]["checks"],
         json!({"own":"Keep the reserved items."})
@@ -810,14 +822,14 @@ fn workspace_counts_overlapping_product_and_module_links_once() {
     }
     put(
         "shared.yaml",
-        &json!({"format":"idle-spec/0.1/module",
+        &json!({"format":spec::MODULE_FORMAT,
             "features":{"limit":{"goal":"Limit the count.","links":[{"code":format!("{base}#L3-L4")}],"uses":["choose"]}}
         }),
     );
     put(
         "workspace.yaml",
         &json!({
-            "format":"idle-spec/0.1/workspace","modules":{"shared":{"file":"shared.yaml"}},
+            "format":spec::WORKSPACE_FORMAT,"modules":{"shared":{"file":"shared.yaml"}},
             "products":{"a":{"file":"a.yaml","modules":["shared"]},"b":{"file":"b.yaml","modules":["shared"]}}
         }),
     );
@@ -1047,7 +1059,26 @@ fn a_note_survives_regeneration_without_freezing_the_flow_or_changing_the_search
 }
 
 #[test]
-fn locked_screen_and_contract_survive_seed_changes_and_conflicts_abort_without_writing() {
+fn feature_with_only_a_goal_and_links_survives_replay_and_compression() {
+    let f = Fixture::new().trace();
+    let draft = json!({"goal":"Review the count.","links":["https://design.example/items"]});
+    edit(f.seed(), |doc| {
+        doc["features"]["source.draft"] = draft.clone();
+    });
+    f.run(&["--offline"], 0);
+    assert_eq!(
+        Spec::load(&f.entry()).unwrap().state()["features"]["source.draft"],
+        draft
+    );
+    f.run(&["--verify"], 0);
+    f.run(&["compress"], 0);
+    f.run(&["expand", "--to", "restored"], 0);
+    let restored = f.dir.path().join("restored/docker-compose/main.yaml");
+    assert_eq!(fs::read(f.entry()).unwrap(), fs::read(restored).unwrap());
+}
+
+#[test]
+fn locked_screen_and_action_template_survive_seed_changes_and_conflicts_abort_without_writing() {
     let f = Fixture::new().trace();
     edit(f.seed(), |doc| {
         doc["platforms"]["web"]["document"] = json!({
@@ -1058,15 +1089,18 @@ fn locked_screen_and_contract_survive_seed_changes_and_conflicts_abort_without_w
                 "help":{"title":"Help","regions":[],"checks":[],"controls":[]}
             }
         });
-        doc["contracts"]["read"] = json!({"kind":"query","allow":["user"]});
+        doc["model"]["action_templates"]["read"] = json!({"kind":"query","allow":["user"]});
     });
     f.run(&["--offline"], 0);
     let before = edit(f.entry(), |doc| {
-        doc["contracts"]["read"]["lock"] = json!(true);
+        doc["model"]["action_templates"]["read"]["lock"] = json!(true);
         doc["platforms"]["web"]["document"]["screens"]["list"]["lock"] = json!(true);
     });
     edit(f.seed(), |doc| {
-        doc.as_object_mut().unwrap().shift_remove("contracts");
+        doc["model"]
+            .as_object_mut()
+            .unwrap()
+            .shift_remove("action_templates");
         let screens = &mut doc["platforms"]["web"]["document"]["screens"];
         screens["list"]["controls"][0]["label"] = json!("Pick");
         screens["help"]["title"] = json!("Support");
@@ -1080,7 +1114,19 @@ fn locked_screen_and_contract_survive_seed_changes_and_conflicts_abort_without_w
         before["platforms"]["web"]["document"]["screens"]["list"]
     );
     assert_eq!(screens["help"]["title"], "Support");
-    assert_eq!(saved["contracts"], before["contracts"]);
+    assert_eq!(
+        saved["model"]["action_templates"],
+        before["model"]["action_templates"]
+    );
+    edit(f.entry(), |doc| doc["version"] = json!("release-2"));
+    f.run(&["--offline"], 0);
+    f.run(&["--verify"], 0);
+    let saved = spec::read_yaml(&f.entry()).unwrap();
+    assert_eq!(saved["version"], "release-2");
+    assert_eq!(
+        saved["model"]["action_templates"],
+        before["model"]["action_templates"]
+    );
     edit(f.seed(), |doc| {
         doc["platforms"]["web"]["document"]["screens"]["list"]["lock"] = json!(true);
     });
@@ -1096,11 +1142,11 @@ fn workspace_seeds_resolve_modules_preserve_review_and_replay_for_another_profil
     fs::rename(checkout.join("docker-compose"), checkout.join("kubernetes")).unwrap();
     fs::write(
         root.join("examples/workspace.yaml"),
-        "format: idle-spec/0.1/workspace\nmodules:\n  shared: {file: shared.yaml}\nproducts:\n  kubernetes: {file: docker-compose/main.yaml, modules: [shared]}\n",
+        "format: idle-spec/0.1.1/workspace\nmodules:\n  shared: {file: shared.yaml}\nproducts:\n  kubernetes: {file: docker-compose/main.yaml, modules: [shared]}\n",
     ).unwrap();
     fs::write(
         root.join("examples/shared.yaml"),
-        "format: idle-spec/0.1/module\ncontracts:\n  shared: {kind: query, note: Human only, lock: true}\n",
+        "format: idle-spec/0.1.1/module\nmodel:\n  action_templates:\n    shared: {kind: query, note: Human only, lock: true}\n",
     )
     .unwrap();
     let run = |args: &[&str]| {
@@ -1118,8 +1164,9 @@ fn workspace_seeds_resolve_modules_preserve_review_and_replay_for_another_profil
     assert_eq!(report["publication"], "synthesis-v2");
     assert_eq!(report["strategy"], "decisions-v3");
     let product = Spec::load(&out.join("main.yaml")).unwrap();
-    assert_eq!(product.state()["contracts"]["shared"]["note"], "Human only");
-    assert_eq!(product.state()["contracts"]["shared"]["lock"], true);
+    let shared = &product.state()["model"]["action_templates"]["shared"];
+    assert_eq!(shared["note"], "Human only");
+    assert_eq!(shared["lock"], true);
     assert_exit(run(&["--verify"]), 3);
     assert_exit(run(&["--offline", "--project", "docker-compose"]), 1);
     fs::rename(

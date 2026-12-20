@@ -1,5 +1,5 @@
-//! Apply contract edits to frozen reconciler output and compare the compiled
-//! products. The Python experiment chooses candidate contracts, never the verdict.
+//! Apply action template edits to frozen reconciler output and compare the compiled
+//! products. The Python experiment chooses candidate templates, never the verdict.
 use anyhow::{Context, Result, ensure};
 use clap::Parser;
 use serde_json::{Value, json};
@@ -63,7 +63,10 @@ fn selectors(flow_id: &str, flow: &mut Value, plan: &Value) -> Result<()> {
 }
 
 fn apply(mut doc: Value, plan: &Value) -> Result<Value> {
-    ensure!(!doc.has("contracts"), "expected an unfactored spec");
+    ensure!(
+        !doc["model"].has("action_templates"),
+        "expected an unfactored spec"
+    );
     let mut count = 0;
     for group in doc["features"].as_object_mut().unwrap().values_mut() {
         let Some(flows) = group.get_mut("flows") else {
@@ -85,13 +88,8 @@ fn apply(mut doc: Value, plan: &Value) -> Result<Value> {
         }
     }
     ensure!(count == plan["actions"].obj().len(), "unmatched action ID");
-    if !plan["contracts"].obj().is_empty() {
-        let mut head =
-            json!({"format":doc["format"],"product":doc["product"],"contracts":plan["contracts"]});
-        head.as_object_mut()
-            .unwrap()
-            .append(doc.as_object_mut().unwrap());
-        doc = head;
+    if !plan["action_templates"].obj().is_empty() {
+        doc["model"]["action_templates"] = plan["action_templates"].clone();
     }
     Ok(doc)
 }

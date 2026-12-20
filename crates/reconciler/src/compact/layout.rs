@@ -184,7 +184,11 @@ fn extract(doc: &mut Value, positions: &mut Positions) -> Result<Vec<(String, Va
         .context("missing features")?;
     let mut feature_slots = Vec::new();
     for (i, (name, mut feature)) in std::mem::take(features).into_iter().enumerate() {
-        if name.starts_with("source.") && feature["lock"] != true && !feature.has("uses") {
+        if name.starts_with("source.")
+            && feature["lock"] != true
+            && !feature.has("uses")
+            && !feature.has("links")
+        {
             let keep_first = annotated(&feature) && !feature["flows"].obj().values().any(annotated);
             let flows = feature["flows"]
                 .as_object_mut()
