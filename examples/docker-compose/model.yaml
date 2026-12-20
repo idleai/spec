@@ -154,7 +154,7 @@ types:
       service: {$ref: '#/$defs/Name'}
       digest: {$ref: '#/$defs/ServiceDigest'}
 
-contracts:
+action_templates:
   cliQuery: {kind: query, result: ExitCode}
   cliCommand: {kind: command, result: ExitCode}
   invocation:

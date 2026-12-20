@@ -148,17 +148,17 @@ impl Coverage {
                 }
             }
         }
-        // An unused contract must not earn coverage. Count a shared rule once,
-        // including when a contract reaches it through more than one parent.
+        // Only referenced templates earn coverage. Count a shared rule once,
+        // including when a template reaches it through more than one parent.
         while let Some(id) = pending.pop() {
             if referenced.insert(id.text()) {
-                let contract = &doc["model"]["contracts"][id.text()];
-                pending.extend(contract.get("extends"));
-                pending.extend(contract["with"].items());
+                let template = &doc["model"]["action_templates"][id.text()];
+                pending.extend(template.get("extends"));
+                pending.extend(template["with"].items());
             }
         }
-        for (name, contract) in doc["model"]["contracts"].obj() {
-            for (id, check) in contract["checks"].obj() {
+        for (name, template) in doc["model"]["action_templates"].obj() {
+            for (id, check) in template["checks"].obj() {
                 if referenced.contains(name.as_str()) || selected.contains(id.as_str()) {
                     visit(check)?;
                 }
@@ -190,11 +190,11 @@ mod tests {
     use serde_json::json;
 
     #[test]
-    fn only_used_contracts_contribute_links() {
+    fn only_used_action_templates_contribute_links() {
         let files = Files::from([("a.c".to_owned(), File::new("a\nb\nc".into()))]);
         let base = "https://github.com/x/y/blob/abc/";
         let doc = json!({
-            "model":{"contracts":{
+            "model":{"action_templates":{
                 "read":{"with":["guard"]},
                 "guard":{"checks":{"allowed":{"links":[{"code":format!("{base}a.c#L2")}]}}},
                 "unused":{"checks":{"orphan":{"links":[{"code":format!("{base}a.c#L1")}]},

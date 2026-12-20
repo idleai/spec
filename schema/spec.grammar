@@ -1,329 +1,329 @@
-spec                  → "{" "format:" "idle-spec/0.1.1/product" version? "product:" product features apis? platforms? spec-model? "}"
-version               → "version:" single-line
-feature-entries       → id ":" feature feature-entries?
-features              → "features:" "{" feature-entries "}"
-apis                  → "apis:" api-groups
-platform-part-entries → platform-id ":" platform-part platform-part-entries?
-platforms             → "platforms:" "{" platform-part-entries? "}"
-spec-model            → "model:" model-source
+spec                    → "{" "format:" "idle-spec/0.1.1/product" version? "product:" product features apis? platforms? spec-model? "}"
+version                 → "version:" single-line
+feature-entries         → id ":" feature feature-entries?
+features                → "features:" "{" feature-entries "}"
+apis                    → "apis:" api-groups
+platform-part-entries   → platform-id ":" platform-part platform-part-entries?
+platforms               → "platforms:" "{" platform-part-entries? "}"
+spec-model              → "model:" model-source
 
-review                → lock? note?
-lock                  → "lock:" boolean
-note                  → "note:" plain-text
+review                  → lock? note?
+lock                    → "lock:" boolean
+note                    → "note:" plain-text
 
-product               → "{" review link-list? "name:" single-line "purpose:" plain-text roles id-field? revision? checks-field? "}"
-links                 → link links?
-link-list             → "links:" "[" links "]"
-roles-entries         → id ":" plain-text roles-entries?
-roles                 → "roles:" "{" roles-entries "}"
-id-field              → "id:" id
-revision              → "revision:" positive
-checks-field          → "checks:" checks
+product                 → "{" review link-list? "name:" single-line "purpose:" plain-text roles id-field? revision? checks-field? "}"
+links                   → link links?
+link-list               → "links:" "[" links "]"
+roles-entries           → id ":" plain-text roles-entries?
+roles                   → "roles:" "{" roles-entries "}"
+id-field                → "id:" id
+revision                → "revision:" positive
+checks-field            → "checks:" checks
 
-feature               → "{" review "goal:" plain-text feature-body platform-list? checks-field? "}"
-platform-ids          → platform-id platform-ids?
-platform-list         → "platforms:" "[" platform-ids "]"
+feature                 → "{" review "goal:" plain-text feature-body platform-list? checks-field? "}"
+platform-ids            → platform-id platform-ids?
+platform-list           → "platforms:" "[" platform-ids "]"
 
-feature-body          → flows uses? link-list?
-feature-body          → "uses:" ids link-list?
-feature-body          → link-list
-flow-entries          → id ":" flow flow-entries?
-flows                 → "flows:" "{" flow-entries "}"
-uses                  → "uses:" ids
+feature-body            → flows uses? link-list?
+feature-body            → "uses:" ids link-list?
+feature-body            → link-list
+flow-entries            → id ":" flow flow-entries?
+flows                   → "flows:" "{" flow-entries "}"
+uses                    → "uses:" ids
 
-flow                  → "{" review link-list? "as:" id "story:" plain-text inputs? exports errors? api? when? flow-service? platform-list? flow-body actions? "}"
-inputs                → "inputs:" parameters
-errors                → "errors:" failures
-api                   → "api:" exposure
-when                  → "when:" plain-text
-flow-service          → "service:" id
-action-entries        → id ":" action action-entries?
-actions               → "actions:" "{" action-entries "}"
+flow                    → "{" review link-list? "as:" id "story:" plain-text inputs? exports errors? api? when? flow-service? platform-list? flow-body actions? "}"
+inputs                  → "inputs:" parameters
+errors                  → "errors:" failures
+api                     → "api:" exposure
+when                    → "when:" plain-text
+flow-service            → "service:" id
+action-entries          → id ":" action action-entries?
+actions                 → "actions:" "{" action-entries "}"
 
-exports               → returns?
-exports               → outputs
-returns               → "returns:" id
-selection-entries     → id ":" selection selection-entries?
-outputs               → "outputs:" "{" selection-entries "}"
+exports                 → returns?
+exports                 → outputs
+returns                 → "returns:" id
+selection-entries       → id ":" selection selection-entries?
+outputs                 → "outputs:" "{" selection-entries "}"
 
-flow-body             → step-list checks-field?
-flow-body             → "checks:" checks
-steps                 → step steps?
-step-list             → "steps:" "[" steps "]"
+flow-body               → step-list checks-field?
+flow-body               → "checks:" checks
+steps                   → step steps?
+step-list               → "steps:" "[" steps "]"
 
-step                  → "{" id ":" step-body "}"
-step-body             → plain-text | structured-step
-structured-step       → "{" link-list? as? when? instruction "}"
-as                    → "as:" id
+step                    → "{" id ":" step-body "}"
+step-body               → plain-text | structured-step
+structured-step         → "{" link-list? as? when? instruction "}"
+as                      → "as:" id
 
-instruction           → "perform:" id instruction-inputs? expect? intent?
-instruction           → "use:" id instruction-inputs? expect? intent?
-instruction           → "intent:" plain-text
-instruction-inputs    → "inputs:" arguments
-expect                → "expect:" expectation
-intent                → "intent:" plain-text
+instruction             → "perform:" id instruction-inputs? expect? intent?
+instruction             → "use:" id instruction-inputs? expect? intent?
+instruction             → "intent:" plain-text
+instruction-inputs      → "inputs:" arguments
+expect                  → "expect:" expectation
+intent                  → "intent:" plain-text
 
-parameters            → "{" parameter-entries? "}"
-parameter-entries     → id ":" parameter parameter-entries?
+parameters              → "{" parameter-entries? "}"
+parameter-entries       → id ":" parameter parameter-entries?
 
-parameter             → type-name
-parameter             → "{" "type:" type-name "required:" boolean "}"
+parameter               → type-name
+parameter               → "{" "type:" type-name "required:" boolean "}"
 
-arguments             → "{" argument-entries "}"
-argument-entries      → id ":" argument argument-entries?
+arguments               → "{" argument-entries "}"
+argument-entries        → id ":" argument argument-entries?
 
-argument              → selection
-argument              → "{" "value:" value "}"
+argument                → selection
+argument                → "{" "value:" value "}"
 
-selection             → input-ref
-selection             → "{" "step:" id path? "}"
-path                  → "path:" pointer
+selection               → input-ref
+selection               → "{" "step:" id path? "}"
+path                    → "path:" pointer
 
-input-ref             → "{" "input:" id path? "}"
-pointer               → /^(\/([^~\/]|~[01])*)*$/
-expectation           → "{" "result:" value "}"
-expectation           → "{" "error:" id payload? "}"
-expectation           → "{" "check:" id "}"
-expectation           → "{" "success:" boolean "}"
-payload               → "payload:" value
+input-ref               → "{" "input:" id path? "}"
+pointer                 → /^(\/([^~\/]|~[01])*)*$/
+expectation             → "{" "result:" value "}"
+expectation             → "{" "error:" id payload? "}"
+expectation             → "{" "check:" id "}"
+expectation             → "{" "success:" boolean "}"
+payload                 → "payload:" value
 
-failures              → "{" failure-entries? "}"
-failure-entries       → id ":" failure failure-entries?
+failures                → "{" failure-entries? "}"
+failure-entries         → id ":" failure failure-entries?
 
-failure               → id
-failure               → "{" "check:" id "type:" type-name "}"
+failure                 → id
+failure                 → "{" "check:" id "type:" type-name "}"
 
-link                  → url
-link                  → "{" "url:" url title? "}"
-link                  → "{" "code:" url "}"
-link                  → "{" "test:" url "}"
-title                 → "title:" single-line
+link                    → url
+link                    → "{" "url:" url title? "}"
+link                    → "{" "code:" url "}"
+link                    → "{" "test:" url "}"
+title                   → "title:" single-line
 
-checks                → "{" check-entries "}"
-check-entries         → id ":" check check-entries?
+checks                  → "{" check-entries "}"
+check-entries           → id ":" check check-entries?
 
-check                 → plain-text | structured-check
-structured-check      → "{" link-list? "expect:" plain-text when? basis-field? metric? "}"
-basis-field           → "basis:" basis
-metric                → "metric:" object
+check                   → plain-text | structured-check
+structured-check        → "{" link-list? "expect:" plain-text when? basis-field? metric? "}"
+basis-field             → "basis:" basis
+metric                  → "metric:" object
 
-basis                 → "observed" | "documented" | "proposed"
-action-kind           → "query" | "command"
-contract              → "{" review extends? with? kind? result? allow? contract-service? inputs? checks-field? errors? "}"
-extends               → "extends:" id
-with                  → "with:" ids
-kind                  → "kind:" action-kind
-result                → "result:" type-name
-allow                 → "allow:" ids
-contract-service      → "service:" id
+basis                   → "observed" | "documented" | "proposed"
+action-kind             → "query" | "command"
+action-template         → "{" review extends? with? kind? result? allow? action-template-service? inputs? checks-field? errors? "}"
+extends                 → "extends:" id
+with                    → "with:" ids
+kind                    → "kind:" action-kind
+result                  → "result:" type-name
+allow                   → "allow:" ids
+action-template-service → "service:" id
 
-action                → "{" signature "kind:" "query" "result:" type-name empty-changes? "}"
-action                → "{" signature "kind:" "command" "result:" type-name change-list? "}"
-action                → "{" signature "extends:" id kind? result? change-list? "}"
-empty-changes         → "changes:" "[" "]"
-changes               → change changes?
-change-list           → "changes:" "[" changes? "]"
+action                  → "{" signature "kind:" "query" "result:" type-name empty-changes? "}"
+action                  → "{" signature "kind:" "command" "result:" type-name change-list? "}"
+action                  → "{" signature "extends:" id kind? result? change-list? "}"
+empty-changes           → "changes:" "[" "]"
+changes                 → change changes?
+change-list             → "changes:" "[" changes? "]"
 
-signature             → with? link-list? allow? inputs? signature-service? check-list? errors? api?
-signature-service     → "service:" id
-id-items              → id id-items?
-check-list            → "checks:" "[" id-items? "]"
+signature               → with? link-list? allow? inputs? signature-service? check-list? errors? api?
+signature-service       → "service:" id
+id-items                → id id-items?
+check-list              → "checks:" "[" id-items? "]"
 
-exposure              → api-binding | "[" api-bindings "]"
-api-bindings          → api-binding api-bindings?
+exposure                → api-binding | "[" api-bindings "]"
+api-bindings            → api-binding api-bindings?
 
-api-binding           → "{" "ref:" operation-ref "}"
-api-binding           → "{" group? id-field? "http:" http "}"
-group                 → "group:" id
+api-binding             → "{" "ref:" operation-ref "}"
+api-binding             → "{" group? id-field? "http:" http "}"
+group                   → "group:" id
 
-operation-ref         → /[a-zA-Z0-9_][a-zA-Z0-9_.-]*\/[a-zA-Z0-9_][a-zA-Z0-9_.-]*/
-api-groups            → "{" api-group-entries "}"
-api-group-entries     → id ":" api-group api-group-entries?
+operation-ref           → /[a-zA-Z0-9_][a-zA-Z0-9_.-]*\/[a-zA-Z0-9_][a-zA-Z0-9_.-]*/
+api-groups              → "{" api-group-entries "}"
+api-group-entries       → id ":" api-group api-group-entries?
 
-api-group             → "{" title? version? operations? "}"
-operation-entries     → id ":" operation operation-entries?
-operations            → "operations:" "{" operation-entries "}"
+api-group               → "{" title? version? operations? "}"
+operation-entries       → id ":" operation operation-entries?
+operations              → "operations:" "{" operation-entries "}"
 
-operation             → "{" operation-target "http:" http "}"
-operation-target      → perform?
-operation-target      → "use:" id
-perform               → "perform:" id
+operation               → "{" operation-target "http:" http "}"
+operation-target        → perform?
+operation-target        → "use:" id
+perform                 → "perform:" id
 
-http                  → "{" "method:" http-method "path:" http-path http-parameters? body? responses "}"
-http-input-entries    → id ":" http-input http-input-entries?
-http-parameters       → "parameters:" "{" http-input-entries "}"
-body                  → "body:" id
-http-response-entries → http-status ":" http-response http-response-entries?
-responses             → "responses:" "{" http-response-entries "}"
+http                    → "{" "method:" http-method "path:" http-path http-parameters? body? responses "}"
+http-input-entries      → id ":" http-input http-input-entries?
+http-parameters         → "parameters:" "{" http-input-entries "}"
+body                    → "body:" id
+http-response-entries   → http-status ":" http-response http-response-entries?
+responses               → "responses:" "{" http-response-entries "}"
 
-http-method           → "GET" | "POST" | "PUT" | "PATCH" | "DELETE" | "HEAD" | "OPTIONS" | "TRACE"
-http-path             → /\/([a-zA-Z0-9._~!$&'()*+,;=:@\/{}-]|%[0-9a-fA-F]{2})*/
-http-input            → "{" "in:" http-input-in name? "}"
-http-input-in         → "path" | "query" | "header" | "cookie" | "body"
-name                  → "name:" single-line
+http-method             → "GET" | "POST" | "PUT" | "PATCH" | "DELETE" | "HEAD" | "OPTIONS" | "TRACE"
+http-path               → /\/([a-zA-Z0-9._~!$&'()*+,;=:@\/{}-]|%[0-9a-fA-F]{2})*/
+http-input              → "{" "in:" http-input-in name? "}"
+http-input-in           → "path" | "query" | "header" | "cookie" | "body"
+name                    → "name:" single-line
 
-http-status           → /[1-5][0-9]{2}|default/
-http-response         → "{" "result:" boolean "}"
-http-response         → "{" "error:" id "}"
+http-status             → /[1-5][0-9]{2}|default/
+http-response           → "{" "result:" boolean "}"
+http-response           → "{" "error:" id "}"
 
-target                → input-ref
-target                → "{" keys "}"
-input-ref-entries     → id ":" input-ref input-ref-entries?
-keys                  → "keys:" "{" input-ref-entries "}"
+target                  → input-ref
+target                  → "{" keys "}"
+input-ref-entries       → id ":" input-ref input-ref-entries?
+keys                    → "keys:" "{" input-ref-entries "}"
 
-change                → "{" link-list? "entity:" id target-field? effect when? "}"
-target-field          → "target:" target
+change                  → "{" link-list? "entity:" id target-field? effect when? "}"
+target-field            → "target:" target
 
-effect                → field? "from:" value "to:" value
-effect                → "field:" id "set:" input-ref
-effect                → "field:" id "increment:" input-ref
-effect                → "field:" id "decrement:" input-ref
-effect                → "field:" id "add:" input-ref
-effect                → "field:" id "remove:" input-ref
-field                 → "field:" id
+effect                  → field? "from:" value "to:" value
+effect                  → "field:" id "set:" input-ref
+effect                  → "field:" id "increment:" input-ref
+effect                  → "field:" id "decrement:" input-ref
+effect                  → "field:" id "add:" input-ref
+effect                  → "field:" id "remove:" input-ref
+field                   → "field:" id
 
-workspace             → "{" "format:" "idle-spec/0.1.1/workspace" version? modules? products "}"
-modules-item          → "{" "file:" plain-text "}"
-modules-item-entries  → id ":" modules-item modules-item-entries?
-modules               → "modules:" "{" modules-item-entries "}"
-member-entries        → id ":" member member-entries?
-products              → "products:" "{" member-entries "}"
+workspace               → "{" "format:" "idle-spec/0.1.1/workspace" version? modules? products "}"
+modules-item            → "{" "file:" plain-text "}"
+modules-item-entries    → id ":" modules-item modules-item-entries?
+modules                 → "modules:" "{" modules-item-entries "}"
+member-entries          → id ":" member member-entries?
+products                → "products:" "{" member-entries "}"
 
-member                → "{" "file:" plain-text member-modules? "}"
-member-modules        → "modules:" ids
+member                  → "{" "file:" plain-text member-modules? "}"
+member-modules          → "modules:" ids
 
-module                → "{" "format:" "idle-spec/0.1.1/module" version? features? apis? model-field? "}"
-model-field           → "model:" model
+module                  → "{" "format:" "idle-spec/0.1.1/module" version? features? apis? model-field? "}"
+model-field             → "model:" model
 
-model-source          → model
-model-source          → "{" "file:" plain-text "}"
+model-source            → model
+model-source            → "{" "file:" plain-text "}"
 
-platform-part         → "{" platform-source view-format-field? "}"
-view-format-field     → "view_format:" view-format
+platform-part           → "{" platform-source view-format-field? "}"
+view-format-field       → "view_format:" view-format
 
-platform-source       → "file:" plain-text
-platform-source       → "document:" platform
+platform-source         → "file:" plain-text
+platform-source         → "document:" platform
 
-view-format           → "html" | "swiftui" | "json"
-model                 → "{" types? contracts? storage-field? services? context? sources? notes? "}"
-domain-schema-entries → id ":" domain-schema domain-schema-entries?
-types                 → "types:" "{" domain-schema-entries? "}"
-contract-entries      → id ":" contract contract-entries?
-contracts             → "contracts:" "{" contract-entries "}"
-storage-field         → "storage:" storage
-service-entries       → id ":" service service-entries?
-services              → "services:" "{" service-entries? "}"
-slot-entries          → id ":" slot slot-entries?
-context               → "context:" "{" slot-entries? "}"
-source-entries        → id ":" source source-entries?
-sources               → "sources:" "{" source-entries? "}"
-notes                 → "notes:" object
+view-format             → "html" | "swiftui" | "json"
+model                   → "{" types? action-templates? storage-field? services? context? sources? notes? "}"
+domain-schema-entries   → id ":" domain-schema domain-schema-entries?
+types                   → "types:" "{" domain-schema-entries? "}"
+action-template-entries → id ":" action-template action-template-entries?
+action-templates        → "action_templates:" "{" action-template-entries "}"
+storage-field           → "storage:" storage
+service-entries         → id ":" service service-entries?
+services                → "services:" "{" service-entries? "}"
+slot-entries            → id ":" slot slot-entries?
+context                 → "context:" "{" slot-entries? "}"
+source-entries          → id ":" source source-entries?
+sources                 → "sources:" "{" source-entries? "}"
+notes                   → "notes:" object
 
-domain-schema         → object | boolean
-storage               → "{" resource-list partition? key? storage-keys? relationship-list? "}"
-resource-list         → "resources:" "[" id-items? "]"
-partition             → "partition:" plain-text
-key                   → "key:" id
-id-entries            → id ":" ids id-entries?
-storage-keys          → "keys:" "{" id-entries? "}"
-relationships         → relationship relationships?
-relationship-list     → "relationships:" "[" relationships? "]"
+domain-schema           → object | boolean
+storage                 → "{" resource-list partition? key? storage-keys? relationship-list? "}"
+resource-list           → "resources:" "[" id-items? "]"
+partition               → "partition:" plain-text
+key                     → "key:" id
+id-entries              → id ":" ids id-entries?
+storage-keys            → "keys:" "{" id-entries? "}"
+relationships           → relationship relationships?
+relationship-list       → "relationships:" "[" relationships? "]"
 
-relationship          → "{" "child:" id "field:" id "parent:" id "key:" id "}"
-service               → plain-text
-service               → "{" "responsibility:" plain-text "}"
+relationship            → "{" "child:" id "field:" id "parent:" id "key:" id "}"
+service                 → plain-text
+service                 → "{" "responsibility:" plain-text "}"
 
-slot                  → "{" "type:" type-name supplied-by? "}"
-supplied-by           → "supplied_by:" plain-text
+slot                    → "{" "type:" type-name supplied-by? "}"
+supplied-by             → "supplied_by:" plain-text
 
-source                → "{" "title:" plain-text "supports:" ids basis-field? url-field? publisher? checked? locator? source-kind? scope? "}"
-url-field             → "url:" url
-publisher             → "publisher:" plain-text
-checked               → "checked:" date
-locator               → "locator:" plain-text
-source-kind           → "kind:" plain-text
-scope                 → "scope:" plain-text
+source                  → "{" "title:" plain-text "supports:" ids basis-field? url-field? publisher? checked? locator? source-kind? scope? "}"
+url-field               → "url:" url
+publisher               → "publisher:" plain-text
+checked                 → "checked:" date
+locator                 → "locator:" plain-text
+source-kind             → "kind:" plain-text
+scope                   → "scope:" plain-text
 
-platform              → "{" link-list? "platform:" platform-id platform-flows screens listing? coverage? releases? "}"
-trace-entries         → id ":" trace trace-entries?
-platform-flows        → "flows:" "{" trace-entries? "}"
-screen-entries        → screen-id ":" screen screen-entries?
-screens               → "screens:" "{" screen-entries? "}"
-listing               → "listing:" url
-coverage              → "coverage:" object
-releases-entries      → id ":" object releases-entries?
-releases              → "releases:" "{" releases-entries? "}"
+platform                → "{" link-list? "platform:" platform-id platform-flows screens listing? coverage? releases? "}"
+trace-entries           → id ":" trace trace-entries?
+platform-flows          → "flows:" "{" trace-entries? "}"
+screen-entries          → screen-id ":" screen screen-entries?
+screens                 → "screens:" "{" screen-entries? "}"
+listing                 → "listing:" url
+coverage                → "coverage:" object
+releases-entries        → id ":" object releases-entries?
+releases                → "releases:" "{" releases-entries? "}"
 
-trace                 → "{" link-list? "title:" plain-text visit-list implements? release? source-id? source-url? evidence-notes? "}"
-visits                → visit visits?
-visit-list            → "visits:" "[" entry-visit visits? "]"
-anchor-entries        → id ":" anchors anchor-entries?
-implements            → "implements:" "{" anchor-entries? "}"
-release               → "release:" id
-source-id             → "source_id:" id
-source-url            → "source_url:" url
-evidence-notes        → "evidence_notes:" object
+trace                   → "{" link-list? "title:" plain-text visit-list implements? release? source-id? source-url? evidence-notes? "}"
+visits                  → visit visits?
+visit-list              → "visits:" "[" entry-visit visits? "]"
+anchor-entries          → id ":" anchors anchor-entries?
+implements              → "implements:" "{" anchor-entries? "}"
+release                 → "release:" id
+source-id               → "source_id:" id
+source-url              → "source_url:" url
+evidence-notes          → "evidence_notes:" object
 
-anchors               → "{" positive-entries "}"
-positive-entries      → id ":" positive positive-entries?
+anchors                 → "{" positive-entries "}"
+positive-entries        → id ":" positive positive-entries?
 
-entry-visit           → "{" "screen:" screen-id "}"
-visit                 → "{" "screen:" screen-id "via:" transition "}"
-transition            → "{" "kind:" "control" "control:" id "}"
-transition            → "{" "kind:" transition-kind "}"
-transition-kind       → "unresolved-hotspot" | "sequence-only"
+entry-visit             → "{" "screen:" screen-id "}"
+visit                   → "{" "screen:" screen-id "via:" transition "}"
+transition              → "{" "kind:" "control" "control:" id "}"
+transition              → "{" "kind:" transition-kind "}"
+transition-kind         → "unresolved-hotspot" | "sequence-only"
 
-screen                → "{" review link-list? "title:" plain-text region-list control-list screen-check-list actor? intent? state? unknown-list? evidence-field? binding-list? "}"
-regions               → region regions?
-region-list           → "regions:" "[" regions? "]"
-controls              → control controls?
-control-list          → "controls:" "[" controls? "]"
-inspections           → inspection inspections?
-screen-check-list     → "checks:" "[" inspections? "]"
-actor                 → "actor:" plain-text
-state                 → "state:" plain-text
-plain-text-items      → plain-text plain-text-items?
-unknown-list          → "unknowns:" "[" plain-text-items? "]"
-evidence-field        → "evidence:" evidence
-bindings              → binding bindings?
-binding-list          → "bindings:" "[" bindings? "]"
+screen                  → "{" review link-list? "title:" plain-text region-list control-list screen-check-list actor? intent? state? unknown-list? evidence-field? binding-list? "}"
+regions                 → region regions?
+region-list             → "regions:" "[" regions? "]"
+controls                → control controls?
+control-list            → "controls:" "[" controls? "]"
+inspections             → inspection inspections?
+screen-check-list       → "checks:" "[" inspections? "]"
+actor                   → "actor:" plain-text
+state                   → "state:" plain-text
+plain-text-items        → plain-text plain-text-items?
+unknown-list            → "unknowns:" "[" plain-text-items? "]"
+evidence-field          → "evidence:" evidence
+bindings                → binding bindings?
+binding-list            → "bindings:" "[" bindings? "]"
 
-region                → "{" link-list? "id:" id "name:" plain-text "parent:" id bounds? placement? contents? "}"
-region-bounds         → "null" | "[" percent percent percent percent "]"
-bounds                → "bounds:" region-bounds
-placement             → "placement:" plain-text
-contents              → "contents:" plain-text
+region                  → "{" link-list? "id:" id "name:" plain-text "parent:" id bounds? placement? contents? "}"
+region-bounds           → "null" | "[" percent percent percent percent "]"
+bounds                  → "bounds:" region-bounds
+placement               → "placement:" plain-text
+contents                → "contents:" plain-text
 
-control               → "{" link-list? "id:" id "role:" plain-text "region:" id "label:" plain-text placement? appearance? control-value? control-action? "}"
-appearance            → "appearance:" plain-text
-control-value         → "value:" nullable-string
-control-action        → "action:" plain-text
+control                 → "{" link-list? "id:" id "role:" plain-text "region:" id "label:" plain-text placement? appearance? control-value? control-action? "}"
+appearance              → "appearance:" plain-text
+control-value           → "value:" nullable-string
+control-action          → "action:" plain-text
 
-inspection            → "{" link-list? "ref:" id "given:" plain-text "probe:" plain-text "expect:" plain-text "}"
-evidence              → "{" "url:" url "release:" id "checked:" date "}"
-binding               → "{" link-list? "action:" id binding-control? binding-inputs? "}"
-binding-control       → "control:" id
-id-pairs              → id ":" id id-pairs?
-binding-inputs        → "inputs:" "{" id-pairs? "}"
+inspection              → "{" link-list? "ref:" id "given:" plain-text "probe:" plain-text "expect:" plain-text "}"
+evidence                → "{" "url:" url "release:" id "checked:" date "}"
+binding                 → "{" link-list? "action:" id binding-control? binding-inputs? "}"
+binding-control         → "control:" id
+id-pairs                → id ":" id id-pairs?
+binding-inputs          → "inputs:" "{" id-pairs? "}"
 
-ids                   → "[" id-items "]"
-id                    → /[a-zA-Z0-9_][a-zA-Z0-9_.-]*/
-platform-id           → /[a-z][a-z0-9]*(-[a-z0-9]+)*/
-screen-id             → /[a-z0-9]+(-[a-z0-9]+)*/
-type-name             → /[a-zA-Z0-9_][a-zA-Z0-9_.-]*(\[\])?/
-positive              → /[1-9][0-9]*/
-percent               → 0…100
-nullable-string       → string | "null"
-plain-text            → /[\s\S]*\S[\s\S]*/
-single-line           → /[^\r\n]*\S[^\r\n]*/
-date                  → /[0-9]{4}-[0-9]{2}-[0-9]{2}/
-url                   → /https?:\/\/([^\/?#@\s]*@)?[^\/:?#@\s][^\/?#@\s]*([\/?#].*)?/
-object                → "{" members? "}"
-members               → string ":" value members?
+ids                     → "[" id-items "]"
+id                      → /[a-zA-Z0-9_][a-zA-Z0-9_.-]*/
+platform-id             → /[a-z][a-z0-9]*(-[a-z0-9]+)*/
+screen-id               → /[a-z0-9]+(-[a-z0-9]+)*/
+type-name               → /[a-zA-Z0-9_][a-zA-Z0-9_.-]*(\[\])?/
+positive                → /[1-9][0-9]*/
+percent                 → 0…100
+nullable-string         → string | "null"
+plain-text              → /[\s\S]*\S[\s\S]*/
+single-line             → /[^\r\n]*\S[^\r\n]*/
+date                    → /[0-9]{4}-[0-9]{2}-[0-9]{2}/
+url                     → /https?:\/\/([^\/?#@\s]*@)?[^\/:?#@\s][^\/?#@\s]*([\/?#].*)?/
+object                  → "{" members? "}"
+members                 → string ":" value members?
 
-value                 → object | array | string | number | boolean | "null"
-array                 → "[" values? "]"
-values                → value values?
-boolean               → "true" | "false"
-number                → /-?(0|[1-9][0-9]*)(\.[0-9]+)?([eE][+-]?[0-9]+)?/
-string                → /[\s\S]*/
+value                   → object | array | string | number | boolean | "null"
+array                   → "[" values? "]"
+values                  → value values?
+boolean                 → "true" | "false"
+number                  → /-?(0|[1-9][0-9]*)(\.[0-9]+)?([eE][+-]?[0-9]+)?/
+string                  → /[\s\S]*/

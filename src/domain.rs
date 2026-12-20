@@ -204,7 +204,7 @@ pub(super) fn validate<'a>(
 ) -> Result<()> {
     let types = Types::new(&view["types"])?;
     for owner in actions.obj().values().chain(view["flows"].obj().values()) {
-        for ty in crate::contracts::signature_types(owner) {
+        for ty in crate::signature::types(owner) {
             types.check_type(ty.text())?;
         }
     }

@@ -27,8 +27,8 @@ pub fn protected_paths(doc: &Value) -> Vec<String> {
         false
     };
     inspect(&doc["product"], "/product");
-    for (id, contract) in doc["model"]["contracts"].obj() {
-        inspect(contract, &format!("/model/contracts/{id}"));
+    for (id, template) in doc["model"]["action_templates"].obj() {
+        inspect(template, &format!("/model/action_templates/{id}"));
     }
     for (id, feature) in doc["features"].obj() {
         let path = format!("/features/{id}");

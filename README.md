@@ -6,7 +6,7 @@
 
 The format is **`idle-spec/0.1.1`**. Use `format` to identify the grammar and document kind. Set the optional top-level `version` yourself when you publish a revision of your spec. [Format version](FORMAT.md#format-version)
 
-In `main.yaml`, flows describe what each role does and define the actions that read or change state. An optional shared model defines types, action contracts, storage, services, context and sources. Write these fields under `model` or point to a separate file with `model: {file: model.yaml}`. [Shared model](FORMAT.md#shared-model)
+In `main.yaml`, flows describe what each role does and define the actions that read or change state. An optional shared model defines types, [action templates](FORMAT.md#action-templates), storage, services, context and sources. Write these fields under `model` or point to a separate file with `model: {file: model.yaml}`. [Shared model](FORMAT.md#shared-model)
 
 The CLI checks structure, references, permissions and types without running the product. The [Rust library](src/lib.rs) also traces dependencies and exports self-contained packages.
 
@@ -46,7 +46,7 @@ Check it with stable Rust 1.89 or later and a native linker.
 cargo run --locked -- check my-matchday
 ```
 
-This first draft has one feature, one flow and no actions. In the tutorial you’ll add the match clock, typed reads, shared contracts, a command for the score feed, a two-screen web journey and an HTTP API. [Continue the tutorial](tutorial/README.md#2-decide-what-a-score-must-tell-you) · [Finished spec](tutorial/matchday/main.yaml)
+This first draft has one feature, one flow and no actions. In the tutorial you’ll add the match clock, typed reads, action templates, a command for the score feed, a two-screen web journey and an HTTP API. [Continue the tutorial](tutorial/README.md#2-decide-what-a-score-must-tell-you) · [Finished spec](tutorial/matchday/main.yaml)
 
 ```sh
 cargo run --locked -- check tutorial/matchday

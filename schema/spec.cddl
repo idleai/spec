@@ -155,10 +155,10 @@ basis = "observed" / "documented" / "proposed"
 
 action-kind = "query" / "command"
 
-; Use 'extends' for one parent signature and 'with' for independent groups of inputs,
-; checks and errors. A contract's checks apply to every action that includes it.
+; Actions and action templates can use 'extends' for one parent template and
+; 'with' for groups of inputs, checks and errors. Flows call concrete actions.
 ; e.g. {kind: query, inputs: {key: Key}, allow: [client]}
-contract = {
+action-template = {
   review,
   ? extends: id,
   ? with: ids,
@@ -302,11 +302,11 @@ view-format = "html" / "swiftui" / "json"
 
 ; Shared model
 
-; Define the types, storage, services and data shared by flows and screens.
+; Define shared types, action templates, storage, services and other product data.
 ; e.g. Eventbrite’s model.yaml defines Order, Ticket and the settlement service.
 model = {
   ? types: {* id => domain-schema},
-  ? contracts: {+ id => contract},
+  ? action_templates: {+ id => action-template},
   ? storage: storage,
   ? services: {* id => service},
   ? context: {* id => slot},

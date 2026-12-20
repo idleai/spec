@@ -5,7 +5,7 @@ model:
     LabelSelector:
       type: array
       items: {type: object, required: [key, operator]}
-  contracts:
+  action_templates:
     parse-selector:
       kind: query
       inputs: {text: SelectorText}

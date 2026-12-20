@@ -207,7 +207,7 @@ types:
       tracking: {$ref: '#/$defs/TrackingRecord'}
       directories: {type: array, items: {$ref: '#/$defs/Id'}}
 
-contracts:
+action_templates:
   statusCondition:
     kind: query
     allow: [runner]

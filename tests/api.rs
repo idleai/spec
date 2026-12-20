@@ -57,7 +57,7 @@ model:
     Id: {type: string, minLength: 1}
     Title: {type: string}
     Problem: {type: object, required: [message], properties: {message: {type: string}}}
-  contracts:
+  action_templates:
     readable:
       kind: query
       inputs: {id: {type: Id, required: true}}
@@ -80,14 +80,14 @@ fn reject(mut doc: Value, path: &str, value: Value, expected: &str) {
 }
 
 #[test]
-fn shared_route_resolves_through_a_contract_and_keeps_both_check_mappings() -> Result<()> {
+fn shared_route_resolves_through_an_action_template_and_keeps_both_check_mappings() -> Result<()> {
     let spec = compile(catalog())?;
     assert_eq!(spec.version(), Some("2026.05-preview.3"));
     assert_eq!(spec.view()["version"], spec.state()["version"]);
     assert_eq!(spec.state()["product"]["revision"], 7);
     assert_eq!(
         spec::protected_paths(spec.state()),
-        ["/version", "/model/contracts/readable/note"]
+        ["/version", "/model/action_templates/readable/note"]
     );
     let op = &spec.apis()["books.v1"]["operations"]["title.read"];
     assert_eq!(op["targets"][0]["errors"]["missing"], "hidden");
@@ -213,7 +213,6 @@ fn validation_rejects_disconnected_or_inconsistent_exposures() {
     let flow = "/features/catalog/flows/title";
     reject(catalog(), "/version", json!(1.2), "/version");
     reject(catalog(), "/version", json!("  "), "/version");
-    reject(catalog(), "/contracts", json!({}), "model/contracts");
     reject(
         catalog(),
         &format!("{flow}/api"),
@@ -228,7 +227,7 @@ fn validation_rejects_disconnected_or_inconsistent_exposures() {
     );
     reject(
         catalog(),
-        "/model/contracts/readable/inputs/id/required",
+        "/model/action_templates/readable/inputs/id/required",
         json!(false),
         "incompatible inputs",
     );
@@ -345,13 +344,13 @@ fn presence_and_error_checks_apply_at_each_call_site() {
     );
     reject(
         catalog(),
-        "/model/contracts/readable/errors/missing/type",
+        "/model/action_templates/readable/errors/missing/type",
         json!("Unknown"),
         "Unknown",
     );
     reject(
         catalog(),
-        "/model/contracts/unused",
+        "/model/action_templates/unused",
         json!({"inputs":{"id":{"type":"Unknown","required":false}}}),
         "Unknown",
     );

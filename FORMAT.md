@@ -16,7 +16,7 @@ The required top-level `format` identifies the grammar version and the kind of d
 
 An optional top-level `version` is the author's release label for that spec. Use a nonblank, single-line string such as `"1.4.0-rc.2"` or `"2026.12"`. Quote numeric labels. The compiler preserves the exact string. Each product owns its version independently of the workspace, its modules and the optional integer `product.revision`.
 
-Model and platform files inherit the product format. With `model: {file: model.yaml}`, put `contracts` beside `types` in that file.
+Model and platform files inherit the product format. With `model: {file: model.yaml}`, put `action_templates` beside `types` in that file.
 
 ## Entry
 
@@ -27,14 +27,14 @@ Model and platform files inherit the product format. With `model: {file: model.y
 | `product` | A `name`, a `purpose` and at least one role in `roles`. |
 | `features` | At least one feature. Each needs a `goal` and at least one of `flows`, `uses` or [`links`](#links). |
 | `apis` | Optional [shared HTTP operations and API versions](#api-operations). |
-| `model` | Optional [types, contracts, storage, services, context, sources and notes](#shared-model), inline or in a file. |
+| `model` | Optional [types, action templates, storage, services, context, sources and notes](#shared-model), inline or in a file. |
 | `platforms` | Optional [screen and navigation mappings](#platform-mapping) for each platform. |
 
 Use one YAML document per file and unique string keys. A flow ID must be unique across the product. The same rule applies separately to action IDs and check IDs. Step IDs only need to be unique within their flow.
 
 ### Human notes and locks
 
-Only a product, feature, flow, shared contract or screen can carry these two optional fields. Omit both by default.
+Only a product, feature, flow, action template or screen can carry these two optional fields. Omit both by default.
 
 - `note` holds human-written text. The [reconciler](crates/reconciler/README.md#reviewing-a-result) preserves it and keeps it out of inference. The rest of the declaration can still change.
 - `lock: true` freezes the declaration and everything nested inside it during reconciliation. A locked feature keeps its goal, flows, steps, actions and checks. It cannot gain or lose children. A screen lock covers its regions, controls, checks and bindings. Set `product.lock` to freeze the whole package.
@@ -95,13 +95,18 @@ Declare an action once under a flow’s `actions`. Other flows can call it by ID
 
 The compiler checks each `perform` step against `allow` when present. The application enforces permissions at runtime. A flow or action can name a `service` declared in `model.services`.
 
-### Shared action contracts
+### Action templates
 
-Declare shared signatures in `model.contracts`, alongside `model.types`. Choose `extends` for one parent signature and `with` for one or more independent groups of inputs, checks and errors. Both work on an action or another contract. Three Redis queries share a type guard. Only the two measurements return zero for an absent key. [Redis example](tools/reuse/redis/main.yaml)
+Use `model.types` to describe values and `model.action_templates` to share fields and rules across actions. Only actions and other action templates can use `extends` and `with`. A flow declares its own inputs and errors. Its steps call concrete actions with `perform` or other flows with `use`.
+
+- `extends` selects one parent template. It can supply any of the shared fields, including `kind`, `result`, `service` and `allow`.
+- `with` adds one or more templates that supply only inputs, checks and errors. This restriction includes fields they inherit.
+
+In the [Redis example](tools/reuse/redis/main.yaml), three queries share a type guard. Only the two measurements return zero for an absent key.
 
 ```text
 # Inside model.yaml
-contracts:
+action_templates:
   arrayRead:
     kind: query
     allow: [client]
@@ -120,9 +125,9 @@ actions:
   ARGET: {extends: arrayRead, with: [indexed], result: Value}
 ```
 
-The compiler resolves the parent, then the parts in order, then local fields. A contract can be partial. Every concrete action must end up with a kind and result. Inputs and errors merge by name. Repeated assignments must agree, including role lists. A part named in `with` cannot supply a kind, result, service or permission list, even indirectly. Cycles, unresolved references and conflicting values fail compilation. For an exception, inherit only the fields that still apply. Keep ordered changes on concrete commands.
+The compiler resolves the parent, then the templates in `with` in order, then local fields. A template can be partial. Every concrete action must end up with a kind and result. Inputs and errors merge by name. Repeated assignments must agree, including role lists. Cycles, unresolved references and conflicting values fail compilation. For an exception, inherit only the fields that still apply. Keep ordered changes on concrete commands.
 
-Each contract check is declared once with a product-wide ID. It applies to every consuming action, even when the action uses `checks: []` to drop flow defaults. Multiple paths to the same check add it once. Existing product and feature rules still apply. A contract check belongs to the action and can be selected by a step that performs it. The source export keeps the references. The action index and flow view expose the resolved fields.
+Each template check has a product-wide ID. It applies to every action that inherits it, even when the action uses `checks: []` to drop flow defaults. Multiple paths to the same check add it once. A step that performs the action can select the inherited check. The source export keeps the references. The action index and flow view expose the resolved fields.
 
 ## Checks
 
@@ -133,9 +138,9 @@ Declare a rule as a sentence or a mapping with an `expect` sentence and optional
 | Product | Every feature, flow and action. |
 | Feature | Flows declared in that feature and their actions. |
 | Flow | The flow and, by default, all its actions. |
-| Contract | Each action that selects it through `extends` or `with`, including indirectly. |
+| Action template | Each action that selects it through `extends` or `with`, including indirectly. |
 
-An action’s `checks` list replaces the default flow checks. It can select IDs from anywhere in the product. With `checks: []`, the action drops the flow defaults and keeps product, feature and inherited contract checks. Calling the action elsewhere leaves its checks unchanged.
+An action’s `checks` list replaces the default flow checks. It can select IDs from anywhere in the product. With `checks: []`, the action drops the flow defaults and keeps checks inherited from the product, feature and action templates. Calling the action elsewhere leaves its checks unchanged.
 
 Set `basis` to `observed` for something you saw, `proposed` for a design choice or `documented` for a published rule. A documented check needs a source in `model.sources` with a `title`, a `url` and the check ID in `supports`. Omit the source’s own `basis` or set it to `documented`.
 
@@ -181,7 +186,7 @@ Add these fields only where the connection matters. [Eventbrite](examples/eventb
 
 ### 1. Bind inputs and export a result
 
-An action, flow or contract declares `inputs` as names and types. The declaration determines which callers must supply a value.
+An action, flow or action template declares `inputs` as names and types. The declaration determines which callers must supply a value.
 
 | Declaration | `perform` or `use` step | Screen binding | HTTP request |
 |---|---|---|---|
@@ -238,7 +243,7 @@ steps:
       expect: {success: true}
 ```
 
-The [`upCompatibility` contract](examples/docker-compose/model.yaml#L182-L188) gives `wait-timeout` the type `Integer` so both calls are valid. [`validateUp`](examples/docker-compose/main.yaml#L582-L590) maps `negative_wait_timeout` to the `up-timeout` check. The compiler checks the arguments and error name.
+The [`upCompatibility` template](examples/docker-compose/model.yaml#L182-L188) gives `wait-timeout` the type `Integer` so both calls are valid. [`validateUp`](examples/docker-compose/main.yaml#L582-L590) maps `negative_wait_timeout` to the `up-timeout` check. The compiler checks the arguments and error name.
 
 The [Compose probe](tools/probes/wait_timeout.go) runs the validator with the default options and again with [conflicting flags](examples/docker-compose/main.yaml#L606-L628). With those flags, zero passes the timeout check and the call fails with `attached_wait`.
 
@@ -257,7 +262,7 @@ product document
 |-- format, version?
 |-- model?
 |   |-- types?
-|   |-- contracts?
+|   |-- action_templates?
 |-- features.<feature>.flows.<flow>
 |   |-- inputs?, returns? or outputs?, errors?
 |   |-- api?                       inline HTTP or shared reference
@@ -358,7 +363,7 @@ A [workspace](workspaces/kubernetes/workspace.yaml) groups products that live in
 
 A module can serve many products. The product supplies its roles, product checks, local features and platforms. Its own model and platform files stay relative to its directory. Workspace references stay inside the manifest directory, including after resolving symbolic links.
 
-The compiler adds the selected declarations to each product before checking references. A flow can call a shared flow with `use`, a shared action with `perform` or a contract through `extends` and `with`. Each product sees only its selected modules. Modules form a flat list. There are no implicit imports, nested products or calls across product boundaries.
+The compiler adds the selected declarations to each product before checking references. A flow can call a shared flow with `use` or a shared action with `perform`. Actions can inherit shared [action templates](#action-templates) through `extends` and `with`. Each product sees only its selected modules. Modules form a flat list. There are no implicit imports, nested products or calls across product boundaries.
 
 IDs stay local to the resulting product. Two products may each declare a check named `parse-failure`. Two modules selected by the same product must have distinct names within each declaration group, including type names and top-level note keys. Shared storage resources, per-resource keys and relationships are combined. Conflicting global keys or partitions fail validation. Give each declaration one owner and use a dotted ID such as `labels.parse` if needed.
 
@@ -381,9 +386,11 @@ model: {file: model.yaml}
 
 All features and platforms share one model. Put its fields directly under `model` as in the [inline Redis example](tools/reuse/redis/main.yaml), or use `model: {file: model.yaml}` as in [Eventbrite](examples/eventbrite/main.yaml). The separate file starts with the fields themselves. A file reference cannot be mixed with inline fields. Portable exports always embed the model directly.
 
-Define types with JSON Schema. Use `#/$defs/Ticket` inside a schema and `Ticket[]` for an array in an action. The model also holds `contracts`, `storage`, `services`, `context`, `sources` and `notes`. [Eventbrite model](examples/eventbrite/model.yaml)
+Define types with JSON Schema. Use `#/$defs/Ticket` inside a schema and `Ticket[]` for an array in an action. The model also holds [`action_templates`](#action-templates), `storage`, `services`, `context`, `sources` and `notes`. [Eventbrite model](examples/eventbrite/model.yaml)
 
-To migrate an earlier package, move `includes.model.file` to `model.file` or move the contents of `includes.model.document` directly under `model`. Remove the old `includes` key. Existing `model.yaml` files need no changes.
+To migrate from 0.1, move top-level `contracts` to `model.action_templates` in products and modules. If you already have `model.contracts`, rename it to `model.action_templates`. Keep template IDs and all `extends` and `with` references unchanged.
+
+For older packages, move `includes.model.file` to `model.file` or move the contents of `includes.model.document` directly under `model`. Remove the old `includes` key.
 
 ### Platform mapping
 

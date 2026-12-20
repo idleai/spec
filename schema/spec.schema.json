@@ -673,7 +673,7 @@
         "command"
       ]
     },
-    "contract": {
+    "action-template": {
       "type": "object",
       "required": [],
       "properties": {
@@ -1440,13 +1440,13 @@
             "$ref": "#/$defs/domain-schema"
           }
         },
-        "contracts": {
+        "action_templates": {
           "type": "object",
           "propertyNames": {
             "$ref": "#/$defs/id"
           },
           "additionalProperties": {
-            "$ref": "#/$defs/contract"
+            "$ref": "#/$defs/action-template"
           },
           "minProperties": 1
         },

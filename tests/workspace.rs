@@ -6,7 +6,7 @@ use std::{fs, path::Path, process::Command};
 const K8S: &str = "workspaces/kubernetes/workspace.yaml";
 
 #[test]
-fn shared_contracts_and_typed_calls_survive_independent_exports() -> Result<()> {
+fn shared_action_templates_and_typed_calls_survive_independent_exports() -> Result<()> {
     let workspace = Workspace::load(Path::new(K8S))?;
     let cli = workspace.product("kubectl")?;
     let server = workspace.product("apiserver")?;
@@ -63,7 +63,7 @@ fn module_operations_resolve_in_each_product_and_keep_the_products_version() -> 
     let dir = tempfile::tempdir()?;
     let module = json!({
         "format":spec::MODULE_FORMAT, "version":"module-5",
-        "model":{"contracts":{
+        "model":{"action_templates":{
             "read":{"kind":"query","result":"Title"},
             "access":{"inputs":{"id":"Title"}}
         }},
@@ -98,7 +98,7 @@ fn module_operations_resolve_in_each_product_and_keep_the_products_version() -> 
     let spec = workspace.product("reader")?;
     assert_eq!(spec.openapi("public")?["info"]["version"], "1.7");
     assert_eq!(
-        spec.state()["model"]["contracts"]["access"]["inputs"]["id"],
+        spec.state()["model"]["action_templates"]["access"]["inputs"]["id"],
         "Title"
     );
     assert_eq!(
@@ -111,17 +111,17 @@ fn module_operations_resolve_in_each_product_and_keep_the_products_version() -> 
         .as_object_mut()
         .unwrap()
         .shift_remove("api");
-    product["model"]["contracts"] = json!({"read":{"kind":"query","result":"Title"}});
+    product["model"]["action_templates"] = json!({"read":{"kind":"query","result":"Title"}});
     write(dir.path(), "main.yaml", product.clone())?;
     let err = workspace
         .product("reader")
         .err()
-        .expect("shadowed shared contract");
-    assert!(format!("{err:#}").contains("Duplicate contracts.read"));
+        .expect("shadowed action template");
+    assert!(format!("{err:#}").contains("Duplicate action_templates.read"));
     product["model"]
         .as_object_mut()
         .unwrap()
-        .shift_remove("contracts");
+        .shift_remove("action_templates");
     write(dir.path(), "main.yaml", product)?;
     let spec = workspace.product("reader")?;
     assert_eq!(spec.actions()["readArticle"]["api"]["ref"], "public/get");

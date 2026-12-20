@@ -45,10 +45,10 @@ def replay_seeds(tree, source, selected, root):
         model = read(f"{member}/model.yaml")
         # In the two pinned trees the optional contracts block precedes features.
         # Preserve the YAML 1.2 scalars and the order used to build the prompts.
-        contracts = re.search(rb"(?ms)^contracts:.*?(?=^features:)", entry)
-        if contracts:
-            model = contracts[0] + model
-            entry = entry[:contracts.start()] + entry[contracts.end():]
+        legacy = re.search(rb"(?ms)^contracts:(.*?)(?=^features:)", entry)
+        if legacy:
+            model = b"action_templates:" + legacy[1] + model
+            entry = entry[:legacy.start()] + entry[legacy.end():]
         (folder / "main.yaml").write_bytes(version_header(entry))
         (folder / "model.yaml").write_bytes(model)
     if not manifest:

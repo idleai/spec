@@ -1,5 +1,5 @@
-//! Resolve shared action contracts once, before calls and domain types are checked.
-use crate::{Fields, Object};
+//! Resolve action templates once, before calls and domain types are checked.
+use crate::{Fields, Object, signature};
 use anyhow::{Context, Result, ensure};
 use petgraph::{algo::toposort, graph::DiGraph};
 use serde_json::{Value, json};
@@ -7,35 +7,13 @@ use std::collections::HashMap;
 
 const FIXED: [&str; 4] = ["kind", "result", "service", "allow"];
 
-pub(crate) fn input_type(parameter: &Value) -> &Value {
-    parameter.get("type").unwrap_or(parameter)
-}
-
-pub(crate) fn error_check(error: &Value) -> &str {
-    error.get("check").unwrap_or(error).text()
-}
-
-pub(crate) fn signature_types(owner: &Value) -> impl Iterator<Item = &Value> {
-    owner["inputs"]
-        .obj()
-        .values()
-        .map(input_type)
-        .chain(owner.get("result"))
-        .chain(
-            owner["errors"]
-                .obj()
-                .values()
-                .filter_map(|error| error.get("type")),
-        )
-}
-
 #[derive(Default, Clone)]
-struct Contract {
+struct ActionTemplate {
     fields: Object,
     checks: Vec<Value>,
 }
 
-impl Contract {
+impl ActionTemplate {
     fn add_checks(&mut self, ids: impl IntoIterator<Item = Value>) {
         for id in ids {
             if !self.checks.contains(&id) {
@@ -74,11 +52,11 @@ impl Contract {
 }
 
 #[derive(Default)]
-pub(super) struct Contracts(HashMap<String, Contract>);
+pub(super) struct ActionTemplates(HashMap<String, ActionTemplate>);
 
-impl Contracts {
+impl ActionTemplates {
     pub(super) fn resolve(root: &Value, view: &Value) -> Result<Self> {
-        let definitions = &root["model"]["contracts"];
+        let definitions = &root["model"]["action_templates"];
         let mut graph = DiGraph::<&str, ()>::new();
         let mut nodes = HashMap::new();
         for name in definitions.obj().keys() {
@@ -89,45 +67,46 @@ impl Contracts {
                 item.obj()
                     .keys()
                     .any(|k| !matches!(k.as_str(), "lock" | "note")),
-                "empty contract: {name}"
+                "empty action template: {name}"
             );
             for target in item.get("extends").into_iter().chain(item["with"].items()) {
-                definitions.knows(target.text(), &format!("contract {name}"))?;
+                definitions.knows(target.text(), &format!("action template {name}"))?;
                 graph.add_edge(nodes[target.text()], nodes[name.as_str()], ());
             }
         }
-        let order = toposort(&graph, None)
-            .map_err(|cycle| anyhow::anyhow!("contract cycle at {}", graph[cycle.node_id()]))?;
-        let mut contracts = Self::default();
+        let order = toposort(&graph, None).map_err(|cycle| {
+            anyhow::anyhow!("action template cycle at {}", graph[cycle.node_id()])
+        })?;
+        let mut templates = Self::default();
         for node in order {
             let name = graph[node];
             let item = &definitions[name];
-            let mut built = contracts.combine(item, name)?;
+            let mut built = templates.combine(item, name)?;
             built.add_checks(item["checks"].obj().keys().cloned().map(Value::String));
             // Unused declarations must also have valid references.
             for role in item["allow"].items() {
                 root["product"]["roles"].knows(role.text(), name)?;
             }
-            for ty in signature_types(item) {
+            for ty in signature::types(item) {
                 view["types"].knows(ty.text().trim_end_matches("[]"), name)?;
             }
             if let Some(service) = item.get("service") {
                 view["services"].knows(service.text(), name)?;
             }
-            contracts.0.insert(name.to_owned(), built);
+            templates.0.insert(name.to_owned(), built);
         }
-        Ok(contracts)
+        Ok(templates)
     }
 
-    fn combine(&self, item: &Value, name: &str) -> Result<Contract> {
+    fn combine(&self, item: &Value, name: &str) -> Result<ActionTemplate> {
         let lookup = |id: &str| {
             self.0
                 .get(id)
-                .with_context(|| format!("{name}: unknown contract {id}"))
+                .with_context(|| format!("{name}: unknown action template {id}"))
         };
         let mut built = match item["extends"].as_str() {
             Some(id) => lookup(id)?.clone(),
-            None => Contract::default(),
+            None => ActionTemplate::default(),
         };
         for id in item["with"].items() {
             let part = lookup(id.text())?;
@@ -142,7 +121,7 @@ impl Contracts {
         }
         built
             .merge(item.obj())
-            .with_context(|| format!("contract of {name}"))?;
+            .with_context(|| format!("resolving {name}"))?;
         Ok(built)
     }
 

@@ -132,7 +132,7 @@ fn binding(
     for (key, slot) in b["inputs"].obj() {
         context.knows(slot.text(), "screen context")?;
         ensure!(
-            crate::contracts::input_type(&action["inputs"][key]) == &context[slot.text()]["type"],
+            crate::signature::input_type(&action["inputs"][key]) == &context[slot.text()]["type"],
             "Invalid context type for {name} / {key}"
         );
     }

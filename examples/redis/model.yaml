@@ -228,7 +228,7 @@ types:
       operand: {$ref: '#/$defs/Signed'}
       overflow: {$ref: '#/$defs/OverflowMode'}
 
-contracts:
+action_templates:
   transactionControl:
     kind: command
     allow: [client]

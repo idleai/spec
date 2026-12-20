@@ -33,7 +33,7 @@ model:
   types:
     Count: {type: integer}
     Name: {type: string}
-  contracts:
+  action_templates:
     page:
       inputs: {limit: Count}
       checks: {bounded: The response contains at most limit entries.}
@@ -61,15 +61,18 @@ fn compile(doc: Value) -> Result<Spec> {
 #[test]
 fn annotations_do_not_travel_through_extends_or_with() -> Result<()> {
     let mut doc = fixture();
-    doc["model"]["contracts"]["readable"]["lock"] = json!(true);
-    doc["model"]["contracts"]["page"]["note"] = json!("Keep this limit under review.");
+    doc["model"]["action_templates"]["readable"]["lock"] = json!(true);
+    doc["model"]["action_templates"]["page"]["note"] = json!("Keep this limit under review.");
     let spec = compile(doc.clone())?;
     assert_eq!(
         spec::protected_paths(spec.state()),
-        ["/model/contracts/page/note", "/model/contracts/readable"]
+        [
+            "/model/action_templates/page/note",
+            "/model/action_templates/readable"
+        ]
     );
     assert_eq!(spec.actions(), compile(fixture())?.actions());
-    doc["model"]["contracts"]["empty"] = json!({"lock":true,"note":"No fields yet."});
+    doc["model"]["action_templates"]["empty"] = json!({"lock":true,"note":"No fields yet."});
     assert!(compile(doc).is_err());
     Ok(())
 }
@@ -121,7 +124,7 @@ fn inherited_signature_checks_and_errors_preserve_the_source() -> Result<()> {
     assert_eq!(source["extends"], "search");
     assert_eq!(source["with"], json!(["filter", "page"]));
     assert_eq!(
-        spec.state()["model"]["contracts"]["search"]["with"],
+        spec.state()["model"]["action_templates"]["search"]["with"],
         json!(["page"])
     );
     let reloaded = compile(spec.state().clone())?;
@@ -141,78 +144,114 @@ fn reject(pointer: &str, update: Value, fragment: &str) {
 }
 
 #[test]
+fn misplaced_templates_point_to_the_model() {
+    for path in ["/contracts", "/model/contracts", "/action_templates"] {
+        reject(
+            path,
+            json!({"read":{"kind":"query"}}),
+            &format!("Move {path} to /model/action_templates"),
+        );
+    }
+}
+
+#[test]
+fn flows_cannot_inherit_or_call_templates() {
+    let flow = "/features/catalog/flows/find";
+    reject(&format!("{flow}/extends"), json!("readable"), "extends");
+    reject(&format!("{flow}/with"), json!(["page"]), "with");
+    reject(
+        &format!("{flow}/steps"),
+        json!([{"read":{"perform":"readable"}}]),
+        "step action: unknown reference readable",
+    );
+    reject(
+        &format!("{flow}/steps"),
+        json!([{"read":{"use":"readable"}}]),
+        "component flow: unknown reference readable",
+    );
+}
+
+#[test]
 fn invalid_graphs_and_silent_overrides_are_rejected() {
     reject(
-        "/model/contracts/unused",
+        "/model/action_templates/unused",
         json!({"extends":"unknown"}),
         "unknown",
     );
     reject(
-        "/model/contracts/unused",
+        "/model/action_templates/unused",
         json!({"inputs":{"n":"Missing"}}),
         "Missing",
     );
-    reject("/model/contracts/page/with", json!(["filter"]), "cycle");
     reject(
-        "/model/contracts/readable/extends",
+        "/model/action_templates/page/with",
+        json!(["filter"]),
+        "cycle",
+    );
+    reject(
+        "/model/action_templates/readable/extends",
         json!("search"),
         "cycle",
     );
     reject(
-        "/model/contracts/filter/with",
+        "/model/action_templates/filter/with",
         json!(["search"]),
         "'with' accepts only",
     );
     reject(
-        "/model/contracts/filter/inputs/limit",
+        "/model/action_templates/filter/inputs/limit",
         json!("Name"),
         "conflicting inputs.limit",
     );
     reject(
-        "/model/contracts/search/errors",
+        "/model/action_templates/search/errors",
         json!({"blocked":"bounded"}),
         "conflicting errors.blocked",
     );
     reject(
-        "/model/contracts/search/allow",
+        "/model/action_templates/search/allow",
         json!(["reader", "staff"]),
         "conflicting allow",
     );
     reject(
-        "/model/contracts/search/kind",
+        "/model/action_templates/search/kind",
         json!("command"),
         "conflicting kind",
     );
     reject(
-        "/model/contracts/search/result",
+        "/model/action_templates/search/result",
         json!("Name"),
         "conflicting result",
     );
     reject(
-        "/model/contracts/search/checks",
+        "/model/action_templates/search/checks",
         json!({"exact":"Also exact."}),
         "Duplicate check",
     );
     reject(
-        "/model/contracts/page/checks/bounded",
+        "/model/action_templates/page/checks/bounded",
         json!({"basis":"documented","expect":"Limit applies."}),
         "needs a source",
     );
     reject(
-        "/model/contracts/page/errors",
+        "/model/action_templates/page/errors",
         json!({"bad":"exact"}),
         "failure check",
     );
-    reject("/model/contracts/unused", json!({}), "empty contract");
+    reject(
+        "/model/action_templates/unused",
+        json!({}),
+        "empty action template",
+    );
 }
 
 #[test]
-fn effective_contract_is_validated_at_every_call() {
+fn effective_action_is_validated_at_every_call() {
     let list = "/features/catalog/flows/find/actions/list";
     reject(
         &format!("{list}/extends"),
         json!("missing"),
-        "unknown contract",
+        "unknown action template",
     );
     reject(&format!("{list}/extends"), json!("page"), "effective kind");
     reject(
@@ -244,7 +283,7 @@ fn visual_bindings_and_effects_survive_factoring() -> Result<()> {
         }
         let original = Spec::load(&path)?;
         let mut root = original.state().clone();
-        let mut contracts = json!({});
+        let mut templates = json!({});
         for feature in root["features"].as_object_mut().unwrap().values_mut() {
             let Some(flows) = feature.get_mut("flows") else {
                 continue;
@@ -256,17 +295,17 @@ fn visual_bindings_and_effects_survive_factoring() -> Result<()> {
                 for (name, action) in actions.as_object_mut().unwrap() {
                     let record = action.as_object_mut().unwrap();
                     let kind = record.shift_remove("kind").unwrap();
-                    contracts[kind.as_str().unwrap()] = json!({"kind":kind});
+                    templates[kind.as_str().unwrap()] = json!({"kind":kind});
                     record.insert("extends".into(), kind);
                     if let Some(inputs) = record.shift_remove("inputs") {
                         let part = format!("params.{name}");
-                        contracts[&part] = json!({"inputs":inputs});
+                        templates[&part] = json!({"inputs":inputs});
                         record.insert("with".into(), json!([part]));
                     }
                 }
             }
         }
-        root["model"]["contracts"] = contracts;
+        root["model"]["action_templates"] = templates;
         let compact = compile(root)?;
         assert_eq!(compact.actions(), original.actions(), "{}", path.display());
         assert_eq!(compact.view(), original.view(), "{}", path.display());

@@ -1,10 +1,11 @@
 //! Compile an ordered product specification. File resolution is local to the package.
+mod action_templates;
 mod api;
-mod contracts;
 mod domain;
 mod graph;
 mod project;
 mod review;
+mod signature;
 mod surface;
 mod workspace;
 
@@ -77,10 +78,6 @@ impl Spec {
         ensure!(
             !root.has("includes"),
             "Move includes.model.file to model.file or inline includes.model.document directly under model"
-        );
-        ensure!(
-            !root.has("contracts"),
-            "Declare shared contracts under /model/contracts"
         );
         shape(&root)?;
         let mut loaded_parts = false;
@@ -170,7 +167,18 @@ fn grammar(rule: &str) -> jsonschema::Validator {
     validator(&schema).expect("embedded spec schema")
 }
 
+fn check_template_location(doc: &Value) -> Result<()> {
+    for path in ["/contracts", "/model/contracts", "/action_templates"] {
+        ensure!(
+            doc.pointer(path).is_none(),
+            "Move {path} to /model/action_templates"
+        );
+    }
+    Ok(())
+}
+
 fn shape(doc: &Value) -> Result<()> {
+    check_template_location(doc)?;
     static SCHEMA: LazyLock<jsonschema::Validator> = LazyLock::new(|| grammar("spec"));
     SCHEMA.validate(doc).map_err(|err| {
         if err.schema_path().as_str() == "/$defs/action/anyOf"

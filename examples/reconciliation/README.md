@@ -1,6 +1,6 @@
 # Reconcile the five open-source examples
 
-Open [the workspace](../open-source.yaml) or a product below. Read the conditions and outcomes in `main.yaml`. For the implementation of a rule, search its ID in the sibling `model.yaml` or use its direct `links`. Contracts hold shared rules and inputs. The product files are ready to read as checked in.
+Open [the workspace](../open-source.yaml) or a product below. Read the conditions and outcomes in `main.yaml`. For the implementation of a rule, search its ID in the sibling `model.yaml` or use its direct `links`. Action templates hold shared rules and inputs. The product files are ready to read as checked in.
 
 ## Current behavior cases
 
@@ -39,7 +39,7 @@ The measurements below describe the original run and its edits before the input 
 
 The reconciler loaded all 529 starting flows and targeted eight goals per product for new inference. DeepSeek V4 Flash ran with xhigh reasoning and up to eight concurrent requests. The same model used a fresh context to challenge drafts against additional source ranges. The reviewed column counts drafts that received a second response. Proposed checks passed automatic filters. The edited products keep new conclusions marked `basis: proposed`.
 
-| Product | Reviewed drafts | Proposed checks | Net new checks | Shared contracts | Inventory entries | Linked production lines after editing |
+| Product | Reviewed drafts | Proposed checks | Net new checks | Action templates | Inventory entries | Linked production lines after editing |
 |---|---:|---:|---:|---:|---:|---:|
 | [Docker Compose](../docker-compose/main.yaml) | 12/14 | 11 | 19 | 7 | 47 | 1,772 / 31,076 (5.70%) |
 | [Redis](../redis/main.yaml) | 11/11 | 11 | 11 | 1 | 480 | 271 / 150,956 (0.18%) |
@@ -76,7 +76,7 @@ python3 tools/reconcile_examples.py --replay v2
 
 Use a YAML 1.2 reader for the generated files. For example, `on` is a pandas parameter and `YES` is a Redis token. Some YAML 1.1 readers interpret both as booleans.
 
-Both runs used unversioned inputs. Replay updates the product and workspace headers and moves any shared contracts into the model in a temporary copy. The archived seed and package hashes cover those [`idle-spec/0.1.1` documents](../../FORMAT.md#format-version). A separate digest checks the original model responses.
+Both runs used unversioned inputs. Replay updates the product and workspace headers and moves the original `contracts` declarations to `model.action_templates` in a temporary copy. The archived seed and package hashes cover those [`idle-spec/0.1.1` documents](../../FORMAT.md#format-version). A separate digest checks the original model responses.
 
 Each run’s five JSON files store the focused flow IDs, response contents and digests. They include rejected candidates. They contain no private endpoint settings or reasoning traces. Replay reads the original seed tree, parses the pinned Git objects, regenerates the proposals offline and checks the seed, response and package hashes. The reconciler then verifies the output, including the per-file ranges. For a shallow clone, supply `--seeds PATH` pointing to a copy of the original examples directory. Use a fresh `--out` directory when repeating a replay.
 
@@ -84,7 +84,7 @@ Read the typed proposals in `build/replay-v3/<product>/main.yaml` and the verdic
 
 ## Expand the typed interfaces
 
-Follow the [inventory instructions](../PHASES.md#reuse-shared-contracts-in-the-expanded-packages) to generate `build/full/workspace.yaml`. All 3,535 entries are retained. The current expanded products have 4,032 flows and 3,947 actions. Compose reuses the 47 commands declared in the reviewed product. The inventory generator checks every factored signature against the original before writing it.
+Follow the [inventory instructions](../PHASES.md#reuse-action-templates-in-the-expanded-packages) to generate `build/full/workspace.yaml`. All 3,535 entries are retained. The current expanded products have 4,032 flows and 3,947 actions. Compose reuses the 47 commands declared in the reviewed product. The inventory generator checks every factored signature against the original before writing it.
 
 Each product’s generated `interfaces.tsv` shows the action ID and separates related checks (`reviewed_checks`) from effective checks (`action_checks`). Their intersection is `linked_checks_on_action`. Of 283 interfaces with related checks, 40 Compose actions carry a linked check. The remaining 243 links provide context only. Kubernetes also has generated HTTP 401 checks.
 

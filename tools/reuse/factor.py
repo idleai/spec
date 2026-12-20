@@ -1,4 +1,4 @@
-"""Find reusable action contracts. Restrict candidates to recognizable product families."""
+"""Find reusable action templates. Restrict candidates to recognizable product families."""
 
 import json
 import re
@@ -154,7 +154,7 @@ def cost(record, indent):
 
 def factor(slug, actions, inherit, use_parts):
     active = deepcopy(actions)
-    contracts = {}
+    templates = {}
 
     def take(name, definition, targets, mode):
         if len(targets) < 3 or not definition:
@@ -180,11 +180,11 @@ def factor(slug, actions, inherit, use_parts):
                 if "extends" in new:
                     new = {"extends": new.pop("extends"), **new}
             changes[key] = new
-        price = cost({name: definition}, 2) + (0 if contracts else len("contracts:\n"))
+        price = cost({name: definition}, 2) + (0 if templates else len("action_templates:\n"))
         if sum(cost(active[k], 12) - cost(v, 12) for k, v in changes.items()) > price:
-            if name in contracts:
-                raise ValueError(f"Duplicate contract {name}")
-            contracts[name] = definition
+            if name in templates:
+                raise ValueError(f"Duplicate action template {name}")
+            templates[name] = definition
             active.update(changes)
 
     if inherit:
@@ -196,25 +196,25 @@ def factor(slug, actions, inherit, use_parts):
     edits = {k: v for k, v in active.items() if v != actions[k]}
     # Independent expansion is stricter than checking only the compiler indexes.
     for key, item in edits.items():
-        if expand(contracts, item) != actions[key]:
-            raise ValueError(f"Contract changed {key}")
-    return {"contracts": contracts, "actions": edits}
+        if expand(templates, item) != actions[key]:
+            raise ValueError(f"Action template changed {key}")
+    return {"action_templates": templates, "actions": edits}
 
 
-def expand(contracts, item):
+def expand(templates, item):
     refs = ([item["extends"]] if "extends" in item else []) + item.get("with", [])
     result = {}
-    for record in [*(contracts[k] for k in refs), item]:
+    for record in [*(templates[k] for k in refs), item]:
         for field, value in record.items():
             if field in ("extends", "with"):
                 continue
             if field in ("inputs", "errors"):
                 target = result.setdefault(field, {})
                 if target.keys() & value.keys():
-                    raise ValueError(f"Overlapping {field} in generated contracts")
+                    raise ValueError(f"Overlapping {field} in generated templates")
                 target.update(value)
             else:
                 if field in result:
-                    raise ValueError(f"Duplicate {field} in generated contracts")
+                    raise ValueError(f"Duplicate {field} in generated templates")
                 result[field] = value
     return result

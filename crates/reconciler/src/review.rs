@@ -139,8 +139,8 @@ fn restore(doc: &mut Value, path: &str, value: &Value) -> Result<()> {
         return Ok(());
     }
     let (parent, name) = path.rsplit_once('/').context("Missing product")?;
-    if parent == "/model/contracts" && !doc["model"].has("contracts") {
-        doc["model"]["contracts"] = json!({});
+    if parent == "/model/action_templates" && !doc["model"].has("action_templates") {
+        doc["model"]["action_templates"] = json!({});
     }
     let owner = doc
         .pointer_mut(parent)

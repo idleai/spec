@@ -1,7 +1,7 @@
 //! Workspace membership is explicit. Only selected declarations enter a product's indexes.
 use crate::{
-    Fields, MODULE_FORMAT, Object, PRODUCT_FORMAT, Spec, WORKSPACE_FORMAT, grammar, local_path,
-    parent, read_entry, validation_error,
+    Fields, MODULE_FORMAT, Object, PRODUCT_FORMAT, Spec, WORKSPACE_FORMAT, check_template_location,
+    grammar, local_path, parent, read_entry, validation_error,
 };
 use anyhow::{Context, Result, bail, ensure};
 use serde_json::{Value, json};
@@ -65,9 +65,8 @@ impl Workspace {
         for (id, part) in manifest["modules"].obj() {
             let file = part["file"].text();
             let module = read_entry(&local_path(directory, file)?)?;
-            MODULE
-                .validate(&module)
-                .map_err(|e| validation_error(&e))
+            check_template_location(&module)
+                .and_then(|()| MODULE.validate(&module).map_err(|e| validation_error(&e)))
                 .with_context(|| format!("module {id} in {file}"))?;
             ensure!(
                 module
@@ -153,7 +152,7 @@ fn merge(root: &mut Value, module: &Value) -> Result<()> {
         .or_insert_with(|| json!({}));
     for group in [
         "types",
-        "contracts",
+        "action_templates",
         "services",
         "context",
         "sources",

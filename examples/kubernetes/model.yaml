@@ -302,7 +302,7 @@ types:
       cpu: {$ref: '#/$defs/ResourcePair'}
       memory: {$ref: '#/$defs/ResourcePair'}
 
-contracts:
+action_templates:
   deploymentControl:
     kind: command
     allow: [operator]

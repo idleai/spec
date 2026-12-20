@@ -33,7 +33,7 @@ model:
     Count: {type: integer, minimum: 0}
     Index: {type: integer, minimum: 0}
     Value: {type: [string, 'null']}
-  contracts:
+  action_templates:
     arrayRead:
       kind: query
       allow: [client]

@@ -1,6 +1,6 @@
 //! References describe values in a blueprint. They never read runtime data.
 use super::Types;
-use crate::{Fields, contracts::input_type, validation_error, validator};
+use crate::{Fields, signature::input_type, validation_error, validator};
 use anyhow::{Context, Result, ensure};
 use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet};

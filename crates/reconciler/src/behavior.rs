@@ -65,8 +65,8 @@ impl Catalog {
         let mut checks = BTreeSet::new();
         let mut reserve = |owner: &Value| checks.extend(owner["checks"].obj().keys().cloned());
         reserve(&doc["product"]);
-        for contract in doc["model"]["contracts"].obj().values() {
-            reserve(contract);
+        for template in doc["model"]["action_templates"].obj().values() {
+            reserve(template);
         }
         for (name, feature) in doc["features"].obj() {
             reserve(feature);

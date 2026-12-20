@@ -178,7 +178,7 @@ types:
   LogicalScalar: {type: [boolean, 'null', number, string]}
   DateOperand: {type: array, items: {type: [string, 'null']}}
 
-contracts:
+action_templates:
   nullableLogic:
     kind: query
     inputs: {mask: 'Truth[]', other: LogicalScalar}

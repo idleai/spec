@@ -1,4 +1,6 @@
-use crate::{Fields, Spec, contracts::error_check, indexed, unique};
+use crate::{
+    Fields, Spec, action_templates::ActionTemplates, indexed, signature::error_check, unique,
+};
 use anyhow::{Result, anyhow, ensure};
 use petgraph::{
     algo::toposort,
@@ -117,9 +119,9 @@ fn compatible(left: &Value, right: &Value, label: &str) -> Result<()> {
 
 fn declarations(root: &Value, view: &mut Value) -> Result<Value> {
     let mut actions = json!({});
-    let contracts = crate::contracts::Contracts::resolve(root, view)?;
-    for contract in root["model"]["contracts"].obj().values() {
-        collect_checks(&mut view["checks"], contract)?;
+    let templates = ActionTemplates::resolve(root, view)?;
+    for template in root["model"]["action_templates"].obj().values() {
+        collect_checks(&mut view["checks"], template)?;
     }
     collect_checks(&mut view["checks"], &root["product"])?;
     for (name, feature) in root["features"].obj() {
@@ -169,7 +171,7 @@ fn declarations(root: &Value, view: &mut Value) -> Result<Value> {
             for (key, action) in flow["actions"].obj() {
                 ensure!(!actions.has(key), "Duplicate action: {key}");
                 let mut checks = action_checks(&record, &built, action);
-                contracts.apply(key, &mut built["actions"][key], &mut checks)?;
+                templates.apply(key, &mut built["actions"][key], &mut checks)?;
                 if !checks.is_empty() {
                     built["actions"][key]["checks"] = Value::Array(checks);
                 }
@@ -329,9 +331,9 @@ pub(super) fn index(root: &Value) -> Result<(Value, Value, FlowGraph)> {
         }
     }
     let actions = declarations(root, &mut view)?;
-    for contract in model["contracts"].obj().values() {
-        for error in contract["errors"].obj().values() {
-            view["checks"].knows(error_check(error), "contract error")?;
+    for template in model["action_templates"].obj().values() {
+        for error in template["errors"].obj().values() {
+            view["checks"].knows(error_check(error), "action template error")?;
         }
     }
     evidence(model, &view["checks"])?;

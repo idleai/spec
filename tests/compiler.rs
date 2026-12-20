@@ -108,7 +108,7 @@ fn tutorial_builds_the_finished_product_one_edit_at_a_time() -> Result<()> {
         types,
         read,
         fixture,
-        contracts,
+        action_templates,
         board,
         open,
         storage,
@@ -151,7 +151,7 @@ fn tutorial_builds_the_finished_product_one_edit_at_a_time() -> Result<()> {
     check(read, 1, 1, 1)?;
 
     // Section 4 shares the query signature and adds the list beside the detail flow.
-    let shared = format!("{types}\n{fixture}\n\n{contracts}");
+    let shared = format!("{types}\n{fixture}\n\n{action_templates}");
     fs::write(&model, &shared)?;
     let (prefix, _) = read
         .split_once("          readScore:")
@@ -176,7 +176,7 @@ fn tutorial_builds_the_finished_product_one_edit_at_a_time() -> Result<()> {
     // Give the action a PUT, then expose that same operation through its flow.
     fs::write(
         &model,
-        format!("{types}\n{fixture}\n{api_types}\n\n{contracts}\n{storage}\n\n{context}"),
+        format!("{types}\n{fixture}\n{api_types}\n\n{action_templates}\n{storage}\n\n{context}"),
     )?;
     main = main.replace(
         "            errors: {revision_conflict: conflict, stale: late}",
@@ -656,7 +656,7 @@ fn scope_is_enforced_for_composition_and_bindings() {
 #[test]
 fn screen_bindings_can_omit_optional_parameters_and_check_supplied_types() -> Result<()> {
     let mut doc = state();
-    doc["model"]["contracts"]["preferences"] = json!({
+    doc["model"]["action_templates"]["preferences"] = json!({
         "inputs":{"alternate":{"type":"Id","required":false}}
     });
     doc["features"]["reserve"]["flows"]["book-desk"]["actions"]["reserveDesk"]["with"] =

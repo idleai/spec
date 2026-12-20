@@ -266,7 +266,7 @@ fn typed_fixture() -> Fixture {
             "Item":{"type":"object","properties":{"key":{"$ref":"#/$defs/Id"},"reserved":{"type":"integer"}}}
         });
         doc["model"]["storage"] = json!({"resources":["Item"],"key":"key"});
-        doc["model"]["contracts"] = json!({
+        doc["model"]["action_templates"] = json!({
             "visible":{"inputs":{"count":"Count"},"note":"Private note."},
             "hidden":{"lock":true,"inputs":{"privateParam":"Count"}},
             "nested":{"with":["hidden"]}
@@ -1078,7 +1078,7 @@ fn feature_with_only_a_goal_and_links_survives_replay_and_compression() {
 }
 
 #[test]
-fn locked_screen_and_contract_survive_seed_changes_and_conflicts_abort_without_writing() {
+fn locked_screen_and_action_template_survive_seed_changes_and_conflicts_abort_without_writing() {
     let f = Fixture::new().trace();
     edit(f.seed(), |doc| {
         doc["platforms"]["web"]["document"] = json!({
@@ -1089,18 +1089,18 @@ fn locked_screen_and_contract_survive_seed_changes_and_conflicts_abort_without_w
                 "help":{"title":"Help","regions":[],"checks":[],"controls":[]}
             }
         });
-        doc["model"]["contracts"]["read"] = json!({"kind":"query","allow":["user"]});
+        doc["model"]["action_templates"]["read"] = json!({"kind":"query","allow":["user"]});
     });
     f.run(&["--offline"], 0);
     let before = edit(f.entry(), |doc| {
-        doc["model"]["contracts"]["read"]["lock"] = json!(true);
+        doc["model"]["action_templates"]["read"]["lock"] = json!(true);
         doc["platforms"]["web"]["document"]["screens"]["list"]["lock"] = json!(true);
     });
     edit(f.seed(), |doc| {
         doc["model"]
             .as_object_mut()
             .unwrap()
-            .shift_remove("contracts");
+            .shift_remove("action_templates");
         let screens = &mut doc["platforms"]["web"]["document"]["screens"];
         screens["list"]["controls"][0]["label"] = json!("Pick");
         screens["help"]["title"] = json!("Support");
@@ -1114,13 +1114,19 @@ fn locked_screen_and_contract_survive_seed_changes_and_conflicts_abort_without_w
         before["platforms"]["web"]["document"]["screens"]["list"]
     );
     assert_eq!(screens["help"]["title"], "Support");
-    assert_eq!(saved["model"]["contracts"], before["model"]["contracts"]);
+    assert_eq!(
+        saved["model"]["action_templates"],
+        before["model"]["action_templates"]
+    );
     edit(f.entry(), |doc| doc["version"] = json!("release-2"));
     f.run(&["--offline"], 0);
     f.run(&["--verify"], 0);
     let saved = spec::read_yaml(&f.entry()).unwrap();
     assert_eq!(saved["version"], "release-2");
-    assert_eq!(saved["model"]["contracts"], before["model"]["contracts"]);
+    assert_eq!(
+        saved["model"]["action_templates"],
+        before["model"]["action_templates"]
+    );
     edit(f.seed(), |doc| {
         doc["platforms"]["web"]["document"]["screens"]["list"]["lock"] = json!(true);
     });
@@ -1140,7 +1146,7 @@ fn workspace_seeds_resolve_modules_preserve_review_and_replay_for_another_profil
     ).unwrap();
     fs::write(
         root.join("examples/shared.yaml"),
-        "format: idle-spec/0.1.1/module\nmodel:\n  contracts:\n    shared: {kind: query, note: Human only, lock: true}\n",
+        "format: idle-spec/0.1.1/module\nmodel:\n  action_templates:\n    shared: {kind: query, note: Human only, lock: true}\n",
     )
     .unwrap();
     let run = |args: &[&str]| {
@@ -1158,7 +1164,7 @@ fn workspace_seeds_resolve_modules_preserve_review_and_replay_for_another_profil
     assert_eq!(report["publication"], "synthesis-v2");
     assert_eq!(report["strategy"], "decisions-v3");
     let product = Spec::load(&out.join("main.yaml")).unwrap();
-    let shared = &product.state()["model"]["contracts"]["shared"];
+    let shared = &product.state()["model"]["action_templates"]["shared"];
     assert_eq!(shared["note"], "Human only");
     assert_eq!(shared["lock"], true);
     assert_exit(run(&["--verify"]), 3);

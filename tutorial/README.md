@@ -237,10 +237,10 @@ Marta usually starts on the competition page. To choose a match she needs team n
 | Open one match | ✓ | ✓ |
 | Publish a score | | ✓ |
 
-Each column is a reason to share a contract. Append this block to **`my-matchday/model.yaml`**. Align `contracts` with `types` at the left edge. [Shared action contracts](../FORMAT.md#shared-action-contracts)
+Each column becomes an action template. Append this block to **`my-matchday/model.yaml`**. Align `action_templates` with `types` at the left edge. [Action templates](../FORMAT.md#action-templates)
 
 ```yaml
-contracts:
+action_templates:
   fanRead:
     kind: query
     allow: [fan]
@@ -292,11 +292,11 @@ contracts:
 
 Read the two declarations side by side.
 
-- `extends: fanRead` supplies the query kind, the fan role and the `current-score` rule to both actions. Use `extends` for one parent signature.
+- `extends: fanRead` supplies the query kind, the fan role and the `current-score` rule to both actions. Use `extends` for one parent template.
 - `with: [byMatch]` adds both inputs, a check and an error to `readScore`. A `with` group can supply these to a command too. It can’t impose a kind, result, service or permission list.
 - `listLive` only needs a competition. It returns an array of matches. Quote `'Match[]'` so the brackets stay in the type name.
 
-Keep the two kinds of definition together in `model.yaml`. Under `types`, `MissingMatch` describes a JSON value. Under `contracts`, `byMatch` says which inputs every caller must supply, which rule applies and which type an `unknown_match` error carries. A new action can reuse all three decisions with one `with` line.
+In `model.yaml`, `types.MissingMatch` describes the error payload. The `byMatch` action template names the two required inputs, the rule to check and the type of the `unknown_match` error. An action can reuse all three decisions with `with: [byMatch]`. The flow still declares its own inputs and passes them to the action in a step.
 
 Try removing `competition: {input: competition}` from the `read` step. The inherited `required: true` makes that omission a compiler error. Restore it. The short form `competition: CompetitionId` still lets a story leave the argument unspecified.
 
@@ -369,7 +369,7 @@ We need to replace the whole score when a newer revision arrives. Before writing
 | Same revision, different fields | `revision_conflict` error | Unchanged |
 | Lower revision | `stale` error | Unchanged |
 
-Append this block to **`my-matchday/model.yaml`**. Align `storage` and `services` with `contracts` at the left edge.
+Append this block to **`my-matchday/model.yaml`**. Align `storage` and `services` with `action_templates` at the left edge.
 
 ```yaml
 storage:
@@ -446,7 +446,7 @@ Append a second feature to **`my-matchday/main.yaml`**. Align `score-updates` wi
 Read this declaration in three passes.
 
 1. **Who can write?** `publishScore` is a command owned by the `scores` service. Only the `feed` role may perform it. It shares `byMatch` with the fan’s query. It has its own result and permissions.
-2. **What can happen?** The action inherits the four checks of its declaring flow. Its two local errors point at `conflict` and `late`. The contract adds `unknown_match` and its check. The successful replies come from `Receipt`.
+2. **What can happen?** The action inherits the four checks of its declaring flow. Its two local errors point at `conflict` and `late`. The `byMatch` template adds `unknown_match` and its check. The successful replies come from `Receipt`.
 3. **What changes?** `target.keys` maps the command’s `competition` and `match` inputs to the stored fields `competition` and `id`. The `set` operand takes the complete `Score` from the command. The compiler checks the key fields and the value type. The service must enforce the `when` condition.
 
 There are two ways to reuse a flow. The feature’s `uses: [show-score]` includes the existing read in this second goal. It adds no step. A step with `use: show-score` actually calls it.
@@ -764,7 +764,7 @@ Give the feed and the phone two operations on the same match. The phone sends th
 
 ### Describe the new values
 
-In **`my-matchday/model.yaml`**, insert these types immediately above `contracts:`. Use the same two-space indent as `MissingMatch`.
+In **`my-matchday/model.yaml`**, insert these types immediately above `action_templates:`. Use the same two-space indent as `MissingMatch`.
 
 ```yaml
   RevisionProblem:
@@ -792,7 +792,7 @@ In **`my-matchday/main.yaml`**, find the `publishScore` **action** in `publish-s
             api: {ref: scores/publish}
 ```
 
-The action gets its two required IDs and third error, `unknown_match`, from `model.contracts.byMatch`. Its own `score` input supplies the entire JSON request body.
+The action gets its two required IDs and third error, `unknown_match`, from `model.action_templates.byMatch`. Its own `score` input supplies the entire JSON request body.
 
 Append this block at the **left edge** of **`main.yaml`**, after `platforms`. The reference `scores/publish` names the group and operation below. Quote the HTTP status keys so YAML reads them as strings.
 
@@ -845,7 +845,7 @@ apis.scores.operations.publish       PUT
 |-- score-updates / publish-score     use: publish-score
 |   |-- unknown_match -> unknown-report
 |-- score-updates / publish-score / publishScore
-    |-- unknown_match -> known-match    (from model.contracts.byMatch)
+    |-- unknown_match -> known-match    (from model.action_templates.byMatch)
 ```
 
 **Checkpoint** — Run `cargo run --locked -- api my-matchday`. Find `publish.targets` under `apis.scores.operations`. You should see two targets. In `calls`, look for `goal-twice.retry` and `recover-correction.delayed`. One uses the flow and one performs the action. Both lead to the same PUT.

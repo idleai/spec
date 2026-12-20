@@ -5,7 +5,7 @@ mod schemas;
 
 use crate::{
     Fields, Spec,
-    contracts::{error_check, input_type},
+    signature::{error_check, input_type},
 };
 use anyhow::{Context, Result, ensure};
 use serde_json::{Value, json};

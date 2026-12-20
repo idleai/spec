@@ -1,5 +1,5 @@
 //! Turn a reviewed example into one independent call. Only the compiler resolves
-//! contracts, checks types and decides whether the resulting flow is valid.
+//! action templates, checks types and decides whether the resulting flow is valid.
 use super::{Rule, Topic};
 use anyhow::{Result, ensure};
 use serde::{Deserialize, Serialize};
@@ -39,7 +39,7 @@ struct Declaration {
     changes: Vec<Value>,
 }
 
-// An effective signature could reveal a locked contract several edges away.
+// An effective signature could reveal a locked action template several edges away.
 fn visible(doc: &Value, action: &Value) -> bool {
     let mut pending = vec![action];
     let mut seen = BTreeSet::new();
@@ -49,7 +49,7 @@ fn visible(doc: &Value, action: &Value) -> bool {
         }
         for parent in item.get("extends").into_iter().chain(item["with"].items()) {
             if seen.insert(parent.text()) {
-                pending.push(&doc["model"]["contracts"][parent.text()]);
+                pending.push(&doc["model"]["action_templates"][parent.text()]);
             }
         }
     }

@@ -1,6 +1,6 @@
 # Docker Compose
 
-Read the [product](main.yaml) directly or open its [workspace](workspace.yaml). A command such as [`cli.up`](main.yaml#L3370) lists the checks that apply. Search for a check ID in `main.yaml` or `model.yaml` to read the rule and jump to the corresponding lines at the [pinned revision](https://github.com/docker/compose/tree/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5). The [shared model](model.yaml) holds types, shared contracts, state, sources and issue history.
+Read the [product](main.yaml) directly or open its [workspace](workspace.yaml). A command such as [`cli.up`](main.yaml#L3370) lists the checks that apply. Search for a check ID in `main.yaml` or `model.yaml` to read the rule and jump to the corresponding lines at the [pinned revision](https://github.com/docker/compose/tree/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5). The [shared model](model.yaml) holds types, action templates, state, sources and issue history.
 
 ## Decisions an operator can make
 
@@ -31,7 +31,7 @@ One misleading draft claimed that a local image suppresses `build --print`. The 
 |---|---:|---:|---:|
 | YAML bytes | 2,621,251 | 170,899 | 181,104 |
 | Flows | 2,068 | 89 | 89 |
-| Checks including contracts | 5,155 | 148 | 158 |
+| Checks including action templates | 5,155 | 148 | 158 |
 | Production lines linked out of 31,076 | 29,515 | 1,302 | 1,514 |
 
 The two reviewed sizes sum `main.yaml` and `model.yaml`. Both contain 13 features and 117 actions. The [command inventory](coverage.tsv) includes 47 commands and 311 input positions. Forty commands have behavioral checks. Seven have signatures only. The raw proposal run linked 1,425 lines. The pilot’s 4.87% fell below the 95% target. This percentage measures the union of pinned production ranges after excluding tests, blank lines and comment-only lines. It cannot establish how much of the product's behavior the spec describes.
