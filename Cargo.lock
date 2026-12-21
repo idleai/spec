@@ -1838,6 +1838,7 @@ dependencies = [
  "anyhow",
  "clap",
  "csv",
+ "flate2",
  "rayon",
  "regex",
  "reqwest",
