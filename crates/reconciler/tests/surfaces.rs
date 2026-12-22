@@ -25,8 +25,8 @@ fn report(entry: &str, args: &[&str]) -> Value {
 
 #[test]
 fn declared_checks_cannot_supply_their_own_independent_score() {
-    let data = report("examples/wise/main.yaml", &[]);
-    assert_eq!(data["declared"]["platforms"]["web"]["screens"], 12);
+    let data = report("tutorial/matchday/main.yaml", &[]);
+    assert_eq!(data["declared"]["platforms"]["web"]["screens"], 2);
     assert!(data["declared"]["named_checks"].as_u64().unwrap() > 0);
     for key in ["counts", "total", "surfaces", "observations_passed"] {
         assert!(data.get(key).is_none());
@@ -38,11 +38,10 @@ fn preserve_occurrences_and_prioritize_stale_then_balance_groups() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("register.tsv");
     let header = "surface\tgroup\targuments\treviewed_checks\n";
-    let text =
-        "one\ta\t-\t-\none\ta\t-\t-\ntwo\tb\t-\t-\nthree\tb\t-\tsend retired\nfour\tc\t-\tsend\n";
+    let text = "one\ta\t-\t-\none\ta\t-\t-\ntwo\tb\t-\t-\nthree\tb\t-\toffline retired\nfour\tc\t-\toffline\n";
     fs::write(&path, format!("{header}{text}")).unwrap();
     let args = ["--surfaces", path.to_str().unwrap(), "--review-limit", "3"];
-    let data = report("examples/wise/main.yaml", &args);
+    let data = report("tutorial/matchday/main.yaml", &args);
     assert_eq!(data["surfaces"]["total"], 5);
     assert_eq!(data["surfaces"]["counts"]["mapped"], 1);
     assert_eq!(data["surfaces"]["counts"]["stale"], 1);
@@ -51,8 +50,8 @@ fn preserve_occurrences_and_prioritize_stale_then_balance_groups() {
     assert_eq!(data["review"][1]["record"], 1);
     assert_eq!(data["review"][2]["record"], 3);
     assert_eq!(data["review"].as_array().unwrap().len(), 3);
-    fs::write(&path, format!("{header}a\tg\t-\tsend send\n")).unwrap();
-    assert!(!run("examples/wise/main.yaml", &args).status.success());
+    fs::write(&path, format!("{header}a\tg\t-\toffline offline\n")).unwrap();
+    assert!(!run("tutorial/matchday/main.yaml", &args).status.success());
 }
 
 #[test]
@@ -133,24 +132,24 @@ fn missing_binding_does_not_credit_a_different_flow() {
     fs::write(
         &scope,
         r#"
-product: Wise
+product: Matchday
 revision: demo
 cases:
   - id: wrong-flow
     group: web
     binding:
       flow: absent
-      target: {kind: check, name: send, expect: Send money, expected: true}
+      target: {kind: check, name: offline, expect: Label the last score as reconnecting until a fresh read succeeds., expected: true}
 "#,
     )
     .unwrap();
     fs::write(
         &register,
-        "surface\tgroup\targuments\treviewed_checks\nsend\tweb\t-\tsend\n",
+        "surface\tgroup\targuments\treviewed_checks\noffline\tweb\t-\toffline\n",
     )
     .unwrap();
     let data = report(
-        "examples/wise/main.yaml",
+        "tutorial/matchday/main.yaml",
         &[
             "--inventory",
             scope.to_str().unwrap(),

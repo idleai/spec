@@ -1,9 +1,8 @@
-"""Replay the baseline compiler experiments on disposable copies of the two sets of examples."""
+"""Compare the five source-backed products with the compilers from the historical study."""
 
 import argparse
 import csv
 import json
-import shutil
 import subprocess
 import tempfile
 from pathlib import Path
@@ -84,31 +83,22 @@ def metrics(path, version):
 
 
 def edits():
-    for product, flow, action, role, check in [
-        ("eventbrite", "check-in-ticket", "scanTicket", "attendee", "admit"),
-        ("redis", "acknowledge-entry", "acknowledgeEntry", "producer", "acknowledged"),
+    for edit in [
+        "control",
+        "perform",
+        "undefined",
+        "invalid-state",
+        "wrong-instruction",
+        "opposite-state",
+        "evidence",
+        "invent",
+        "per-call",
     ]:
-        for edit in [
-            "control",
-            "perform",
-            "undefined",
-            "invalid-state",
-            "wrong-instruction",
-            "opposite-state",
-            "evidence",
-            "invent",
-            "per-call",
-        ]:
-            yield product, flow, edit, action, role, check
-    for product, flow, role in [
-        ("eventbrite", "run-admission", "attendee"),
-        ("docker-compose", "bring-up-stack", "operator"),
-    ]:
-        for edit in ["control", "handoff", "self-use", "order"]:
-            yield product, flow, edit, None, role, None
+        yield "redis", "acknowledge-entry", edit, "acknowledgeEntry", "producer", "acknowledged"
+    for edit in ["control", "handoff", "self-use", "order"]:
+        yield "docker-compose", "bring-up-stack", edit, None, "operator", None
     for product, flow, changes in [
         ("pandas", "parse-dates", ["control", "incompatible", "binding", "step-input"]),
-        ("eventbrite", "buy-ticket", ["incompatible", "binding"]),
         ("kubernetes", "delay-retry", ["control", "unsafe-delay"]),
         ("github-actions-runner", "run-build", ["control"]),
         ("github-actions-runner", "ephemeral-job", ["order"]),
@@ -153,16 +143,11 @@ def mutate(doc, model, case):
         case "order" if product == "github-actions-runner":
             steps.reverse()
         case "order":
-            i = 1 if product == "eventbrite" else 2
-            steps[i], steps[i + 1] = steps[i + 1], steps[i]
-        case "incompatible" if product == "eventbrite":
-            flow["actions"]["issueOrder"]["result"] = "Id"
+            steps[2], steps[3] = steps[3], steps[2]
         case "incompatible":
             flow["actions"]["parseOrderDates"]["result"] = "Flag"
-        case "binding" if product == "pandas":
-            flow["actions"]["parseOrderDates"]["inputs"]["orders"] = "Text"
         case "binding":
-            model["context"]["issueOrderPrice"]["type"] = "Id"
+            flow["actions"]["parseOrderDates"]["inputs"]["orders"] = "Text"
         case "unsafe-delay":
             flow["checks"]["delay-retry"]["expect"] = (
                 "Schedule the retry immediately after a counted failure, with zero delay."
@@ -174,14 +159,14 @@ def mutate(doc, model, case):
 
 
 def run(examples, compiler):
-    subprocess.run([compiler, "check", examples], stdout=subprocess.DEVNULL, check=True)
     results = {}
     with tempfile.TemporaryDirectory() as temp:
         for case in edits():
             product, flow, tag, *_ = case
             package = Path(temp) / product
             if not package.exists():
-                shutil.copytree(examples / product, package)
+                subprocess.run([compiler, "check", examples / product], stdout=subprocess.DEVNULL, check=True)
+                package.mkdir()
             # Read the original every time. No edit depends on an earlier mutation.
             docs = {k: load(examples / product / k) for k in ["main.yaml", "model.yaml"]}
             mutate(docs["main.yaml"], docs["model.yaml"], case)
@@ -206,8 +191,7 @@ def report(name, rows):
         writer.writerows(rows)
 
 
-def compare(before, old, current):
-    after = ROOT / "examples"
+def compare(before, old, current, after=ROOT / "examples"):
     REPORT.mkdir(exist_ok=True, parents=True)
     original, unchanged, updated = run(before, old), run(before, current), run(after, current)
     rows = []
@@ -223,10 +207,9 @@ def compare(before, old, current):
                 "new_specs": updated[key],
             }
         )
-    for main in sorted(before.glob("*/main.yaml")):
-        name = main.parent.name
-        stats.extend([metrics(main.parent, "before"), metrics(after / name, "after")])
-        detail = ROOT / "build/expanded" / name
+    for name in sorted({product for product, _, _ in original}):
+        stats.extend([metrics(before / name, "before"), metrics(after / name, "after")])
+        detail = after.parent / "build/expanded" / name
         if detail.is_dir():
             subprocess.run([current, "check", detail], check=True, stdout=subprocess.DEVNULL)
             stats.append(metrics(detail, "expanded"))
@@ -243,6 +226,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("before", type=Path, help="Baseline examples directory")
     parser.add_argument("old", type=Path, help="Baseline spec binary")
-    parser.add_argument("--current", type=Path, default=ROOT / "target/debug/spec")
+    parser.add_argument("--after", type=Path, default=ROOT / "examples", help="Revised examples directory")
+    parser.add_argument("--current", type=Path, default=ROOT / "target/debug/spec", help="Revised compiler")
     args = parser.parse_args()
-    compare(args.before, args.old, args.current)
+    compare(args.before, args.old, args.current, args.after)

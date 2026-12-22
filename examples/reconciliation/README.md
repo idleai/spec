@@ -14,9 +14,9 @@ The five products now have **544 flows, 459 actions and 652 checks** across 67 f
 | [Kubernetes](../kubernetes/main.yaml#L656) | Distinct `Namespace` and `Name` inputs prevent swapped deployment keys. A [scale poll](../kubernetes/main.yaml#L786) checks the requested, desired and reported counts. |
 | [Docker Compose](../docker-compose/main.yaml#L592) | With default options, `validateUp` rejects a wait timeout of −1 and accepts zero. |
 
-## Typed cases from PR #6
+## Typed cases
 
-The [typed run](decisions-v3/) started from [533 flows and 625 checks](https://github.com/idleai/spec/tree/545269bb8e676f16c3149f110961310320095d63bea6c6451e3c7078f7c0f6cb/examples). It used an empty cache, the same pinned revisions and the same eight goals per product as PR #4. DeepSeek V4 Flash ran with xhigh reasoning and up to eight concurrent requests. Each second pass used a fresh context. One Compose review hit the output limit and succeeded on retry. The archives contain 40 draft responses and 35 review responses.
+The [typed run](decisions-v3/) started from 533 flows and 625 checks at revision `545269b`. It used an empty cache, the same pinned revisions and the same eight goals per product as the [check-only run](#earlier-check-only-run). DeepSeek V4 Flash ran with xhigh reasoning and up to eight concurrent requests. Each second pass used a fresh context. One Compose review hit the output limit and succeeded on retry. The archives contain 40 draft responses and 35 review responses.
 
 Of 64 candidate rules, 57 passed the initial filters and all 57 received a review. The reconciler proposed 45 checks, including nine typed cases. The table separates these proposals from the changes in the primary examples. The last column counts the production lines linked by the edited products.
 
@@ -33,7 +33,7 @@ The review folded 18 proposals into existing checks and corrected 12 before adop
 
 One generated Compose case described a negative timeout but left it unbound and expected an attachment error. The pinned CLI rejected the timeout first. The reviewed flow now binds −1 and zero separately with identical conflicting flags. In Kubernetes, the timeout rule belongs to [waiting for scale](../kubernetes/main.yaml#L804), while claim adjustments precede scale-down. The compiler checks types, but runtime probes and source review are still needed to catch these distinctions.
 
-## Archived PR #4 experiment
+## Earlier check-only run
 
 The measurements below describe the original run and its edits before the input and outcome corrections above. Replay uses the original check-only strategy. New runs can also propose [typed cases](../../crates/reconciler/README.md#typed-cases).
 
@@ -49,9 +49,9 @@ The reconciler loaded all 529 starting flows and targeted eight goals per produc
 
 Of 60 drafts, 58 received model reviews and 47 became automatic proposals. The review for both Docker Compose `initial-sync` drafts ran out of tokens on three attempts. Neither draft passed the automatic review. Direct inspection of [watch setup and file selection](https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/internal/devwatch/watch.go#L807-L870) and [transfer behavior](https://github.com/docker/compose/blob/7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5/internal/sync/tar.go#L73-L115) informed the edited checks. Ten upstream watch and sync tests passed.
 
-The edited products contain 67 features, 530 flows, 457 actions and 625 distinct checks, counting a shared check once. They retain every original flow and action and add 52 checks. Edits can combine proposals, tighten existing checks, or add a rule from direct source review. The net change compares the result with the [starting products](https://github.com/idleai/spec/tree/36cd3db79acf6e70057269eeaeeecea4a67c0d0288ec19cc4761f5a613dedd16/examples). It includes the earlier Compose study's option checks.
+After this earlier review the products contained 67 features, 530 flows, 457 actions and 625 distinct checks, counting a shared check once. They retained every original flow and action and added 52 checks. Edits can combine proposals, tighten existing checks, or add a rule from direct source review. The net change compares the result with the starting products at revision `36cd3db`. It includes the earlier Compose study's option checks.
 
-The starting products total 790,238 bytes for `main.yaml` and `model.yaml`. The reviewed products use 850,955 bytes, including their source links. Expanding the typed inventory brings the same files to 11,168,081 bytes. The response archives, indexes and reports stay outside these totals.
+At the start of that run, `main.yaml` and `model.yaml` totaled 790,238 bytes. The reviewed products used 850,955 bytes, including their source links. Expanding the typed inventory brought the same files to 11,168,081 bytes. The response archives, indexes and reports stay outside these totals.
 
 The line count is the union of pinned production ranges, excluding blank lines, comment-only lines and tests. All five products are below the historical 95% line target. This experiment does not estimate what fraction of all behavior is correct or complete. In particular, a typed interface entry can have no behavioral check.
 
@@ -65,26 +65,35 @@ The line count is the union of pinned production ranges, excluding blank lines, 
 
 ## Reproduce the generated proposals
 
-Use the [pinned checkouts](../../crates/reconciler/README.md#run-from-the-workspace-root) and a clone with the [typed run’s input](https://github.com/idleai/spec/commit/545269bb8e676f16c3149f110961310320095d63bea6c6451e3c7078f7c0f6cb) or the [original input](https://github.com/idleai/spec/commit/36cd3db79acf6e70057269eeaeeecea4a67c0d0288ec19cc4761f5a613dedd16) in its history. Run from the repository root.
+You can validate the current workspace without any historical data. To replay the proposals, use Python 3, Git, the [pinned upstream checkouts](../ANALYSIS.md#reviewing-the-evidence-locally) and the matching **pre-review inputs**. The current products already include the reviewed changes and cannot serve as replay inputs.
+
+Run from the repository root.
 
 ```sh
 cargo build --locked --release -p spec -p spec-reconciler
 target/release/spec check examples/open-source.yaml
-python3 tools/reconcile_examples.py --replay v3
-python3 tools/reconcile_examples.py --replay v2
 ```
+
+For a source archive or a clone without the original history, supply `--seeds` with the original workspace manifest or its directory. It must include the five product directories with their `main.yaml` and `model.yaml` files. For example, if the optional replay inputs are unpacked under `data/spec-replay-inputs/`, use these commands.
+
+```sh
+python3 tools/reconcile_examples.py --replay v3 --seeds data/spec-replay-inputs/v3/open-source.yaml
+python3 tools/reconcile_examples.py --replay v2 --seeds data/spec-replay-inputs/v2/open-source.yaml
+```
+
+When the Git history contains the original inputs, omit `--seeds`. The [script](../../tools/reconcile_examples.py) reads just the workspace and its five products from the tree at `545269b` for v3 or `36cd3db` for v2. The script requires a fresh output directory for each replay. Use `--out` to choose a different directory on repeat runs.
 
 Use a YAML 1.2 reader for the generated files. For example, `on` is a pandas parameter and `YES` is a Redis token. Some YAML 1.1 readers interpret both as booleans.
 
-Both runs used unversioned inputs. Replay updates the product and workspace headers and moves the original `contracts` declarations to `model.action_templates` in a temporary copy. The archived seed and package hashes cover those [`idle-spec/0.1.1` documents](../../FORMAT.md#format-version). A separate digest checks the original model responses.
+Both runs used unversioned inputs. For the original inputs or their `idle-spec/0.1` copies, replay updates the product and workspace headers and moves the original `contracts` declarations to `model.action_templates` in a temporary copy. It reads the current replay bundle directly. The archived seed and package hashes cover those [`idle-spec/0.1.1` documents](../../FORMAT.md#format-version). A separate digest checks the original model responses.
 
-Each run’s five JSON files store the focused flow IDs, response contents and digests. They include rejected candidates. They contain no private endpoint settings or reasoning traces. Replay reads the original seed tree, parses the pinned Git objects, regenerates the proposals offline and checks the seed, response and package hashes. The reconciler then verifies the output, including the per-file ranges. For a shallow clone, supply `--seeds PATH` pointing to a copy of the original examples directory. Use a fresh `--out` directory when repeating a replay.
+Each run’s five JSON files store the focused flow IDs, response contents and digests. They include rejected candidates. They contain no private endpoint settings or reasoning traces. Replay reads the seed files, parses the pinned Git objects, regenerates the proposals offline and checks the seed, response and package hashes. The reconciler then verifies the output, including the per-file ranges.
 
 Read the typed proposals in `build/replay-v3/<product>/main.yaml` and the verdicts in the adjacent `report.json`. The original check-only replay writes to `build/replay/`. The shorter `--replay` still selects v2. To run another live pass against today's edited products, configure [inference](../../crates/reconciler/README.md#inference) and run `python3 tools/reconcile_examples.py --live`. Add `--project redis` to limit either mode. The script treats exit code 3 as a completed run below the line target.
 
 ## Expand the typed interfaces
 
-Follow the [inventory instructions](../PHASES.md#reuse-action-templates-in-the-expanded-packages) to generate `build/full/workspace.yaml`. All 3,535 entries are retained. The current expanded products have 4,032 flows and 3,947 actions. Compose reuses the 47 commands declared in the reviewed product. The inventory generator checks every factored signature against the original before writing it.
+Follow the [inventory setup](../PHASES.md#expand-the-current-examples) and [action template instructions](../PHASES.md#reuse-action-templates-in-the-expanded-packages) to generate `build/full/workspace.yaml`. All 3,535 entries are retained. The current expanded products have 4,032 flows and 3,947 actions. Compose reuses the 47 commands declared in the reviewed product. The inventory generator checks every factored signature against the original before writing it.
 
 Each product’s generated `interfaces.tsv` shows the action ID and separates related checks (`reviewed_checks`) from effective checks (`action_checks`). Their intersection is `linked_checks_on_action`. Of 283 interfaces with related checks, 40 Compose actions carry a linked check. The remaining 243 links provide context only. Kubernetes also has generated HTTP 401 checks.
 

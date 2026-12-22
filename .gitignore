@@ -5,9 +5,12 @@
 
 # Local development
 /target/
+/my-matchday/
 .env
 .env.*
 .DS_Store
 
 # Local Python tooling
 __pycache__/
+.venv/
+.ruff_cache/

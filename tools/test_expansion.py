@@ -1,11 +1,55 @@
-"""Regression tests for typed interface generation. Run from the repository root."""
+"""Regression tests for the example inventories and comparisons. Run from the repository root."""
 
 from copy import deepcopy
+import csv
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 import unittest
 
+import yaml
+
+from tools.compare import edits
 from tools.expand import action_inputs, complete_inputs, interface_details
+from tools.reconcile_examples import replay_seeds
 from tools.reuse.factor import expand, factor
+
+
+class Replay(unittest.TestCase):
+    def test_migrate_pinned_inputs_without_changing_source(self):
+        for prefix in ("spec", "idle-spec/0.1"):
+            with self.subTest(prefix=prefix), TemporaryDirectory() as tmp:
+                before, after = Path(tmp) / "before", Path(tmp) / "after"
+                product = before / "redis"
+                product.mkdir(parents=True)
+                after.mkdir()
+                entry = f"format: {prefix}/product\ncontracts:\n  read: {{kind: query}}\nfeatures: {{}}\n"
+                (product / "main.yaml").write_text(entry)
+                (product / "model.yaml").write_text("types: {}\n")
+                migrated = replay_seeds(None, before, ["redis"], after) / "redis"
+                self.assertEqual((product / "main.yaml").read_text(), entry)
+                self.assertEqual((migrated / "main.yaml").read_text(),
+                                 "format: idle-spec/0.1.1/product\nfeatures: {}\n")
+                self.assertEqual((migrated / "model.yaml").read_text(),
+                                 "action_templates:\n  read: {kind: query}\ntypes: {}\n")
+
+
+class Comparison(unittest.TestCase):
+    def test_tables_match_the_workspace_and_replay_cases(self):
+        examples = Path(__file__).resolve().parents[1] / "examples"
+        products = yaml.safe_load((examples / "open-source.yaml").read_text())["products"]
+
+        def rows(name):
+            with (examples / "comparison" / name).open() as stream:
+                return list(csv.DictReader(stream))
+
+        self.assertCountEqual(
+            [(row["product"], row["version"]) for row in rows("counts.csv")],
+            [(product, phase) for product in products for phase in ("before", "after", "expanded")],
+        )
+        cases = [(row["product"], row["flow"], row["edit"]) for row in rows("experiments.csv")]
+        self.assertEqual({product for product, _, _ in cases}, set(products))
+        self.assertCountEqual(cases, [case[:3] for case in edits()])
 
 
 class Signatures(unittest.TestCase):

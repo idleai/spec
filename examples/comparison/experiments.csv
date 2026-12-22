@@ -1,13 +1,4 @@
 product,flow,edit,baseline,new_compiler_old_specs,new_specs
-eventbrite,check-in-ticket,control,accepted,accepted,accepted
-eventbrite,check-in-ticket,perform,rejected,rejected,rejected
-eventbrite,check-in-ticket,undefined,rejected,rejected,rejected
-eventbrite,check-in-ticket,invalid-state,rejected,rejected,rejected
-eventbrite,check-in-ticket,wrong-instruction,rejected,rejected,rejected
-eventbrite,check-in-ticket,opposite-state,accepted,accepted,accepted
-eventbrite,check-in-ticket,evidence,rejected,rejected,rejected
-eventbrite,check-in-ticket,invent,accepted,accepted,accepted
-eventbrite,check-in-ticket,per-call,rejected,rejected,rejected
 redis,acknowledge-entry,control,accepted,accepted,accepted
 redis,acknowledge-entry,perform,rejected,rejected,rejected
 redis,acknowledge-entry,undefined,rejected,rejected,rejected
@@ -17,10 +8,6 @@ redis,acknowledge-entry,opposite-state,accepted,accepted,accepted
 redis,acknowledge-entry,evidence,rejected,rejected,rejected
 redis,acknowledge-entry,invent,accepted,accepted,accepted
 redis,acknowledge-entry,per-call,rejected,rejected,rejected
-eventbrite,run-admission,control,accepted,accepted,accepted
-eventbrite,run-admission,handoff,accepted,accepted,accepted
-eventbrite,run-admission,self-use,rejected,rejected,rejected
-eventbrite,run-admission,order,accepted,accepted,rejected
 docker-compose,bring-up-stack,control,accepted,accepted,accepted
 docker-compose,bring-up-stack,handoff,accepted,accepted,accepted
 docker-compose,bring-up-stack,self-use,rejected,rejected,rejected
@@ -29,8 +16,6 @@ pandas,parse-dates,control,accepted,accepted,accepted
 pandas,parse-dates,incompatible,accepted,accepted,rejected
 pandas,parse-dates,binding,accepted,accepted,rejected
 pandas,parse-dates,step-input,rejected,rejected,rejected
-eventbrite,buy-ticket,incompatible,accepted,accepted,rejected
-eventbrite,buy-ticket,binding,rejected,rejected,rejected
 kubernetes,delay-retry,control,accepted,accepted,accepted
 kubernetes,delay-retry,unsafe-delay,accepted,accepted,accepted
 github-actions-runner,run-build,control,accepted,accepted,accepted

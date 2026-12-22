@@ -424,25 +424,25 @@ fn single_key_operand_and_legacy_changes_can_coexist() -> anyhow::Result<()> {
 fn visual_and_library_results_are_checked_at_their_consumers() -> anyhow::Result<()> {
     for (product, path, replacement, consumer) in [
         (
-            "eventbrite",
-            "/features/get-and-manage-tickets/flows/buy-ticket/actions/issueOrder/result",
-            "Id",
-            "buy-ticket.retrieve.order",
+            "tutorial/matchday",
+            "/features/live-scores/flows/open-from-board/steps/1/open/inputs/match/path",
+            "/0/score",
+            "open-from-board.open.match",
         ),
         (
-            "pandas",
+            "examples/pandas",
             "/features/prepare-orders/flows/parse-dates/actions/parseOrderDates/result",
             "Flag",
             "report-orders.deduplicate.orders",
         ),
         (
-            "pandas",
+            "examples/pandas",
             "/features/prepare-orders/flows/parse-dates/actions/parseOrderDates/inputs/orders",
             "Text",
             "parse-dates.convert.orders",
         ),
     ] {
-        let spec = Spec::load(&Path::new("examples").join(product).join("main.yaml"))?;
+        let spec = Spec::load(&Path::new(product).join("main.yaml"))?;
         let mut doc = spec.state().clone();
         *doc.pointer_mut(path).unwrap() = json!(replacement);
         let error = compile(doc).err().expect("incompatible type accepted");

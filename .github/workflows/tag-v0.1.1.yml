@@ -1,0 +1,34 @@
+name: Tag v0.1.1
+
+on:
+  pull_request:
+    types: [closed]
+    branches: [main]
+    paths: [.github/workflows/tag-v0.1.1.yml]
+
+jobs:
+  tag:
+    if: >-
+      github.repository == 'idleai/spec' &&
+      github.event.pull_request.number == 12 &&
+      github.event.pull_request.merged == true
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Tag the merged commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MERGE_SHA: ${{ github.event.pull_request.merge_commit_sha }}
+        run: |
+          set -euo pipefail
+          : "${MERGE_SHA:?Missing merge commit}"
+          refs="repos/$GITHUB_REPOSITORY/git"
+          current=$(gh api "$refs/matching-refs/tags/v0.1.1" \
+            --jq '.[] | select(.ref == "refs/tags/v0.1.1") | .object.sha')
+          if [[ -z "$current" ]]; then
+            gh api --method POST "$refs/refs" -f ref=refs/tags/v0.1.1 -f sha="$MERGE_SHA"
+          elif [[ "$current" != "$MERGE_SHA" ]]; then
+            echo "::error::v0.1.1 already points to $current. Leaving it unchanged."
+            exit 1
+          fi

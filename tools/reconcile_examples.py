@@ -19,7 +19,11 @@ PROJECTS = ("docker-compose", "redis", "pandas", "kubernetes", "github-actions-r
 
 def version_header(data):
     # These pinned documents all start with a plain, unquoted format line.
-    return re.sub(rb"\Aformat: spec/(product|workspace)(?=\r?\n)", rb"format: idle-spec/0.1.1/\1", data)
+    return re.sub(
+        rb"\Aformat: (?:spec|idle-spec/0\.1)/(product|workspace)(?=\r?\n)",
+        rb"format: idle-spec/0.1.1/\1",
+        data,
+    )
 
 
 def replay_seeds(tree, source, selected, root):
@@ -33,7 +37,15 @@ def replay_seeds(tree, source, selected, root):
 
     def read(relative):
         if source is None:
-            return subprocess.check_output(["git", "show", f"{tree}:examples/{relative}"])
+            result = subprocess.run(
+                ["git", "show", f"{tree}:examples/{relative}"], capture_output=True
+            )
+            if result.returncode:
+                raise SystemExit(
+                    "Original replay inputs unavailable in Git. Use --seeds with the pre-review "
+                    "manifest or directory described in examples/reconciliation/README.md."
+                )
+            return result.stdout
         folder = source.parent if manifest else source
         return (folder / relative).read_bytes()
 

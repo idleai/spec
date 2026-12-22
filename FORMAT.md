@@ -1,6 +1,6 @@
 # Product specification
 
-Start with the [hands-on tutorial](tutorial/README.md) to write a spec from scratch. For a quick review, use the [drafting checklist](README.md#checklist-for-drafting-a-new-spec) or open [Eventbrite’s main.yaml](examples/eventbrite/main.yaml).
+Start with the [hands-on tutorial](tutorial/README.md) to write a spec from scratch. For a quick review, use the [drafting checklist](README.md#checklist-for-drafting-a-new-spec) or open [the finished Matchday spec](tutorial/matchday/main.yaml).
 
 [CDDL with examples](schema/spec.cddl) · [Swift-style grammar](schema/spec.grammar) · [JSON Schema](schema/spec.schema.json)
 
@@ -47,32 +47,19 @@ Define each role once in `product.roles`. A role can represent a person, team or
 
 ## Flows and steps
 
-A flow needs `as`, a `story` and at least one step or check. This excerpt from [Eventbrite’s `buy-ticket`](examples/eventbrite/main.yaml#L70-L93) shows a sentence, an action call and a flow call.
+A flow needs `as`, a `story` and at least one step or check. This excerpt from [Daydesk’s `book-desk` flow](tests/fixtures/desk-booking/main.yaml) shows a sentence, an action call and a flow call.
 
 ```yaml
-as: attendee
-story: Register and retrieve an issued ticket.
-inputs: {admission: Id, order: Id, price: Count}
-outputs:
-  order: {step: order}
-  ticket: {step: retrieve}
-errors:
-  sold_out: issueOrder-sold-out
-api: {ref: admission/purchase}
-when: Tickets are on sale for an event in the attendee app.
+as: member
+story: Choose a desk for a day and check the reservation on my phone.
 steps:
-  - choose: Select the ticket and enter registration details.
-  - order:
-      intent: Place the order and check the resulting order confirmation.
-      perform: issueOrder
-      inputs:
-        admission: {input: admission}
-        order: {input: order}
-        price: {input: price}
-      expect: {check: buy}
-  - retrieve:
-      use: retrieve-ticket
-      inputs: {order: {step: order, path: /id}}
+  - choose: Select a desk and an office date.
+  - confirm:
+      perform: reserveDesk
+      intent: Confirm the desk and receive a booking reference.
+  - verify:
+      use: read-booking
+      when: The booking succeeded.
 ```
 
 Give each step one ID. A structured step can describe an `intent` on its own or call an action with `perform` or a flow with `use`. Both calls accept optional `intent`, `inputs` and `expect`. Use `when` to describe a condition in words. The compiler does not evaluate it.
@@ -83,15 +70,14 @@ Use `uses` on a feature to list flows declared elsewhere. Membership leaves each
 
 Declare an action once under a flow’s `actions`. Other flows can call it by ID. Every action needs a `kind` and a `result`, declared locally or inherited through `extends`.
 
-| Field | Eventbrite’s `scanTicket` | Meaning |
+| Field | Daydesk’s `reserveDesk` | Meaning |
 |---|---|---|
 | `kind` | `command` | A command can change data. A query reads it. |
-| `result` | `Ticket` | The type returned. |
-| `inputs` | `ticket: {type: Id, required: true}` | An input's type and presence rule. |
-| `allow` | `[staff]` | Roles allowed to perform the action. |
-| `errors` | `already_used: {check: scanTicket-already-used, type: ScanError}` | Each error names an applicable check and optionally a payload type. |
-| `api` | `id: scan` with an HTTP mapping | A callable operation on the action. |
-| `changes` | `Ticket.used` goes from `false` to `true`. | What the command changes. Use `from: null` for creation. |
+| `result` | `Booking` | The type returned. |
+| `inputs` | `{desk: Id, day: Day}` | Each input and its type. |
+| `allow` | `[member]` | Roles allowed to perform the action. |
+| `errors` | `{occupied: conflict}` | Each error maps to a check that applies to the action. |
+| `changes` | `Booking.status` goes from `null` to `confirmed`. | What the command changes. Use `from: null` for creation. |
 
 The compiler checks each `perform` step against `allow` when present. The application enforces permissions at runtime. A flow or action can name a `service` declared in `model.services`.
 
@@ -174,18 +160,16 @@ For reproducible coverage, use a `code` URL pinned to a Git commit and an inclus
 
 ## Typed calls
 
-Add these fields only where the connection matters. [Eventbrite](examples/eventbrite/main.yaml) uses one ticket on both scans. Its flow accepts `inputs: {ticket: Id}` and exports the first scan with `returns: admit`. The second scan uses the ID of the admitted ticket.
+In [Matchday’s `open-from-board` flow](tutorial/matchday/main.yaml), the `board` step calls `list-live` and gets a `Match[]`. The next step passes two fields from the first match to `show-score`. The parent flow exports that call’s score with `returns: open`.
 
-```text
-- admit:
-    perform: scanTicket
-    inputs: {ticket: {input: ticket}}
-    expect: {success: true}
-- scan:
-    perform: scanTicket
-    when: Someone presents the same ticket a second time.
-    inputs: {ticket: {step: admit, path: /id}}
-    expect: {error: already_used, payload: {code: already_used}}
+```yaml
+open:
+  use: show-score
+  inputs:
+    competition: {step: board, path: /0/competition}
+    match: {step: board, path: /0/id}
+  expect:
+    result: {revision: 41, status: live, clock: 67′, home: 1, away: 1, notice: null}
 ```
 
 ### 1. Bind inputs and export a result
@@ -194,23 +178,23 @@ An action, flow or action template declares `inputs` as names and types. The dec
 
 | Declaration | `perform` or `use` step | Screen binding | HTTP request |
 |---|---|---|---|
-| `ticket: Id` | May omit in a partial story | Required | Required |
-| `ticket: {type: Id, required: true}` | Required | Required | Required |
-| `device: {type: Id, required: false}` | Optional | Optional | Optional |
+| `match: MatchId` | May omit in a partial story | Required | Required |
+| `match: {type: MatchId, required: true}` | Required | Required | Required |
+| `seen: {type: Revision, required: false}` | Optional | Optional | Optional |
 
 Every supplied argument must have a compatible type. To forward an explicitly optional input to a required parameter, give the step a `when` guard describing when the input is present. Choose one form per argument.
 
 | Binding | Value passed to the call |
 |---|---|
-| `{input: ticket}` | The current flow’s `ticket` parameter. |
-| `{step: admit, path: /id}` | The `id` field from an earlier call in the same flow. |
+| `{input: match}` | The current flow’s `match` parameter. |
+| `{step: board, path: /0/id}` | The first match’s `id` from the earlier `board` call. |
 | `{value: 0}` | A literal checked against the destination schema. Scalars, arrays, objects and null are allowed when the schema accepts them. |
 
 The optional `path` on `input` or `step` is a JSON Pointer. For instance, `/items/0/id` selects the first item’s ID. Escape a slash as `~1` and a tilde as `~0`. Omit the path to pass the whole value. A `value` binding takes no path.
 
 Omitting an argument leaves it unspecified. An explicit `{value: null}` passes null and requires a nullable type. The [runner’s `reuse-workspace` flow](examples/github-actions-runner/main.yaml#L970-L982) uses null to represent a missing cleanup setting. Its [`Clean` type](examples/github-actions-runner/model.yaml#L48-L50) accepts strings and null.
 
-Use `returns: admit` for the whole result of one call. Alternatively, `outputs` builds an object from one or more named `step` or `input` selections, each with an optional `path`. In the purchase flow above, a caller selects the ticket ID with `{step: buy-ticket, path: /ticket/id}`. All named fields are required. Omitting both forms describes a flow with no exported value.
+Use `returns: open` for the whole result of one call. Alternatively, `outputs` builds an object from one or more named `step` or `input` selections, each with an optional `path`. In Matchday, a caller selects the score revision from a `sync-match` result with `{step: first, path: /score/revision}`. All named fields are required. Omitting both forms describes a flow with no exported value.
 
 The compiler infers `result` through nested `use` calls, including forward references. The indexed result is a type name or the object schema for named outputs. Exports require unconditional value-producing calls or nonoptional flow inputs. A guarded call can feed a later step with the identical guard. A call expecting an error or `success: false` supplies no result.
 
@@ -222,13 +206,13 @@ Named values match by name. For inline fields, the compiler recognizes equal sch
 |---|---|
 | `expect: {result: []}` | An exact example result. The compiler validates the literal against the exported type, including objects, arrays and explicit null. |
 | `expect: {success: true}` | The invocation succeeds. Use `false` for unspecified failure. A successful query can return the Boolean value `false`. |
-| `expect: {error: already_used}` | Select an error declared by the called action or flow. |
-| `expect: {error: already_used, payload: {code: already_used}}` | Validate a literal error body against its declared payload type. |
-| `expect: {check: isolated}` | Select one effective check of this action or flow, including inherited checks. |
+| `expect: {error: stale}` | Select an error declared by the called action or flow. |
+| `expect: {error: stale, payload: {received: 42, current: 43}}` | Validate a literal error body against its declared payload type. |
+| `expect: {check: score-line}` | Select one effective check of this action or flow, including inherited checks. |
 
 Choose at most one outcome. Selecting a check leaves the other rules in force. A caller using `use` can select only checks the child flow declares or inherits.
 
-Declare errors on the action, shared signature or flow. A short entry such as `sold_out: issueOrder-sold-out` points at an applicable check. Use `{check: scanTicket-already-used, type: ScanError}` to type the payload. A flow exposes exactly its own `errors` map to callers. Internal steps can handle additional failures.
+Declare errors on the action, shared signature or flow. A short entry such as `occupied: conflict` points at an applicable check. Use `{check: late, type: RevisionProblem}` to type the payload. A flow exposes exactly its own `errors` map to callers. Internal steps can handle additional failures.
 
 In Docker Compose’s [`validate-wait-timeout` flow](examples/docker-compose/main.yaml#L592-L604), the same query handles both sides of a boundary.
 
@@ -253,7 +237,7 @@ The [Compose probe](tools/probes/wait_timeout.go) runs the validator with the de
 
 ### 3. Identify records and describe changes
 
-Declare `changes` on a command. Each change names an `entity` in `model.storage.resources`. For a single key declared in `storage.keys` or the default `storage.key`, use `target: {input: ticket}`. For a compound key, supply each part exactly once, for example `target: {keys: {shop: {input: store}, sku: {input: item, path: /sku}}}`. Omit the target for an unspecified record.
+Declare `changes` on a command. Each change names an `entity` in `model.storage.resources`. For a single key declared in `storage.keys` or the default `storage.key`, use `target: {input: id}`. For a compound key, supply each part exactly once, for example `target: {keys: {shop: {input: store}, sku: {input: item, path: /sku}}}`. Omit the target for an unspecified record.
 
 Retain `from` and `to` for a literal transition. Alternatively name a `field` and one operation. `set` assigns a compatible value, `increment` and `decrement` take a numeric delta, and `add` and `remove` take one compatible array element. Operands and keys reference this command’s inputs and may select a path. For example, `{entity: Item, field: count, increment: {input: order, path: /quantity}}` describes a repeatable rule. Use `when` and checks to qualify the rule. No records, executions, clocks or arithmetic results are stored by the compiler.
 
@@ -281,55 +265,60 @@ product document
 
 ### Inline
 
-These illustrative bindings in Eventbrite describe the staff scanner. Both scans use one operation. The caller passes a ticket in the path and may supply a scanner ID in a header. The successful response carries a `Ticket`. A duplicate returns a `ScanError`. [Scan action](examples/eventbrite/main.yaml)
+[Matchday’s `sync-match` flow](tutorial/matchday/main.yaml) takes two path parameters and an optional query parameter. The phone sends its last seen revision as `after`. A successful response includes the match ID, score and announcement. An unknown match returns a typed error.
 
 ```yaml
 inputs:
-  ticket: {type: Id, required: true}
-  device: {type: Id, required: false}
-result: Ticket
+  competition: {type: CompetitionId, required: true}
+  match: {type: MatchId, required: true}
+  seen: {type: Revision, required: false}
+outputs:
+  match: {input: match}
+  score: {step: current}
+  announcement: {step: decide}
 errors:
-  already_used: {check: scanTicket-already-used, type: ScanError}
+  unknown_match: {check: missing-link, type: MissingMatch}
 api:
-  group: admission
-  id: scan
+  group: scores
+  id: sync
   http:
-    method: POST
-    path: /tickets/{ticket}/scans
+    method: GET
+    path: /competitions/{competition}/matches/{match}/score
     parameters:
-      ticket: {in: path}
-      device: {in: header, name: X-Scanner}
+      competition: {in: path}
+      match: {in: path}
+      seen: {in: query, name: after}
     responses:
       "200": {result: true}
-      "409": {error: already_used}
+      "404": {error: unknown_match}
 ```
-
-An inline binding defaults to the group `default` and the action or flow ID. A group can hold only metadata when all its operations are inline. To expose the same behavior through several groups or versions, give `api` a list of bindings.
 
 ### Shared
 
-The purchase flow above links to the following product-level mapping with `api: {ref: admission/purchase}`. The slash separates the group and operation IDs, so both can contain dots.
+The `publish-score` flow and the `publishScore` command both declare `api: {ref: scores/publish}`. The slash separates the group ID from the operation ID. Both IDs may contain dots. This product-level mapping sends the score as the entire request body.
 
 ```yaml
 apis:
-  admission:
-    title: Ticket admission
+  scores:
+    title: Matchday scores
     version: "1.0.0"
     operations:
-      purchase:
+      publish:
         http:
-          method: POST
-          path: /admissions/{admission}/orders
+          method: PUT
+          path: /competitions/{competition}/matches/{match}/score
           parameters:
-            admission: {in: path}
-            order: {in: body}
-            price: {in: body}
+            competition: {in: path}
+            match: {in: path}
+          body: score
           responses:
-            "201": {result: true}
-            "409": {error: sold_out}
+            "200": {result: true}
+            "404": {error: unknown_match}
+            "409": {error: revision_conflict}
+            "422": {error: stale}
 ```
 
-A shared operation can also name a target directly with `perform: scanTicket` or `use: buy-ticket` alongside `http`. The compiler records the link on the target in its indexed view. Each operation needs an owner. Multiple owners can share a mapping when their input names, types, required flags, result and error payload types agree. Each keeps its own check IDs. Each API group has unique operation IDs and unique method/path pairs.
+A shared operation can also name a target directly with `perform: publishScore` or `use: publish-score` alongside `http`. The compiler records the link on the target in its indexed view. Each operation needs an owner. Multiple owners can share a mapping when their input names, types, required flags, result and error payload types agree. Each keeps its own check IDs. Each API group has unique operation IDs and unique method/path pairs.
 
 Map each input once. A `parameters` key names an input. Its `in` selects `path`, `query`, `header`, `cookie` or a JSON `body` field. Use `name` to change the external spelling. Each path placeholder needs a required parameter. For one input that represents the entire JSON body, use `http.body: inputName` and put only non-body inputs in `parameters`.
 
@@ -340,9 +329,9 @@ The Matchday tutorial shares a PUT between `publish-score` and `publishScore`, t
 ### Generated descriptions
 
 ```sh
-spec api examples/eventbrite
-spec openapi examples/eventbrite --api admission -o openapi.json
-spec swagger examples/eventbrite --api admission -o swagger.json
+cargo run --locked -- api tutorial/matchday
+cargo run --locked -- openapi tutorial/matchday --api scores -o openapi.json
+cargo run --locked -- swagger tutorial/matchday --api scores -o swagger.json
 ```
 
 The API surface groups operations by name and includes the reachable types in `$defs`. Each operation lists its `targets` with their effective checks. Each entry in `calls` identifies the calling feature, flow, step and its `perform` or `use` target.
@@ -377,7 +366,7 @@ Use `spec check workspaces/kubernetes --product kubectl` to check one member in 
 
 For a non-visual product, omit `platforms`. In [pandas](examples/pandas/main.yaml), returning a new table is a query and editing the owning frame is a command. In [Redis](examples/redis/main.yaml), reading a new entry through a consumer group is a command because it changes pending delivery state.
 
-Declare the optional `model` and `platforms` at the top level of `main.yaml`. File paths are relative to the package and must stay inside it.
+Declare the optional `model` and `platforms` at the top level of `main.yaml`, as in [Daydesk](tests/fixtures/desk-booking/main.yaml). File paths are relative to the package and must stay inside it.
 
 ```yaml
 platforms:
@@ -388,11 +377,11 @@ model: {file: model.yaml}
 
 ### Shared model
 
-All features and platforms share one model. Put its fields directly under `model` as in the [inline Redis example](tools/reuse/redis/main.yaml), or use `model: {file: model.yaml}` as in [Eventbrite](examples/eventbrite/main.yaml). The separate file starts with the fields themselves. A file reference cannot be mixed with inline fields. Portable exports always embed the model directly.
+All features and platforms share one model. Put its fields directly under `model` as in the [inline Redis example](tools/reuse/redis/main.yaml), or use `model: {file: model.yaml}` as in [Matchday](tutorial/matchday/main.yaml). The separate file starts with the fields themselves. A file reference cannot be mixed with inline fields. Portable exports always embed the model directly.
 
-Define types with JSON Schema. Use `#/$defs/Ticket` inside a schema and `Ticket[]` for an array in an action. The model also holds [`action_templates`](#action-templates), `storage`, `services`, `context`, `sources` and `notes`. [Eventbrite model](examples/eventbrite/model.yaml)
+Define [types](tutorial/matchday/model.yaml) with JSON Schema. Use `#/$defs/Score` to reference a score inside a schema and `Match[]` for an array of matches in an action. The model also holds [`action_templates`](#action-templates), `storage`, `services`, `context`, `sources` and `notes`.
 
-To migrate from 0.1, move top-level `contracts` to `model.action_templates` in products and modules. If you already have `model.contracts`, rename it to `model.action_templates`. Keep template IDs and all `extends` and `with` references unchanged.
+To migrate from 0.1, update the [format headers](#format-version) on products, workspaces and modules. Move top-level `contracts` to `model.action_templates` in products and modules. If you already have `model.contracts`, rename it to `model.action_templates`. Keep template IDs and all `extends` and `with` references unchanged.
 
 For older packages, move `includes.model.file` to `model.file` or move the contents of `includes.model.document` directly under `model`. Remove the old `includes` key.
 
@@ -402,18 +391,16 @@ Each platform accepts a relative `file` or an inline `document`. The supported v
 
 List screen `visits` in order. After the first visit, `via` names a control on the previous screen or records `unresolved-hotspot` or `sequence-only`.
 
-Map steps to visit numbers starting at 1. This is the `buy-ticket` entry under `flows` in [Eventbrite’s web.yaml](examples/eventbrite/web.yaml).
+Map steps to visit numbers starting at 1. Visit numbers for one flow must stay in step order. Two steps can share a visit. This is the `follow-match` entry under `flows` in [Matchday’s web.yaml](tutorial/matchday/web.yaml).
 
 ```yaml
-title: Purchasing a ticket
+title: Open the Lisbon match
 visits:
-  - screen: ticket-selection
-  - screen: checkout
-    via: {kind: sequence-only}
-  - screen: order-confirmation
-    via: {kind: sequence-only}
+  - screen: board
+  - screen: detail
+    via: {kind: control, control: match-link}
 implements:
-  buy-ticket: {choose: 1, order: 3}
+  open-from-board: {board: 1, open: 2}
 ```
 
-Use `bindings` to connect a control to an action or run a query on screen load. A screen binding maps each required input to a slot of the same type in `model.context`. It may omit inputs with `required: false`. Eventbrite on iOS names a slot directly with `inputs: {order: retrieveTicketOrder}`. The three argument forms apply to `perform` and `use` steps. [iOS example](examples/eventbrite/ios.yaml#L72) · [Argument forms](#1-bind-inputs-and-export-a-result)
+Use `bindings` to connect a control to an action or run a query on screen load. A screen binding maps every required input to a slot of the same type in `model.context`. It may omit inputs with `required: false`. For example, [Daydesk on iOS](tests/fixtures/desk-booking/ios.yaml) supplies `inputs: {id: bookingId}` to `cancelBooking` when the member uses the cancel control. The three [argument forms](#1-bind-inputs-and-export-a-result) apply to `perform` and `use` steps.
