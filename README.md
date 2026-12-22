@@ -1,5 +1,7 @@
 # spec
 
+[![Version 0.1.1](https://img.shields.io/badge/version-0.1.1-blue)](FORMAT.md#format-version) ![Preview](https://img.shields.io/badge/preview-red)
+
 `spec` is a YAML format and Rust validator for **spec-driven development**. Write down what a product should do, follow how data moves between steps and check the specification without running the product.
 
 **[Write your first spec by hand](tutorial/README.md)** · [Format reference](FORMAT.md) · [Example products](examples/README.md) · [Standards comparison](STANDARDS.md)
