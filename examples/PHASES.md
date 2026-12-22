@@ -170,7 +170,7 @@ Use the current compiler for expansion and implementation probes. The [historica
 
 ### Expand the current examples
 
-Run from the repository root. The [regular tests](../README.md#development-checks) need no upstream checkouts. To generate interfaces, use the [pinned checkout instructions](ANALYSIS.md#reviewing-the-evidence-locally) and keep the working trees clean. Use Python 3.10 or later with PyYAML. For a small run, only the Redis checkout is needed.
+Run from the repository root. The regular tests (`cargo test --locked`) need no upstream checkouts. To generate interfaces, use the [pinned checkout instructions](ANALYSIS.md#reviewing-the-evidence-locally) and keep the working trees clean. Use Python 3.10 or later with PyYAML. For a small run, only the Redis checkout is needed.
 
 ```sh
 cargo build --locked

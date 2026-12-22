@@ -68,11 +68,22 @@ fn yaml_blocks(markdown: &str) -> impl Iterator<Item = String> + '_ {
 }
 
 #[test]
-fn guide_yaml_matches_the_compiler_and_product_examples() -> Result<()> {
-    for entry in yaml_blocks(include_str!("../README.md")) {
-        resolve(parse_yaml(&entry)?)?;
+fn readme_validation_commands_check_the_examples() {
+    let paths: Vec<_> = include_str!("../README.md")
+        .lines()
+        .filter_map(|line| line.strip_prefix("cargo run --locked -- check "))
+        .collect();
+    assert!(
+        !paths.is_empty(),
+        "Expected validation examples in README.md"
+    );
+    for path in paths {
+        cli(&["check", path], true);
     }
+}
 
+#[test]
+fn guide_yaml_matches_the_compiler_and_product_examples() -> Result<()> {
     // Each excerpt is a mapping from a checked-in product or platform.
     let desk = read_yaml(Path::new(ENTRY))?;
     let main = read_yaml(Path::new("tutorial/matchday/main.yaml"))?;
@@ -133,7 +144,6 @@ fn tutorial_builds_the_finished_product_one_edit_at_a_time() -> Result<()> {
         panic!("Update the tutorial checkpoints to match the YAML blocks");
     };
     let draft = format!("{first_feature}\n{first_flow}");
-    assert!(yaml_blocks(include_str!("../README.md")).any(|block| block == draft));
 
     let dir = tempfile::tempdir()?;
     let entry = dir.path().join("main.yaml");

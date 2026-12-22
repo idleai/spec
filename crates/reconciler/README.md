@@ -6,7 +6,7 @@ The [five-product review](../../examples/reconciliation/README.md) includes froz
 
 ## Before you start
 
-Run `cargo build --locked --release -p spec-reconciler` from the repository root with the [workspace build prerequisites](../../README.md#development-checks). The [size comparison](#yaml-compactness) and [behavior assessment](#assess-externally-observable-behavior) work with local product files alone.
+Use Rust 1.89 or later, Cargo and a C toolchain for the parsers. Run `cargo build --locked --release -p spec-reconciler` from the repository root. The [size comparison](#yaml-compactness) and [behavior assessment](#assess-externally-observable-behavior) work with local product files alone.
 
 For source analysis, prepare a [pinned checkout](../../examples/ANALYSIS.md#reviewing-the-evidence-locally) for each selected project. For an offline first run, try [counting source links](../../examples/docker-compose/README.md#checks-against-compose) with just the Compose checkout.
 
