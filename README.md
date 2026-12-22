@@ -38,15 +38,15 @@ The [historical study](examples/PHASES.md) explains how typed calls and keyed ch
 
 ## Change the grammar
 
-Edit [schema/spec.cddl](schema/spec.cddl) to change the product structure. Cargo [generates](codegen/main.rs) the validator’s JSON Schema and the Swift-style grammar at build time. The files beside the CDDL are generated copies for review and editor use.
+The grammar defines which fields a spec accepts and how they nest. The [Rust compiler](src/lib.rs) resolves references and checks types across declarations.
 
-The generator supports the CDDL constructs used here, including named group choices, typed maps, arrays with a repeated final element, string patterns and integer bounds. It reports unsupported constructs during the build. Cross-references and domain type checks stay in the [Rust compiler](src/lib.rs).
-
-`cargo test --locked` compares the checked-in copies with the build outputs. If they differ, copy `spec.grammar` and `spec.schema.json` from the directory shown in the test failure into `schema/`.
+1. Edit the relevant rule in [schema/spec.cddl](schema/spec.cddl).
+2. Run `cargo test --locked` from the repository root. Cargo [generates](codegen/main.rs) the JSON Schema and Swift-style grammar, and the tests compare them with the copies in `schema/`.
+3. If `grammar_outputs_match_the_source` reports a stale file, copy both `spec.schema.json` and `spec.grammar` from the directory it prints into `schema/`. Rerun the tests and commit all three files together.
 
 ## Checklist for drafting a new spec
 
-- [ ] Create `my-product/main.yaml` using the [Matchday draft](tutorial/README.md#1-start-with-the-fan).
+- [ ] Create `my-product/main.yaml`.
 - [ ] Name the product, explain what it does and list the roles that use it.
 - [ ] Pick one feature and state its goal.
 - [ ] Write one flow showing how a role reaches that goal, step by step.
