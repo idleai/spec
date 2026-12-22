@@ -4,9 +4,9 @@ Run `compress` on a finished reconciliation. Keep the reviewed product spec as t
 
 This is an optional, deterministic stage in `spec-reconciler`. It requires no inference. It preserves the current CDDL and the original reconciled packages.
 
-## Example
+## Historical example
 
-The 50% run split pandas `DataFrame.merge` into three flows because the declaration was longer than a source section. One role and goal now cover seven proposed cases. Two of them appear below in the form stored by the compressor.
+The [original 50% line search](README.md#historical-five-project-line-search) split pandas `DataFrame.merge` into three flows because the declaration was longer than a source section. One role and goal now cover seven proposed cases. Two of them appear below in the form stored by the compressor.
 
 ```yaml
 source: https://github.com/pandas-dev/pandas/blob/d83b825eb8320af0bc7a7ba65df299a89f34ff87/
@@ -30,28 +30,33 @@ A long declaration can have more than one purpose. Grouping requires the same fi
 
 ## Run and inspect
 
-From the workspace root, first follow the [reconciliation instructions](README.md). The postprocessing commands use `build/reconciled/` as input and write separate outputs.
+The `source.` sections in this example come from the optional line search. The default [behavior synthesis](README.md#typed-cases) keeps proposed checks in product flows. To try the source lookup below, prepare the [pinned Redis and pandas checkouts](../../examples/ANALYSIS.md#reviewing-the-evidence-locally) and run the following from the repository root. Choose a fresh cache directory to run without saved model responses.
 
 ```sh
 cargo build --locked --release -p spec -p spec-reconciler
-target/release/spec-reconciler compress
+target/release/spec-reconciler --behavior-only=false --offline --cache build/empty-cache \
+  --project pandas --project redis --out build/trace --target 50
+target/release/spec-reconciler compress --project pandas --project redis --out build/trace
 target/release/spec check build/compact
 target/release/spec-reconciler explain --project pandas --symbol DataFrame.merge
 target/release/spec-reconciler explain --project redis --at src/t_stream.c:4411 --details
-target/release/spec-reconciler expand --to build/restored
+target/release/spec-reconciler expand --project pandas --project redis --to build/restored
 target/release/spec check build/restored
 ```
 
-Use `--out` for the original reconciled packages and `--compact` for the compressed directory. `--project` limits the operation to one product and can be repeated for compression and expansion. `explain` takes one product. A symbol can return multiple declarations. A file and line selects the declaration whose cited range or check includes that line. For review, it also lists existing model sources and their supported checks where the cited lines overlap. An overlap alone does not establish that two behaviors are equivalent.
+This offline run uses syntax observations. The historical run also included model proposals. The reconciler can exit with status 3 if a valid package falls below the requested target. In that case you can still compress the result.
 
-For repositories where the pinned Git objects and this version of the reconciler remain available, omit the observation archive.
+Use `--out` for the original reconciled packages and `--compact` for the compressed directory. Without `--project`, compression and expansion process all five profiles. `explain` requires one product. A symbol can return multiple declarations. A file and line selects the declaration whose cited range or check includes that line. The report also lists overlapping model sources and their supported checks. A lookup can only return operations included in that run.
+
+To omit the observation archive, keep the pinned Git objects and this version of the reconciler available.
 
 ```sh
-target/release/spec-reconciler compress --source-only --compact build/compact-source
-target/release/spec-reconciler expand --compact build/compact-source --to build/restored-source
+target/release/spec-reconciler compress --project redis --out build/trace \
+  --source-only --compact build/compact-source
+target/release/spec-reconciler expand --project redis --compact build/compact-source --to build/restored-source
 ```
 
-Expansion automatically regenerates missing observations from the checkout. Use `expand --from-source` to force this check even when the archive exists. For a portable package, expansion works without the original checkout, seed files, inference cache or model service.
+Expansion regenerates missing observations from the checkout. Use `expand --from-source` to force this check even when the archive exists. For a portable package, expansion works without the original checkout, seed files, inference cache or model service.
 
 ## Files and guarantees
 
@@ -65,7 +70,7 @@ Expansion automatically regenerates missing observations from the checkout. Use 
 
 Compression checks the original package digest and linked line count, compiles the core, then reconstructs the full YAML from staged files and compares every byte before publishing. Expansion checks file digests, uses the original flow renderer, checks the rebuilt digest and compiles the result. These are reproducibility checks. The files describe a frozen revision. Make edits in the reviewed spec or extractor and regenerate the package.
 
-## Results across five projects
+## Historical results across five projects
 
 Sizes are decimal MB before ZIP compression. Tokens are approximate DeepSeek V4 Flash counts over chunks without chat framing.
 

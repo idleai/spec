@@ -1,8 +1,8 @@
 # Phases 1–3 across five open-source products
 
-This study records the [original Phase 1–3 results](https://github.com/idleai/spec/tree/e439fafb13809d6e9db58fffc74740f2364096863227e06b8eb9a6a71f9dd3ee/examples). The [five-product reconciliation report](reconciliation/README.md) gives the current counts, explains action templates and shows how to replay the proposals.
+This historical comparison covers the five source-backed products at revisions `7cdcd65` and `e439faf`. Counts and observations through the verification section refer to those snapshots. Links to products and inventories open their maintained versions. See the [catalog](README.md) for current counts, [expansion instructions](#expand-the-current-examples) for the current CLI and [reconciliation report](reconciliation/README.md) for later changes.
 
-**Keep all three extensions optional.** An explicit value passed between calls caught five mistakes the original blueprints could express only in prose. Naming the expected outcome made the same action useful for success and rejection. Naming the affected key resolved cases where a single command touches different records.
+**Keep all three extensions optional.** An explicit value passed between calls caught three mistakes the original blueprints could express only in prose. Naming the expected outcome made the same action useful for success and rejection. Naming the affected key resolved cases where a single command touches different records.
 
 The clearest tradeoff appeared when we supplied every argument. The five reviewed studies have 167 links from a previous result. The fully expanded versions still have 167. Supplying the remaining arguments took 98 more types and 243 bindings. Those additions identify what a caller must provide. They supply no new evidence that one call produces a value used by another.
 
@@ -12,16 +12,16 @@ Read [the grammar guide](../FORMAT.md#typed-calls), [the original review](ANALYS
 
 | Layer | Contents | What the count means |
 |---|---|---|
-| [Before](https://github.com/idleai/spec/tree/7cdcd6520adba70fb7ee83ca16cad2094a43f6ee9aea0a44310e5db35c842024/examples) | The five source-backed studies immediately before the grammar change | 439 flows, 388 actions, 473 checks |
-| Reviewed | Each product’s `main.yaml` and `model.yaml` in this directory | 524 authored flows, including 64 separate cases for existing errors and 21 further workflows |
-| Indexed | Each product’s `coverage.tsv` | One row per inventoried symbol with group, argument names and any related check IDs |
+| [Before](ANALYSIS.md) | The five source-backed studies immediately before the grammar change | 439 flows, 388 actions, 473 checks |
+| Reviewed | Each product’s `main.yaml` and `model.yaml` at `e439faf` | 524 authored flows, including 64 separate cases for existing errors and 21 further workflows |
+| Indexed | Each product’s `coverage.tsv` at `e439faf` | One row per inventoried symbol with group, argument names and any related check IDs |
 | Expanded | `build/expanded/<product>/{main.yaml,model.yaml,interfaces.tsv}`, built by [expand.py](../tools/expand.py) | The reviewed workflows plus 3,535 generated flows and their actions, with all argument slots bound |
 
-The baseline comes from the last source review, which had already expanded the 53-flow first draft. Every original flow ID, action ID and check survived. The original 473 check declarations still have the same contents. The 30 issue discussions remain linked to the relevant flows. This pass adds two pull request histories and twenty source entries. The ten visual packages compile as well, with new call annotations in three.
+The baseline comes from the last source review, which had already expanded the 53-flow first draft. Every original flow ID, action ID and check survived. The original 473 check declarations still have the same contents. The 30 issue discussions remain linked to the relevant flows. This pass adds two pull request histories and twenty source entries.
 
 ## What changed in the reviewed packages
 
-| Product | Flows before → now | Actions before → now | Checks before → now | Exports | Bound arguments | From earlier results | Expectations | Targeted changes |
+| Product | Flows before → after | Actions before → after | Checks before → after | Exports | Bound arguments | From earlier results | Expectations | Targeted changes |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
 | [Docker Compose](docker-compose/main.yaml) | 72 → 84 | 65 → 69 | 78 → 86 | 76 | 239 | 9 | 72 | 7 |
 | [Redis](redis/main.yaml) | 91 → 109 | 84 → 88 | 101 → 107 | 92 | 390 | 13 | 107 | 16 |
@@ -48,15 +48,13 @@ Follow `report-orders` in [pandas](pandas/main.yaml). The table shapes are decla
 | `sort` | `count` | `RegionCounts[]` |
 | `export` | `sort` | `Text` |
 
-The same structure works for [Eventbrite](eventbrite/main.yaml). `issueOrder` returns an order. The retrieval call consumes `/id` from that order. The buyer exports a ticket, the door staff consume its ID and the repeated scan uses the ID from the first scan. [Wise](wise/main.yaml) reads the current transfer and passes its ID to cancellation. The screen binding and role checks remain independent of these links.
-
 **Limit.** A type match establishes a possible connection. It cannot prove that two `Name` values identify the same service or that a particular array contains an element. In `handoff-idle-work` the first claimed message supplies `/messages/0/id`. The scenario explicitly assumes that the first page transferred the entry. Redis can also return an empty batch and a continuation cursor. The pointer alone would be insufficient.
 
 ### Phase 2. Outcomes at one call
 
-The 460 expectations select 347 effective checks, 70 declared error codes, 41 literal values and two successful completions. Every error on a reviewed action has an explicit call site. The compiler checks membership and literal shape. The [separate probes](../tools/probe_results.py) compare actual values to the 41 literals. They keep `false`, `0`, `null`, `[null]` and `[]` distinct.
+The 460 expectations select 347 effective checks, 70 declared error codes, 41 literal values and two successful completions. Every error on a reviewed action has an explicit call site. The compiler checks membership and literal shape. The [probe results](comparison/literals.txt) record the 41 literals at this revision. They keep `false`, `0`, `null`, `[null]` and `[]` distinct.
 
-A repeated `XACK` returns 1 and then 0 for the same pending ID. A repeated Eventbrite scan selects `already_used`. In the runner, `parseAssignments` can reject an unterminated delimiter or a malformed line. Each failure has its own precondition and references the existing error declaration. No action or check has to be copied.
+A repeated `XACK` returns 1 and then 0 for the same pending ID. In the runner, `parseAssignments` can reject an unterminated delimiter or a malformed line. Each failure has its own precondition and references the existing error declaration. No action or check has to be copied.
 
 **Limit.** Choosing a check does not establish its truth. In the study, calling a flow exposed its declared checks and exported result. Version 0.1.1 also lets a flow declare the errors callers can select through `use`. [Call outcomes](../FORMAT.md#2-select-an-outcome-per-call)
 
@@ -67,7 +65,6 @@ The five packages retain 81 literal transitions and add 11 changes driven by inp
 - [Redis](redis/model.yaml) identifies a delivery by stream, group and ID. A payload has only stream and ID. Moving a set member affects both the source and destination. Subtracting a balance references a signed input and leaves overflow handling to the check.
 - [Kubernetes](kubernetes/model.yaml) can select a Pod by `pod/namespace` and `pod/name` from one structured input. A storage expansion assigns the requested quantity. The observed capacity follows a separate read.
 - [pandas](pandas/model.yaml) uses an owner handle and column label to identify the affected column. The same replacement value may reach many cells. The mask, row selection and copy semantics still matter.
-- [Duolingo](duolingo/main.yaml) uses `increment: {input: xpAward}` on the learner’s progress. [Wise](wise/main.yaml) can target a transfer on both the paid and insufficient-balance branches.
 
 **Limit.** Identity can be created by the command itself, as with delivery of a newly selected stream entry. A service selector can also affect several containers. For these cases the study leaves the target open. A named target alone cannot verify atomicity, cardinality, overflow, ordering or the direction of a Boolean transition.
 
@@ -134,27 +131,23 @@ In `ephemeral-job` the accepted assignment supplies the worker request and job I
 
 ## What the compiler caught
 
-The [comparison script](../tools/compare.py) runs seven unchanged controls and the same 29 edits on disposable copies in three configurations. Every control passed. The unmodified 15 original packages also compiled with both binaries and printed identical summaries.
+The [comparison script](../tools/compare.py) checks five unchanged controls and 16 edits to disposable copies in three configurations. Every control passed. See the [individual results](comparison/experiments.csv).
 
 | Compiler | Product definitions | Edits rejected | Edits accepted |
 |---|---|---:|---:|
-| Baseline | Baseline | 16 | 13 |
-| Phases 1–3 | Baseline | 16 | 13 |
-| Phases 1–3 | Revised | 21 | 8 |
+| Baseline | Baseline | 8 | 8 |
+| Phases 1–3 | Baseline | 8 | 8 |
+| Phases 1–3 | Revised | 11 | 5 |
 
-All five new rejections come from declared data dependencies. Changing `issueOrder` to return an ID breaks the retrieval pointer. Changing `parseOrderDates` to return a flag breaks the call to deduplication. Changing its input to text breaks the typed binding from the flow. Checking a ticket before buying it and reversing the runner’s single-use assignment both consume unavailable results.
+The three new rejections depend on declared data connections. Changing `parseOrderDates` to return a flag breaks the call to deduplication. Changing its input to text breaks the typed binding from the flow. Reversing the runner’s single-use assignment makes a step consume a result before it exists.
 
-The eight remaining accepted edits illustrate the limits.
-
-| Accepted change | Cases | Why it passes |
-|---|---:|---|
-| Reverse the Boolean direction of admission or acknowledgment | 2 | The before and after types remain legal. |
-| Rewrite a duplicate-attempt rule to claim a second success | 2 | The check ID and evidence link remain valid. |
-| Change the delegating role on a composed flow | 2 | The named role exists. Child actions retain their own permissions. |
-| Move migration ahead of the database health decision | 1 | The migration has no typed dependency on the health result. |
-| Replace the retry explanation with an immediate-retry promise | 1 | A compiler cannot infer a contradiction between prose and a numeric example. |
-
-The eight cases should guide further design. A contributor can verify a permanent product rule through a check, a condition and a separate test. The product document stores no record of a particular execution. This change introduces no clock, scheduler, run history, deadline operator or Phase 4 syntax.
+| Accepted change to a revised product | Why it passes |
+|---|---|
+| Reverse the Boolean direction of a Redis acknowledgment | The before and after types remain legal. |
+| Rewrite the duplicate acknowledgment rule to claim a second success | The check ID and evidence link remain valid. |
+| Change the delegating role on a composed Compose flow | The named role exists. Child actions retain their own permissions. |
+| Move migration ahead of the database health decision | The migration has no typed dependency on the health result. |
+| Replace the retry explanation with an immediate-retry promise | The compiler cannot infer a contradiction between prose and a numeric example. |
 
 ## Verification
 
@@ -173,59 +166,63 @@ The [literal comparison](comparison/literals.txt) is a separate experiment. It m
 
 ## Reproduce the study
 
-Run these commands from the repository root. The regular compiler and tests require no upstream checkouts.
+Use the current compiler for expansion and implementation probes. The [historical comparison](#compare-the-historical-snapshots) uses its own frozen compilers and inputs.
+
+### Expand the current examples
+
+Run from the repository root. The [regular tests](../README.md#development-checks) need no upstream checkouts. To generate interfaces, use the [pinned checkout instructions](ANALYSIS.md#reviewing-the-evidence-locally) and keep the working trees clean. Use Python 3.10 or later with PyYAML. For a small run, only the Redis checkout is needed.
 
 ```sh
 cargo build --locked
-cargo test --locked --workspace
-cargo fmt --all --check
-cargo clippy --locked --workspace --all-targets -- -D warnings
-target/debug/spec check examples
+python3 tools/expand.py --out build/redis-only redis
+target/debug/spec check build/redis-only/redis
 ```
 
-To generate the complete interface packages, follow the [pinned checkout instructions](ANALYSIS.md#reviewing-the-evidence-locally). Keep clean clones under `data/checkouts/`. Use Python 3.10 or newer with PyYAML, the .NET 8 SDK and a separate Python environment containing pandas built from the pinned checkout with Jinja2 available. Set `PANDAS_PYTHON` to that interpreter. The extractor verifies the five Git revisions, tracked argument indexes and source hashes for Python definitions it can locate. It rejects an unresolved reference name.
+For all five products, also install the .NET 8 SDK and build pandas from the pinned revision in a separate Python environment. Use a build outside the clean checkout. Set `PANDAS_PYTHON` to the interpreter that has **both the pinned pandas build and Jinja2**. The generator checks the Git revisions, compares the tracked argument indexes and verifies source hashes for the Python definitions it can locate.
 
 ```sh
-python tools/expand.py --pandas-python "$PANDAS_PYTHON"
+"$PANDAS_PYTHON" -c 'import pandas, jinja2'
+python3 tools/expand.py --pandas-python "$PANDAS_PYTHON"
 target/debug/spec check build/expanded
 ```
 
-For a single study, append its directory name, for example `redis`. Each generated package contains its complete human-authored feature set and an additional feature per interface group. The generator writes only to `build/` by default. Use `--refresh` to regenerate tracked inventory rows after a deliberate source update. Review the check links individually. Repeated generation in this environment produced byte-identical YAML and indexes across all five products.
+Each generated package contains the reviewed features plus one feature per interface group. The generator writes under `build/` by default. Use `--refresh` only when deliberately updating the tracked inventories. Review the check links individually.
 
 ### Reuse action templates in the expanded packages
 
-To generate a single workspace for the five products with shared action signatures, use the same checkouts and Python environment.
+With the same prerequisites, generate one workspace with shared signatures.
 
 ```sh
-python tools/expand.py --action-templates --pandas-python "$PANDAS_PYTHON" --out build/full
+python3 tools/expand.py --action-templates --pandas-python "$PANDAS_PYTHON" --out build/full
 target/debug/spec check build/full/workspace.yaml
-python -m unittest tools.test_expansion
+python3 -m unittest tools.test_expansion
 ```
 
-The generator follows inherited inputs when binding calls. It only factors fields with identical types and values, and expands every changed signature to compare it with the original. Compose already declares its CLI actions. Its inventory points to those actions and the `choose-command` flow. The other profiles generate typed interface flows. Interface signatures and behavioral checks have separate counts.
+The generator follows inherited inputs when binding calls. It checks that factoring preserves the signatures. With `--action-templates`, Compose reuses the existing 47 CLI actions and the `choose-command` flow. The other products gain typed interface flows. The [current report](reconciliation/README.md#expand-the-typed-interfaces) distinguishes related and effective checks.
 
-For the literal comparison, install the Python Redis client in the environment running the script. Use the pinned Go toolchains and set `REDIS_SERVER` and `COMPOSE_CLI` to local binaries built at the recorded commits. Set `RUNNER_WORKER` to the pinned Runner build’s `Runner.Worker.dll` with its dependencies alongside it. The harness starts a temporary Redis server, runs the pandas and Compose CLI cases, executes Go overlays, and passes the literal assignment files through the Runner parser.
+### Check the current literal outcomes
+
+Install the Python `redis` client alongside PyYAML. Use Go toolchains matching the upstream module files and the .NET 8 SDK. Set `REDIS_SERVER` and `COMPOSE_CLI` to local binaries built at the recorded commits and `RUNNER_WORKER` to the corresponding `Runner.Worker.dll` with its dependencies alongside it. Keep the same `PANDAS_PYTHON` as above.
 
 ```sh
-python tools/probe_results.py --redis "$REDIS_SERVER" --compose "$COMPOSE_CLI" \
+python3 tools/probe_results.py --redis "$REDIS_SERVER" --compose "$COMPOSE_CLI" \
   --pandas-python "$PANDAS_PYTHON" --runner-worker "$RUNNER_WORKER"
 ```
 
-To reproduce the historical before/after numbers, run the comparison in a checkout of the [original study](https://github.com/idleai/spec/tree/e439fafb13809d6e9db58fffc74740f2364096863227e06b8eb9a6a71f9dd3ee). Both sets of inputs use the unversioned grammar from that time. The comparison writes `counts.csv` and `experiments.csv` under `build/comparison/`. Generate `build/expanded` in the study checkout first to include that third layer in the counts. [Current format](../FORMAT.md#format-version)
+The harness starts a temporary Redis server, runs the pandas and Compose CLI cases, executes Go overlays and passes assignment files through the runner parser. It compares all 53 literal outcomes in the maintained packages. The historical [results file](comparison/literals.txt) records the earlier 41.
+
+### Compare the historical snapshots
+
+This optional experiment requires the two original snapshots and their matching compilers. Both predate [`idle-spec/0.1.1`](../FORMAT.md#format-version). The current compiler rejects those unversioned documents. In a source distribution without those revisions, read the [counts](comparison/counts.csv) and [edit results](comparison/experiments.csv) directly.
+
+Set `BEFORE` to the directory containing revision `7cdcd65` and `AFTER` to the directory containing revision `e439faf`. Build the two historical compilers. To include the expanded rows in the counts, generate `build/expanded` with the generator, checkouts and configuration in the second snapshot. Run the following from the current repository root.
 
 ```sh
-baseline=$(git log -1 --format=%H --fixed-strings --grep='Record five source-backed product specs')
-test -n "$baseline"
-mkdir -p build/before
-git archive "$baseline" | tar -x -C build/before
-cargo build --locked --manifest-path build/before/Cargo.toml --target-dir build/before-target
-python tools/compare.py build/before/examples build/before-target/debug/spec
-diff examples/comparison/counts.csv build/comparison/counts.csv
+cargo build --locked --manifest-path "$BEFORE/Cargo.toml" --target-dir "$BEFORE/target"
+cargo build --locked --manifest-path "$AFTER/Cargo.toml" --target-dir "$AFTER/target"
+python3 tools/compare.py "$BEFORE/examples" "$BEFORE/target/debug/spec" \
+  --after "$AFTER/examples" --current "$AFTER/target/debug/spec"
 diff examples/comparison/experiments.csv build/comparison/experiments.csv
 ```
 
-## Recommendation
-
-Keep the reviewed YAML as the day-to-day specification. Generate the complete inventories to audit omissions and stress the type system. Prefer a named record, one exported result and a short pointer for complex data. Use an explicit error when the caller must distinguish rejection from a successful empty result. Add a key when the change applies to one identifiable record.
-
-The next useful design question is how to qualify a selection from a collection. Redis may return an empty claim page, Kubernetes can select several replicas, and a pandas mask can update many rows. A scalar target cannot explain those cardinalities. Test these cases against the visual examples before extending the grammar again.
+The script measures only the five products in the experiment. With all five historical expansions available, `diff examples/comparison/counts.csv build/comparison/counts.csv` should also produce no output.

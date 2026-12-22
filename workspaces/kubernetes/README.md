@@ -22,7 +22,7 @@ cargo run --locked -- check workspaces/kubernetes --product kubectl
 
 ## Count source lines
 
-With the pinned commit available under `data/checkouts/kubernetes`, run the following from the repository root.
+With the [pinned commit](../../examples/ANALYSIS.md#reviewing-the-evidence-locally) available under `data/checkouts/kubernetes`, run the following from the repository root.
 
 ```sh
 cargo run --locked --release -p spec-reconciler -- coverage workspaces/kubernetes/workspace.yaml \

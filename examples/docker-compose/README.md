@@ -40,9 +40,10 @@ The two reviewed sizes sum `main.yaml` and `model.yaml`. Both contain 13 feature
 
 The [34 additional scenarios](../../crates/reconciler/tests/compose) exercise the pinned planner, build selection and operations with simulated engine responses. For example, the teardown tests start with a database, an API, two clients and an unrelated cache. They check exactly which services are targeted and whether the database can stop before every API replica has been removed. The Go overlay leaves the checkout untouched. These tests do not start a live Docker daemon.
 
-Run from the repository root with the pinned checkout at `data/checkouts/docker-compose`.
+Run from the repository root. The first two commands build the tools and check the YAML. Coverage and the Go tests need the [pinned Compose checkout](../ANALYSIS.md#reviewing-the-evidence-locally) at `data/checkouts/docker-compose`. The overlay script also needs Bash, Python 3, a Go toolchain compatible with the checkout’s `go.mod` and access to its module dependencies.
 
 ```sh
+cargo build --locked --release -p spec -p spec-reconciler
 target/release/spec check examples/docker-compose/workspace.yaml --product docker-compose
 target/release/spec-reconciler coverage examples/docker-compose/workspace.yaml \
   --project docker-compose --revision 7edcb62705f7bb2e9fdce19bcf7d344309ea7ef5

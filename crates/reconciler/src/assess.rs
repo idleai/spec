@@ -223,7 +223,7 @@ mod tests {
     fn product(name: &str) -> Spec {
         Spec::load(
             &Path::new(env!("CARGO_MANIFEST_DIR"))
-                .join("../../examples")
+                .join("../..")
                 .join(name)
                 .join("main.yaml"),
         )
@@ -262,7 +262,7 @@ cases:
 
     #[test]
     fn independent_scope_and_typed_results() {
-        let spec = product("redis");
+        let spec = product("examples/redis");
         let raw = assess(&spec, REDIS, None).unwrap();
         assert_eq!(raw["total"], 4);
         assert_eq!(
@@ -278,7 +278,7 @@ cases:
 
     #[test]
     fn rejects_stale_duplicate_and_foreign_evidence() {
-        let spec = product("redis");
+        let spec = product("examples/redis");
         let mut stale = batch(json!("OK"));
         stale.revision = "old".into();
         assert!(assess(&spec, REDIS, Some(stale)).is_err());
@@ -318,24 +318,24 @@ cases:
 
     #[test]
     fn visual_case_needs_no_source_profile() {
-        let spec = product("wise");
-        let scope=br#"
-product: Wise
+        let spec = product("tests/fixtures/desk-booking");
+        let scope = br#"
+product: Daydesk
 revision: prototype-1
 cases:
-  - id: preview
+  - id: cancellation
     group: web
     binding:
-      flow: prepare-transfer
-      when: A sender has a funded route and a known recipient.
+      flow: cancel-booking
+      when: I have a confirmed booking.
       target:
         kind: check
-        name: send
-        expect: The sender can review the proposed transfer for that recipient, amount and currency before paying.
-        expected: {previewVisible: true}
+        name: released
+        expect: The original booking remains canceled when a coworker books the same desk and date.
+        expected: {status: canceled}
 "#;
-        let mut observations = batch(json!({"previewVisible":true}));
-        observations.results[0].id = "preview".into();
+        let mut observations = batch(json!({"status":"canceled"}));
+        observations.results[0].id = "cancellation".into();
         observations.revision = "prototype-1".into();
         observations.inventory_sha256 = crate::model::digest(scope);
         assert_eq!(
@@ -344,7 +344,7 @@ cases:
         );
         let drift = std::str::from_utf8(scope)
             .unwrap()
-            .replace("funded route", "blocked route");
+            .replace("confirmed booking", "pending booking");
         assert_eq!(
             assess(&spec, drift.as_bytes(), None).unwrap()["counts"]["changed"],
             1

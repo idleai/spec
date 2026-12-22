@@ -121,28 +121,27 @@ fn shared_route_resolves_through_an_action_template_and_keeps_both_check_mapping
 #[test]
 fn inline_and_root_targets_have_the_same_surface_and_portable_source_keeps_placement() -> Result<()>
 {
-    let original = Spec::load(Path::new("examples/eventbrite/main.yaml"))?;
+    let original = Spec::load(Path::new("tutorial/matchday/main.yaml"))?;
     let mut source = original.state().clone();
-    let action = &mut source["features"]["admit-and-settle"]["flows"]["check-in-ticket"]["actions"]
-        ["scanTicket"];
-    let inline = action.as_object_mut().unwrap().shift_remove("api").unwrap();
-    source["apis"]["admission"]["operations"]["scan"] =
-        json!({"perform":"scanTicket","http":inline["http"]});
-    source["apis"]["admission"]["operations"]["purchase"]["use"] = json!("buy-ticket");
+    let flow = &mut source["features"]["reconnect"]["flows"]["sync-match"];
+    let inline = flow.as_object_mut().unwrap().shift_remove("api").unwrap();
+    source["apis"]["scores"]["operations"]["sync"] =
+        json!({"use":"sync-match","http":inline["http"]});
+    source["apis"]["scores"]["operations"]["publish"]["perform"] = json!("publishScore");
     let from_root = compile(source.clone())?;
     assert_eq!(from_root.state(), &source);
     assert_eq!(from_root.actions(), original.actions());
     assert_eq!(from_root.view(), original.view());
     let surface = original.api_surface()?;
-    assert_eq!(surface["version"], "2026.12");
+    assert_eq!(surface["version"], "1.1.0");
     assert_eq!(
-        surface["apis"]["admission"]["operations"]["scan"]["calls"]
+        surface["apis"]["scores"]["operations"]["sync"]["calls"]
             .items()
             .len(),
-        2
+        4
     );
-    assert!(surface["$defs"].has("OrderState"));
-    assert!(!surface["$defs"].has("Settlement"));
+    assert!(surface["$defs"].has("Goals"));
+    assert!(!surface["$defs"].has("Match"));
 
     let temp = tempfile::tempdir()?;
     let out = temp.path().join("project");
@@ -157,10 +156,11 @@ fn inline_and_root_targets_have_the_same_surface_and_portable_source_keeps_place
 }
 
 #[test]
-fn cli_projects_named_outputs_typed_errors_and_optional_headers_in_both_dialects() -> Result<()> {
+fn cli_projects_named_outputs_typed_errors_and_optional_parameters_in_both_dialects() -> Result<()>
+{
     let run = |command: &str| -> Result<Value> {
         let result = Command::new(env!("CARGO_BIN_EXE_spec"))
-            .args([command, "examples/eventbrite"])
+            .args([command, "tutorial/matchday"])
             .output()?;
         assert!(
             result.status.success(),
@@ -172,37 +172,57 @@ fn cli_projects_named_outputs_typed_errors_and_optional_headers_in_both_dialects
     let open = run("openapi")?;
     assert_eq!(open["openapi"], "3.1.1");
     assert_eq!(open["info"]["version"], "1.0.0");
-    assert_eq!(open["x-idle-spec-version"], "2026.12");
-    let purchase = &open["paths"]["/admissions/{admission}/orders"]["post"];
+    assert_eq!(open["x-idle-spec-version"], "1.1.0");
+    let path = "/competitions/{competition}/matches/{match}/score";
+    let sync = &open["paths"][path]["get"];
+    let output = &sync["responses"]["200"]["content"]["application/json"]["schema"];
     assert_eq!(
-        purchase["requestBody"]["content"]["application/json"]["schema"]["required"],
-        json!(["order", "price"])
+        output["properties"]["score"]["$ref"],
+        "#/components/schemas/Score"
     );
-    let output = &purchase["responses"]["201"]["content"]["application/json"]["schema"];
+    assert_eq!(sync["parameters"][2]["required"], false);
+    assert_eq!(sync["parameters"][2]["name"], "after");
+    let publish = &open["paths"][path]["put"];
     assert_eq!(
-        output["properties"]["ticket"]["$ref"],
-        "#/components/schemas/Ticket"
-    );
-    let scan = &open["paths"]["/tickets/{ticket}/scans"]["post"];
-    assert_eq!(scan["parameters"][1]["required"], false);
-    assert_eq!(
-        scan["responses"]["409"]["content"]["application/json"]["schema"]["$ref"],
-        "#/components/schemas/ScanError"
+        publish["responses"]["409"]["content"]["application/json"]["schema"]["$ref"],
+        "#/components/schemas/RevisionProblem"
     );
     let swagger = run("swagger")?;
-    let scan = &swagger["paths"]["/tickets/{ticket}/scans"]["post"];
-    assert_eq!(scan["parameters"][0]["minLength"], 1);
+    let publish = &swagger["paths"][path]["put"];
+    assert_eq!(publish["parameters"][0]["minLength"], 1);
     assert_eq!(
-        scan["responses"]["409"]["schema"]["$ref"],
-        "#/definitions/ScanError"
+        publish["responses"]["409"]["schema"]["$ref"],
+        "#/definitions/RevisionProblem"
     );
     assert_eq!(
-        swagger["definitions"]["Ticket"]["properties"]["order"]["$ref"],
-        "#/definitions/Id"
+        swagger["definitions"]["Score"]["properties"]["revision"]["$ref"],
+        "#/definitions/Revision"
     );
     assert_eq!(
-        run("api")?["apis"]["admission"]["operations"]["scan"]["errors"]["already_used"],
-        "ScanError"
+        run("api")?["apis"]["scores"]["operations"]["publish"]["errors"]["revision_conflict"],
+        "RevisionProblem"
+    );
+    Ok(())
+}
+
+#[test]
+fn body_fields_and_optional_headers_keep_their_presence_rules() -> Result<()> {
+    let mut source = catalog();
+    let flow = &mut source["features"]["catalog"]["flows"]["view"];
+    flow["inputs"] =
+        json!({"book": "Id", "title": "Title", "locale": {"type":"Id", "required":false}});
+    flow["api"] = json!({"http":{
+        "method":"POST", "path":"/preview",
+        "parameters":{"book":{"in":"body"},"title":{"in":"body"},"locale":{"in":"header"}},
+        "responses":{"204":{"result":false}}
+    }});
+    let spec = compile(source)?;
+    let open = spec.openapi("default")?;
+    let preview = &open["paths"]["/preview"]["post"];
+    assert_eq!(preview["parameters"][0]["required"], false);
+    assert_eq!(
+        preview["requestBody"]["content"]["application/json"]["schema"]["required"],
+        json!(["book", "title"])
     );
     Ok(())
 }

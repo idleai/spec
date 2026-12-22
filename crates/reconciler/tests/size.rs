@@ -54,14 +54,14 @@ features:
 
 #[test]
 fn size_accepts_visual_and_nonvisual_products() {
-    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples");
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let result = Command::new(env!("CARGO_BIN_EXE_spec-reconciler"))
         .arg("size")
-        .arg(dir.join("wise/main.yaml"))
+        .arg(dir.join("tests/fixtures/desk-booking/main.yaml"))
         .arg("--peer")
-        .arg(dir.join("redis/main.yaml"))
+        .arg(dir.join("examples/redis/main.yaml"))
         .arg("--peer")
-        .arg(dir.join("pandas/main.yaml"))
+        .arg(dir.join("examples/pandas/main.yaml"))
         .output()
         .unwrap();
     assert!(result.status.success());

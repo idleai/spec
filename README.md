@@ -1,6 +1,6 @@
 # spec
 
-`spec` is a format for **spec-driven development**. Our goal is to build a library of static product blueprints that humans and AI agents can read, refine and use as a shared source of truth for what to build.
+`spec` is a YAML format and Rust validator for **spec-driven development**. Write down what a product should do, follow how data moves between steps and check the specification without running the product.
 
 **[Write your first spec by hand](tutorial/README.md)** · [Format reference](FORMAT.md) · [Example products](examples/README.md) · [Standards comparison](STANDARDS.md)
 
@@ -8,7 +8,17 @@ The format is **`idle-spec/0.1.1`**. Use `format` to identify the grammar and do
 
 In `main.yaml`, flows describe what each role does and define the actions that read or change state. An optional shared model defines types, [action templates](FORMAT.md#action-templates), storage, services, context and sources. Write these fields under `model` or point to a separate file with `model: {file: model.yaml}`. [Shared model](FORMAT.md#shared-model)
 
-The CLI checks structure, references, permissions and types without running the product. The [Rust library](src/lib.rs) also traces dependencies and exports self-contained packages.
+The CLI checks structure, references, permissions and types. The [Rust library](src/lib.rs) also traces dependencies and exports self-contained packages.
+
+## Quick start
+
+Run from the repository root with Rust 1.89 or later, Cargo and a native linker. Cargo downloads any missing dependencies on the first build.
+
+```sh
+cargo run --locked -- check tutorial/matchday
+```
+
+The finished tutorial reports **3 features, 11 flows and 4 actions**. No browser, model server or upstream checkout is needed.
 
 ## Author a product
 
@@ -40,7 +50,7 @@ features:
           score-line: At 67 minutes, show Lisbon Athletic 1–1 Rotterdam Union.
 ```
 
-Check it with stable Rust 1.89 or later and a native linker.
+Check your draft from the repository root.
 
 ```sh
 cargo run --locked -- check my-matchday
@@ -48,23 +58,19 @@ cargo run --locked -- check my-matchday
 
 This first draft has one feature, one flow and no actions. In the tutorial you’ll add the match clock, typed reads, action templates, a command for the score feed, a two-screen web journey and an HTTP API. [Continue the tutorial](tutorial/README.md#2-decide-what-a-score-must-tell-you) · [Finished spec](tutorial/matchday/main.yaml)
 
-```sh
-cargo run --locked -- check tutorial/matchday
-```
-
 ## Check a specification
 
 `spec check <path>` takes a product or workspace `.yaml` file, or a directory. It searches directories recursively for `workspace.yaml` and `main.yaml`. Pass a differently named manifest such as [`examples/open-source.yaml`](examples/open-source.yaml) directly. Each valid product gets a summary of its features, flows and actions.
 
-The [15 examples](examples/README.md) include ten visual products with web and iOS screens and [five non-visual products](examples/README.md#non-visual-products) with flows and a shared model. From the repository root, check a single product or the whole collection.
+The [example collection](examples/README.md) covers five open-source products. Each package includes a shared model and links to pinned source code and tests. Check one product, the workspace manifest or the entire directory.
 
 ```sh
-cargo run --locked -- check examples/eventbrite/main.yaml
+cargo run --locked -- check examples/docker-compose/main.yaml
 cargo run --locked -- check examples/open-source.yaml
 cargo run --locked -- check examples
 ```
 
-In Eventbrite’s [`check-in-ticket` flow](examples/eventbrite/main.yaml#L280-L332), staff scan the same ticket twice. The second call takes the ticket ID from the first result and expects the `already_used` error. The `scanTicket` command identifies the ticket it changes and sets its `used` field to `true`.
+For a product with screens, follow the [Matchday web journey](tutorial/matchday/web.yaml) or check the [Daydesk web and iOS fixture](tests/fixtures/desk-booking/main.yaml) with `cargo run --locked -- check tests/fixtures/desk-booking`.
 
 ## Link to related work
 
@@ -90,21 +96,21 @@ Use a web URL or a path relative to the YAML file. You can give a link a `title`
 
 ## Export an API
 
-Give an action or flow an optional `api`. Eventbrite defines the scan endpoint on `scanTicket` and links `buy-ticket` to a shared operation with `api: {ref: admission/purchase}`. The purchase response contains both the order and its ticket. Two scans exercise the same operation. [HTTP mappings](FORMAT.md#api-operations) · [Eventbrite](examples/eventbrite/main.yaml)
+Give an action or flow an optional `api`. [Matchday](tutorial/matchday/main.yaml) exposes `sync-match` as a GET and shares a PUT between the `publish-score` flow and its `publishScore` action. [HTTP mappings](FORMAT.md#api-operations)
 
 ```sh
-cargo run --locked -- api examples/eventbrite
-cargo run --locked -- openapi examples/eventbrite --api admission -o openapi.json
-cargo run --locked -- swagger examples/eventbrite --api admission -o swagger.json
+cargo run --locked -- api tutorial/matchday
+cargo run --locked -- openapi tutorial/matchday --api scores -o openapi.json
+cargo run --locked -- swagger tutorial/matchday --api scores -o swagger.json
 ```
 
 `api` prints the typed surface, reachable schemas, owners and call sites. `openapi` and `swagger` produce OpenAPI 3.1 and Swagger 2.0 JSON. Use `--product` for a workspace member and `--api` to select among multiple API groups. Omit `-o` to print the document.
 
-In Matchday, a flow and an action share a PUT. A second flow defines a GET inline and assembles the reply from two calls. Follow the correction through a lost receipt, a stale write and two refreshes. [Build the scores API](tutorial/README.md#12-give-the-feed-and-the-phone-one-api) · [Generate both descriptions](tutorial/README.md#14-generate-the-api-descriptions)
+Follow the correction through a lost receipt, a stale write and two refreshes. [Build the scores API](tutorial/README.md#12-give-the-feed-and-the-phone-one-api) · [Generate both descriptions](tutorial/README.md#14-generate-the-api-descriptions)
 
 ## Five open-source products
 
-The [five reviewed specs](examples/README.md#non-visual-products) contain **67 features, 544 flows, 459 actions and 652 distinct checks**. Each product’s `main.yaml` includes the reviewed changes from the latest [source reconciliation](#reconcile-from-source).
+The [five reviewed specs](examples/README.md#products) contain **67 features, 544 flows, 459 actions and 652 distinct checks**. Each product’s `main.yaml` includes the reviewed changes from the [source reconciliation](#reconcile-from-source).
 
 | Product | Behavior to follow |
 |---|---|
@@ -114,7 +120,7 @@ The [five reviewed specs](examples/README.md#non-visual-products) contain **67 f
 | [Kubernetes](examples/kubernetes/main.yaml#L786-L819) | A scale wait can finish when another writer changes the desired count, even if the rollout is incomplete. |
 | [GitHub Actions runner](examples/github-actions-runner/main.yaml#L2181-L2188) | The runner reads a multiline value even when the closing delimiter has no trailing newline. |
 
-The [original Phase 1–3 study](examples/PHASES.md) explains the grammar experiments. The separate [interface inventory](examples/reconciliation/README.md#expand-the-typed-interfaces) covers 3,535 entries and distinguishes related checks from checks that actually apply to each action.
+The [historical study](examples/PHASES.md) explains how typed calls and keyed changes were tested. The separate [interface inventory](examples/reconciliation/README.md#expand-the-typed-interfaces) covers 3,535 entries and distinguishes related checks from checks that actually apply to each action.
 
 ## Products in a monorepo
 
@@ -127,17 +133,17 @@ cargo run --locked -- check workspaces/kubernetes --product kubectl
 
 See [workspaces and modules](FORMAT.md#workspaces-and-modules) for file layout, scope and collision rules. The [example guide](workspaces/kubernetes/README.md) shows how to count overlapping source links once.
 
-## Capture from Mobbin
+## Optional screen capture
 
-The separate [spec-mobbin crate](crates/mobbin/README.md) turns authorized Mobbin releases into editable product packages.
+[spec-mobbin](crates/mobbin/README.md) generates a package from an authorized release using a local vision endpoint. Supply your own inventory. Capture inputs and generated packages stay under the ignored `data/` directory by default.
 
 ## Reconcile from source
 
 The [spec-reconciler crate](crates/reconciler/README.md) reads pinned Git checkouts, proposes rules for a user goal and searches for counterexamples. The default [`decisions-v3` strategy](crates/reconciler/README.md#typed-cases) can propose a call with concrete inputs and an expected outcome alongside a check. The compiler validates each proposed edit before publication.
 
-The [five-product review](examples/reconciliation/README.md#typed-cases-from-pr-6) maps all 45 proposals to the checks in the primary examples. We folded 18 proposals into existing checks and added 27 distinct checks, 11 flows and one query.
+The [five-product review](examples/reconciliation/README.md#typed-cases) maps all 45 proposals to the checks in the primary examples. We folded 18 proposals into existing checks and added 27 distinct checks, 11 flows and one query.
 
-To reproduce the proposals before human review, follow the [offline replay instructions](examples/reconciliation/README.md#reproduce-the-generated-proposals). Use `--replay v3` for typed cases or `--replay v2` for the earlier check-only run.
+To reproduce the proposals before human review, see the [offline replay requirements](examples/reconciliation/README.md#reproduce-the-generated-proposals) for the original inputs and pinned checkouts. Use `--replay v3` for typed cases or `--replay v2` for the earlier check-only run.
 
 ## Change the grammar
 
@@ -149,24 +155,26 @@ The generator supports the CDDL constructs used here, including named group choi
 
 ## Library choices
 
-| Library | Decision | Reason |
-|---|---|---|
-| [cddl-cat](https://docs.rs/cddl-cat/latest/cddl_cat/ast/) | Build time | Parses the CDDL once for both the [JSON Schema](codegen/schema.rs) and [Swift-style grammar](codegen/swift.rs) generators. |
-| [jsonschema](https://docs.rs/jsonschema/latest/jsonschema/) | Compiler | Validates documents against the generated Draft 2020-12 schema and checks literal inputs, expected results and field transitions against declared types. Format checks are enabled. External file and network resolution are disabled. |
-| [petgraph](https://docs.rs/petgraph/latest/petgraph/algo/fn.toposort.html) | Compiler | The [flow graph](src/graph.rs) uses topological sorting to detect cycles and depth-first search to find callers and dependencies. |
-| [Salsa](https://docs.rs/salsa/latest/salsa/) | Revisit for an editor or watch mode | Incremental queries can reuse results across edits. A single CLI run offers little reuse. |
-| [Oxigraph](https://docs.rs/oxigraph/latest/oxigraph/) | Revisit for a shared RDF catalog | SPARQL could join products and external vocabularies once packages have stable identities and an RDF mapping. |
-| [Rudof](https://rudof-project.github.io/rudof/) | Revisit for RDF export | SHACL and ShEx could validate exported graphs. JSON Schema already covers the product document. |
+| Library | How the project uses it |
+|---|---|
+| `cddl-cat` | Parses the CDDL once for both the [JSON Schema](codegen/schema.rs) and [Swift-style grammar](codegen/swift.rs) generators. |
+| `jsonschema` | Checks documents, literal arguments, expected results and field transitions. [Domain schemas](src/domain.rs) use local references. |
+| `petgraph` | The [flow graph](src/graph.rs) uses topological sorting to detect cycles and depth-first search to find callers and dependencies. |
 
-## Tests
+## Development checks
 
-`cargo test --locked` checks the [15 product packages](examples/README.md) and compiles each YAML example in this README. It rebuilds [Matchday](tutorial/README.md) at each checkpoint and compares the [format guide](FORMAT.md) excerpts with the example products. Use `--workspace` to include Mobbin capture and source reconciliation.
+Run the core tests with `cargo test --locked`. They compile the [five example packages](examples/README.md) and README examples, rebuild [Matchday](tutorial/README.md) at each checkpoint and compare the [format guide](FORMAT.md) excerpts with the source YAML.
+
+For the full workspace, install Git, a C toolchain for the parsers, and the Rust `rustfmt` and `clippy` components. The tests use temporary Git repositories and local test servers. The [browser pagination test](crates/mobbin/README.md) runs separately.
 
 ```sh
-cargo test --locked --workspace
+cargo test --locked --workspace --all-targets
 cargo fmt --all --check
 cargo clippy --locked --workspace --all-targets -- -D warnings
+RUSTDOCFLAGS="-D warnings" cargo doc --locked --workspace --no-deps
 ```
+
+The [interface and comparison tests](tools/test_expansion.py) require Python 3.10 or later and PyYAML. Run `python3 -m unittest tools.test_expansion` from the repository root. The [source studies](examples/PHASES.md#expand-the-current-examples) have additional prerequisites.
 
 ## Checklist for drafting a new spec
 
@@ -178,3 +186,7 @@ cargo clippy --locked --workspace --all-targets -- -D warnings
 - [ ] Run `cargo run --locked -- check my-product` from the repository root.
 
 See the [format guide](FORMAT.md) when you need actions, shared types or platform screens.
+
+## License
+
+This project is available under the [MIT License](LICENSE).

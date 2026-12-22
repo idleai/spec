@@ -246,7 +246,7 @@ def go_cases(actual):
             },
         ),
     ]:
-        checkout = SOURCES / repo
+        checkout = (SOURCES / repo).resolve()
         with tempfile.TemporaryDirectory() as work:
             overlay = Path(work) / "overlay.json"
             paths = {

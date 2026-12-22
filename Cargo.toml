@@ -4,11 +4,17 @@ version = "0.1.1"
 edition = "2024"
 build = "codegen/main.rs"
 rust-version = "1.89"
+license.workspace = true
+repository.workspace = true
 publish = false
 description = "Validate YAML product specifications"
 
 [workspace]
 members = ["crates/mobbin", "crates/reconciler"]
+
+[workspace.package]
+license = "MIT"
+repository = "https://github.com/idleai/spec"
 
 [workspace.dependencies]
 anyhow = "1"

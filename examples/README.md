@@ -1,25 +1,8 @@
-# 15 product specifications
+# Five open-source product specifications
 
-All examples share the same structure of product, feature, flow and action. The [ten visual products](#visual-products) add web and iOS screens. The [five non-visual products](#non-visual-products) describe behavior through commands, queries and their outcomes.
+These products describe behavior through flows, queries, commands and their outcomes. Each package has a `main.yaml`, a shared `model.yaml` and an interface inventory in `coverage.tsv`. For a worked example with screens, see [Matchday](../tutorial/README.md).
 
-## Visual products
-
-Start with [Eventbrite](eventbrite/main.yaml). Follow `run-admission` from the organizer publishing an event to the attendee buying a ticket and the door team scanning it. In `check-in-ticket`, staff scan the same ticket twice. The flow’s `scanTicket` action lists `allow: [staff]` and connects the second scan’s `already_used` error to the rule that a ticket admits its holder once.
-
-| Product | Behavior to follow | Flows | Actions | Model |
-|---|---|---:|---:|---|
-| [Airbnb Homes](airbnb/main.yaml) | A guest proposes new dates and the host decides whether to accept them. | 22 | 26 | [Model](airbnb/model.yaml) |
-| [Upwork](upwork/main.yaml) | A freelancer checks the boost cost and submits a proposal without a boost. | 14 | 10 | [Model](upwork/model.yaml) |
-| [Fresha](fresha/main.yaml) | Rescheduling preserves appointment notes and forms. | 14 | 10 | [Model](fresha/model.yaml) |
-| [Duolingo](duolingo/main.yaml) | A learner finishes a lesson and sees the XP earned. | 12 | 8 | [Model](duolingo/model.yaml) |
-| [Expedia](expedia/main.yaml) | A reward stays pending until the stay and posting window have passed. | 12 | 9 | [Model](expedia/model.yaml) |
-| [Booking.com](booking-com/main.yaml) | A traveler previews a room total before confirming the reservation. | 15 | 9 | [Model](booking-com/model.yaml) |
-| [IFTTT](ifttt/main.yaml) | Removing a service archives dependent Applets. | 13 | 15 | [Model](ifttt/model.yaml) |
-| [Wise](wise/main.yaml) | A sender can cancel a scheduled transfer before the cutoff. | 14 | 9 | [Model](wise/model.yaml) |
-| [Turo](turo/main.yaml) | The guest submits driver photos and the host verifies them. | 12 | 9 | [Model](turo/model.yaml) |
-| [Eventbrite](eventbrite/main.yaml) | A ticket admits its holder once. | 14 | 10 | [Model](eventbrite/model.yaml) |
-
-## Non-visual products
+## Products
 
 Open the [workspace of five products](open-source.yaml). The [reconciliation report](reconciliation/README.md) traces 45 model proposals to the reviewed behavior in these examples. It also explains how to replay both runs offline. The table counts each check once at its declaration.
 
@@ -35,23 +18,19 @@ Start with [Docker Compose](docker-compose/main.yaml). Follow `bring-up-stack` f
 
 Each `model.yaml` uses `sources` and `supports` to link outcomes to documentation, code or tests. The `notes.history` entries connect 30 issue discussions and two additional pull requests to specific flows and findings. `notes.revision` identifies the checkout. These notes are a convention for these five examples. Action names and types are our interpretation of the behavior.
 
-The [original Phase 1–3 comparison](PHASES.md) records the earlier workflows and [baseline](ANALYSIS.md). Each current `coverage.tsv` lists the inventoried names, groups, arguments and related checks. [Expand the five packages](reconciliation/README.md#expand-the-typed-interfaces) to see which checks apply to each action.
+The [baseline review](ANALYSIS.md) and [Phase 1–3 comparison](PHASES.md) record earlier versions of these products. Each current `coverage.tsv` lists the inventoried names, groups, arguments and related checks. [Expand the five packages](reconciliation/README.md#expand-the-typed-interfaces) to see which checks apply to each action.
+
+Together the five products declare **67 features, 544 flows, 459 actions and 652 distinct checks**. Where an action declares `allow`, the compiler checks each `perform` step’s role against that list.
 
 ## Validate the specifications
 
-From the repository root, check all 15 packages, the five open-source products or a single product.
+Run from the repository root. These checks use the files in this directory. The [pinned upstream repositories](ANALYSIS.md#reviewing-the-evidence-locally) are only needed for source analysis and replay.
 
 ```sh
 cargo run --locked -- check examples
 cargo run --locked -- check examples/open-source.yaml
-cargo run --locked -- check examples/eventbrite
+cargo run --locked -- check examples/open-source.yaml --product redis
 cargo run --locked -- check examples/docker-compose
 ```
 
-## What the examples cover
-
-Together, the 15 packages describe 98 features, 686 flows, 574 typed actions and 790 checks. Where an action declares `allow`, the compiler checks each caller’s role against that list. The `model.yaml` files define shared types, storage, services, context and supporting sources as needed.
-
-The ten visual products’ [web](eventbrite/web.yaml) and [iOS](eventbrite/ios.yaml) files use compact versions of 99 traces. They retain every mapped step and all 63 action bindings across 240 screens. Screen names are descriptive, regions are simplified and each platform includes an illustrative inspection. A `sequence-only` transition records order when intermediate screens are omitted. Visit numbers refer to the compact trace.
-
-The full research packages in `data/grammar-examples/` remain local. Validation requires no capture inventory, research files or inference service.
+Directory discovery looks for `main.yaml` and `workspace.yaml`. Pass `open-source.yaml` explicitly to select a member of the five-product workspace.

@@ -1,6 +1,6 @@
 use anyhow::Result;
 use serde_json::{Value, json};
-use spec::{Spec, parse_yaml, read_yaml};
+use spec::{Spec, Workspace, parse_yaml, read_yaml};
 use std::{collections::BTreeSet, fs, path::Path, process::Command, sync::LazyLock};
 
 const ENTRY: &str = "tests/fixtures/desk-booking/main.yaml";
@@ -73,18 +73,20 @@ fn guide_yaml_matches_the_compiler_and_product_examples() -> Result<()> {
         resolve(parse_yaml(&entry)?)?;
     }
 
-    // FORMAT.md quotes declarations from the tutorial and example products.
-    let main = read_yaml(Path::new("examples/eventbrite/main.yaml"))?;
-    let web = read_yaml(Path::new("examples/eventbrite/web.yaml"))?;
+    // Each excerpt is a mapping from a checked-in product or platform.
+    let desk = read_yaml(Path::new(ENTRY))?;
+    let main = read_yaml(Path::new("tutorial/matchday/main.yaml"))?;
+    let web = read_yaml(Path::new("tutorial/matchday/web.yaml"))?;
     let compose = read_yaml(Path::new("examples/docker-compose/main.yaml"))?;
-    let matchday = read_yaml(Path::new("tutorial/matchday/main.yaml"))?;
     let sources = [
-        &matchday["features"]["score-updates"],
-        &main,
-        &main["features"]["get-and-manage-tickets"]["flows"]["buy-ticket"],
-        &main["features"]["admit-and-settle"]["flows"]["check-in-ticket"]["actions"]["scanTicket"],
-        &web["flows"]["buy-ticket"],
+        &desk["features"]["reserve"]["flows"]["book-desk"],
+        &main["features"]["score-updates"],
+        &main["features"]["live-scores"]["flows"]["open-from-board"]["steps"][1],
         &compose["features"]["resolve-project"]["flows"]["validate-wait-timeout"],
+        &main["features"]["reconnect"]["flows"]["sync-match"],
+        &main,
+        &desk,
+        &web["flows"]["follow-match"],
     ];
     for block in yaml_blocks(include_str!("../FORMAT.md")) {
         let excerpt = parse_yaml(&block)?;
@@ -262,28 +264,36 @@ fn check_requires_one_file_or_directory() {
 }
 
 #[test]
-fn example_catalog_includes_visual_and_non_visual_products() -> Result<()> {
+fn example_catalog_matches_the_open_source_workspace() -> Result<()> {
+    let workspace = Workspace::load(Path::new("examples/open-source.yaml"))?;
     let output = cli(&["check", "examples"], true);
-    assert_eq!(output.lines().count(), 15, "{output}");
-
-    let mut visual = 0;
-    let mut non_visual = BTreeSet::new();
-    for dir in fs::read_dir("examples")? {
-        let path = dir?.path().join("main.yaml");
-        if !path.is_file() {
-            continue;
-        }
-        let entry = read_yaml(&path)?;
-        if let Some(platforms) = entry.get("platforms") {
-            assert!(platforms.get("web").is_some() && platforms.get("ios").is_some());
-            visual += 1;
-        } else {
-            non_visual.insert(entry["product"]["name"].as_str().unwrap().to_owned());
-        }
+    let catalog = include_str!("../examples/README.md");
+    let mut names = BTreeSet::new();
+    for (id, path) in workspace.members() {
+        assert!(path.ends_with(format!("examples/{id}/main.yaml")));
+        let product = workspace.product(id)?;
+        let view = product.view();
+        let name = view["product"]["name"].as_str().unwrap();
+        assert!(names.insert(name.to_owned()));
+        let counts = format!(
+            "| {} | {} | {} | {} |",
+            view["features"].as_object().unwrap().len(),
+            view["flows"].as_object().unwrap().len(),
+            product.actions().as_object().unwrap().len(),
+            view["checks"].as_object().unwrap().len()
+        );
+        assert!(
+            catalog.lines().any(
+                |row| row.starts_with(&format!("| [{name}]({id}/main.yaml)"))
+                    && row.contains(&counts)
+            ),
+            "Update the catalog for {name} {counts}"
+        );
+        assert!(output.contains(&format!("  {name}  ")), "{output}");
     }
-    assert_eq!(visual, 10);
+    assert_eq!(output.lines().count(), names.len(), "{output}");
     assert_eq!(
-        non_visual,
+        names,
         BTreeSet::from(
             [
                 "Docker Compose",
@@ -302,42 +312,42 @@ fn example_catalog_includes_visual_and_non_visual_products() -> Result<()> {
 fn product_journeys_reach_their_actions_and_checks_across_features() -> Result<()> {
     let journeys = [
         (
-            "eventbrite",
-            "run-admission",
-            "buy-ticket",
-            "issueOrder",
-            "buy",
+            "tutorial/matchday",
+            "goal-twice",
+            "publish-score",
+            "publishScore",
+            "repeat",
         ),
         (
-            "docker-compose",
+            "examples/docker-compose",
             "test-release",
             "capture-fast-exit",
             "monitorExit",
             "capture-fast-exit",
         ),
         (
-            "redis",
+            "examples/redis",
             "handoff-idle-work",
             "receive-entry",
             "readNewEntry",
             "pending",
         ),
         (
-            "pandas",
+            "examples/pandas",
             "report-orders",
             "enrich-records",
             "leftMerge",
             "duplicate",
         ),
         (
-            "kubernetes",
+            "examples/kubernetes",
             "publish-and-drain",
             "mark-ready",
             "confirmReady",
             "mark-ready",
         ),
         (
-            "github-actions-runner",
+            "examples/github-actions-runner",
             "ephemeral-job",
             "finish-job",
             "reportJob",
@@ -345,7 +355,7 @@ fn product_journeys_reach_their_actions_and_checks_across_features() -> Result<(
         ),
     ];
     for (package, journey, component, action, check) in journeys {
-        let spec = Spec::load(&Path::new("examples").join(package).join("main.yaml"))?;
+        let spec = Spec::load(&Path::new(package).join("main.yaml"))?;
         assert!(
             spec.reachable_actions(journey)?.contains(action),
             "{package}"
