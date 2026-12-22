@@ -163,3 +163,80 @@ These results use the pinned revisions in the five reviewed packages at `541e4c5
 The combined run stopped at the target and reached **50.001%** linked lines. Generated checks point to **6.49%** of production lines directly. The syntax-only limit comes from a separate run using `--offline --cache build/empty-cache --out build/static --target 100` until all candidates were exhausted. The difference in stopping conditions makes the two columns unsuitable for estimating the model's incremental contribution. Use the proposed checks to assess whether it adds useful product meaning.
 
 Verification reproduced all five packages without inference. An independent comparison against the original 6,702-file inventory matched the per-file line unions and confirmed the original reviewed features and source catalogs were preserved.
+
+### Additional source profiles
+
+Pass `coverage --profile path/to/source-profile.yaml` instead of `--project` to measure a local Git checkout without changing the built-in inference profiles. The YAML profile specifies a new project name, a single checkout directory under `--checkouts`, a source URL prefix containing `{revision}`, and include and exclude regular expressions on repository-relative paths. Common exclusions for generated files and test directories still apply. Links append the file path and an inclusive `#L12-L18` range. This adds local coverage support only.
+
+```yaml
+project: sample
+checkout: sample
+source: https://example.org/team/sample/blob/{revision}/
+include: '^src/'
+exclude: '/fixtures/'
+```
+
+### YAML compactness
+
+`assess` reports compactness separately from the behavioral counts. Use `size` without an inventory for comparisons between products. Choose peers whose scope and depth are comparable.
+
+```sh
+target/debug/spec-reconciler size examples/eventbrite/main.yaml \
+  --peer examples/wise/main.yaml --peer examples/airbnb/main.yaml
+```
+
+The measurement counts the product entry and each referenced model and platform document once. It includes comments, whitespace and UTF-8 text. Screenshots, test data, unreferenced YAML and sidecar evidence stay outside this reading footprint. Gzip uses level 6 separately per file. The gzip fraction is compressed bytes divided by raw bytes. It describes transport cost and repetition. Use the [compression guide](COMPRESSION.md) to account for archives, indexes and any required external checkout.
+
+Bytes per flow and peer medians are diagnostics. Splitting one journey into many flows or dropping typed detail can lower the ratio. Review action counts, platform scope and behavioral results alongside it. No peer-size threshold changes pass or fail outcomes.
+
+For revisions of one product, pass `--baseline previous/main.yaml`. Saved-byte fields appear only if both products compile and have identical resolved documents, including declaration order. A negative value means growth. Changes to comments and formatting can qualify, so review readability separately. This comparison does not guarantee byte-for-byte restoration of the original files.
+
+## Assess externally observable behavior
+
+Use `assess` with any compiled product package. A source profile, model endpoint and implementation checkout are optional. The command reads files offline and prints JSON. It never executes an adapter.
+
+Choose cases from an independent requirements list before inspecting the candidate spec. Group by the behaviors that matter to that product. For example, a UI can expose visible states and keyboard navigation, a library can expose exact return values, and a persistence service can expose outcomes after a repeated request. Leave irrelevant dimensions out. Keep a required but undescribed case in the inventory with no binding.
+
+Save this inventory as `inventory.yaml` to check a literal outcome in the existing Redis example.
+
+```yaml
+product: Redis
+revision: demo
+cases:
+  - id: write
+    group: command
+    binding:
+      flow: replace-value
+      target: {kind: result, step: replace, expected: OK}
+```
+
+```sh
+target/debug/spec-reconciler assess examples/redis/main.yaml --inventory inventory.yaml
+```
+
+Each case needs a unique ID and a group. A binding selects a flow and optionally freezes the exact flow condition with `when`. Two targets are supported.
+
+- `kind: check` selects a named flow check. `expect` pins its exact text. If the check has its own condition, copy it into `target.when`. An absent condition matches only an unconditional check. `expected` specifies the independent observation, such as a boolean, structured JSON value or named test verdict.
+- `kind: result` selects a step with a literal expected result. The value in `expected` must match both the spec and the recorded observation.
+
+Give the test runner the product revision and the reported SHA-256 of the exact inventory bytes. Pass a JSON file to `--observations` with the same `revision`, the `inventory_sha256` digest and a `results` array. Each result carries a case ID, actual JSON value and a nonempty evidence reference. The runner is trusted to collect the correct evidence. References are recorded without fetching or authenticating them. Editing the inventory requires a new matching batch. Reviewers must still check that test inputs and assertions justify each mapping.
+
+The denominator includes every inventory case. `unmapped` means no binding. `missing` means the selected expectation is absent. `changed` means the condition or expected outcome drifted. A matching declaration is `unobserved` until evidence arrives, then `passed` or `failed`. Compare groups and individual gaps before looking at totals. Counts are scoped to the inventory and cannot establish whole-product equivalence. A successful command means the report was computed. CI can require `observations_passed == total` for a fully observed release gate. Invalid inputs and mismatched batches fail the command.
+
+### Find gaps and select reviews
+
+Run `assess ENTRY` with any compiled product. The `declared` section lists screens without local inspections and flows without local checks or explicit step expectations. An inherited rule or a check inside a called flow can still apply. Treat these as prompts for inspection. An audit without an independent case inventory emits no behavioral score.
+
+Use `--surfaces coverage.tsv` to audit a separately maintained product register. It works with or without `--inventory`. The optional `--observations` input requires that case inventory.
+
+```sh
+b=target/debug/spec-reconciler
+"$b" assess examples/wise/main.yaml --review-limit 5
+"$b" assess examples/redis/main.yaml --surfaces examples/redis/coverage.tsv
+```
+
+The tab-separated header is `surface`, `group`, `arguments`, `reviewed_checks`. Each occurrence retains its one-based record number and the report pins the register bytes by SHA-256. Use a dash or an empty field for an unmapped row. Otherwise supply space-separated check IDs. One unresolved ID marks the entire mapping stale. Distinct occurrences can have identical names. Maintain source locations in the discovery adapter using the same order.
+
+The audit joins case statuses by explicit check ID. A literal result without a named check stays in the case report. A mapped row may have both passing cases and untested checks. Neither a mapping nor a shared check gives blanket credit to the whole surface. The counts of records with cases and records with unbound checks may overlap.
+
+Review failures first, then changed or missing expectations and broken references, unmapped requirements, unobserved cases and uncovered surfaces, missing case bindings, and finally local authoring hints. Within a priority the queue rotates across groups in stable order. `--review-limit` controls suggestions only. Zero keeps all diagnostics and suppresses suggestions. This offline review does not schedule inference or change any product.

@@ -42,6 +42,10 @@ fn classify(path: &str, file: &File) -> Result<Vec<Line>> {
             let text = std::str::from_utf8(line)?.trim_start();
             let comment = if path.ends_with(".cmd") || path.ends_with(".cmd.template") {
                 text.starts_with("::") || text.to_ascii_lowercase().starts_with("rem ")
+            } else if path.ends_with(".swift") || path.ends_with(".razor") {
+                text.starts_with("//") || (text.starts_with("@*") && text.ends_with("*@"))
+            } else if path.ends_with(".sql") {
+                text.starts_with("--")
             } else {
                 text.starts_with('#') || (text.starts_with("{#") && text.contains("#}"))
             };

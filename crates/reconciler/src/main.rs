@@ -1,3 +1,4 @@
+mod assess;
 mod behavior;
 mod compact;
 mod coverage;
@@ -10,7 +11,9 @@ mod model;
 mod review;
 mod search;
 mod signature;
+mod size;
 mod source;
+mod surfaces;
 mod synthesis;
 
 use anyhow::{Context, Result, ensure};
@@ -28,6 +31,30 @@ use std::{
 
 #[derive(clap::Subcommand)]
 enum Operation {
+    /// Compare product YAML footprints without changing the products.
+    Size {
+        entry: PathBuf,
+        /// Reference products for per-flow comparisons. Repeat for a cohort.
+        #[arg(long)]
+        peer: Vec<PathBuf>,
+        /// Compare with a prior serialization of the same product.
+        #[arg(long)]
+        baseline: Option<PathBuf>,
+    },
+    /// Audit declared outcomes, optionally joining independent requirements, surfaces and observations.
+    Assess {
+        entry: PathBuf,
+        #[arg(long)]
+        inventory: Option<PathBuf>,
+        #[arg(long, requires = "inventory")]
+        observations: Option<PathBuf>,
+        /// External coverage.tsv with surface, group, arguments and reviewed_checks.
+        #[arg(long)]
+        surfaces: Option<PathBuf>,
+        /// Maximum review suggestions. All gaps remain in the report.
+        #[arg(long, default_value_t = 10)]
+        review_limit: usize,
+    },
     #[command(flatten)]
     Compact(compact::Operation),
     /// Count unique production lines linked by a product or workspace. No inference.
@@ -37,6 +64,9 @@ enum Operation {
         /// Full Git commit from the source links.
         #[arg(long)]
         revision: String,
+        /// Local checkout and URL rules for an additional project, instead of --project.
+        #[arg(long)]
+        profile: Option<PathBuf>,
     },
 }
 
@@ -402,8 +432,30 @@ fn main() -> Result<ExitCode> {
     }
     if let Some(op) = &args.operation {
         match op {
+            Operation::Assess {
+                entry,
+                inventory,
+                observations,
+                surfaces,
+                review_limit,
+            } => assess::run(
+                entry,
+                inventory.as_deref(),
+                observations.as_deref(),
+                surfaces.as_deref(),
+                *review_limit,
+            )?,
             Operation::Compact(command) => compact::run(&args, command)?,
-            Operation::Coverage { entry, revision } => measure::run(&args, entry, revision)?,
+            Operation::Coverage {
+                entry,
+                revision,
+                profile,
+            } => measure::run(&args, entry, revision, profile.as_deref())?,
+            Operation::Size {
+                entry,
+                peer,
+                baseline,
+            } => size::run(entry, peer, baseline.as_deref())?,
         }
         return Ok(ExitCode::SUCCESS);
     }
