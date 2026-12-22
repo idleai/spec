@@ -80,10 +80,13 @@ features:
   score-updates:
     goal: Explain why the score changed while the fan was offline.
     links:
-      - https://design.example/matchday#reconnect
+      - title: Reconnect journey
+        url: https://design.example/matchday#reconnect
+      - code: ../src/score.rs#L15-L29
+      - test: ../tests/score.rs#L42
 ```
 
-Use a plain HTTP or HTTPS URL, or give it a `title` alongside `url`. Matchday links the feature to a live canvas and the relevant check to two saved screenshots. [Tutorial](tutorial/README.md#16-link-designs-to-behavior) · [Link syntax](FORMAT.md#links)
+Use a web URL or a path relative to the YAML file. You can give a link a `title` and `url`, or use `code` and `test` to point to specific lines. The compiler checks the syntax offline and preserves the targets as written. [Tutorial](tutorial/README.md#16-link-designs-to-behavior) · [Link syntax](FORMAT.md#links)
 
 ## Export an API
 

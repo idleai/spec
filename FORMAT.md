@@ -150,23 +150,27 @@ Put a nonempty list of `links` on the declaration the reader will look at. A fea
 
 ```yaml
 links:
-  - url: https://design.example/matchday#reconnect
-    title: Reconnect journey
+  - title: Reconnect journey
+    url: https://design.example/matchday#reconnect
   - https://issues.example/MD-43
 ```
 
-Each entry holds one HTTP or HTTPS URL. The compiler validates the syntax offline and preserves the URL in the portable spec.
+All four forms accept HTTP and HTTPS URLs as well as paths relative to the YAML file containing the link.
 
 | Entry | Use |
 |---|---|
-| A plain URL | Any web resource, including a canvas, screenshot, issue or document. |
-| `{url: 'https://design.example/matchday#reconnect', title: Reconnect journey}` | A web resource with an optional nonblank, single-line title. |
-| `{code: 'https://github.com/redis/redis/blob/3265c9f52ca35a0a8c8198073be947fb81a01b2a/src/t_string.c#L456-L468'}` | Implementation code. Use a commit hash and an inclusive line range for repeatable measurements. |
-| `{test: 'https://example.org/tests/score.rs#L12-L26'}` | A test that exercises the behavior. |
+| `screens/match.png` | A screenshot, issue, document or other resource. |
+| `{title: Reconnect journey, url: './docs/score.md#reconnect'}` | A resource with an optional nonblank, single-line title. |
+| `{code: '../src/score.rs#L15-L29'}` | The implementation, with an optional line range. |
+| `{test: '../tests/score.rs#L42'}` | A test that exercises the behavior. |
+
+Use forward slashes and encode spaces as `%20`. A relative link needs a path. It can include `./`, `../`, a query or a fragment. Absolute filesystem paths, drive letters and network paths such as `//host/file` are invalid.
+
+The compiler checks link syntax offline without opening targets or verifying line numbers. It preserves paths as written when merging modules and exporting products. If you move a declaration, update its relative paths. The package boundary for `file` imports still applies.
 
 The product, feature, flow, structured step or check, action and change all accept `links`. On a platform you can link the platform itself, a trace, screen, region, control, inspection or binding.
 
-Only `code` entries in `links` count toward implementation coverage. The reconciler checks measured ranges against pinned Git objects. A check with `basis: documented` still needs a supporting entry in `model.sources`. [Coverage rules](crates/reconciler/README.md#count-product-and-workspace-links)
+For reproducible coverage, use a `code` URL pinned to a Git commit and an inclusive line range. The reconciler skips relative links because they carry no revision. A check with `basis: documented` still needs a supporting entry in `model.sources` with an HTTP or HTTPS URL. [Coverage rules](crates/reconciler/README.md#count-product-and-workspace-links)
 
 ## Typed calls
 

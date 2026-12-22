@@ -13,8 +13,8 @@ features:
   live-scores:
     goal: See the current score without refreshing the page.
     links:
-      - url: https://design.example/matchday#live-scores
-        title: Live scores overview
+      - title: Live scores overview
+        url: https://design.example/matchday#live-scores
     flows:
       show-score:
         as: fan
@@ -85,8 +85,8 @@ features:
   score-updates:
     goal: Keep the score correct through retries, corrections and late deliveries.
     links:
-      - url: https://design.example/matchday#reconnect
-        title: Reconnect journey
+      - title: Reconnect journey
+        url: https://design.example/matchday#reconnect
       - https://issues.example/MD-43
     uses: [show-score]
     flows:

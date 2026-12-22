@@ -261,6 +261,43 @@ fn module_names_and_membership_are_explicit() -> Result<()> {
 }
 
 #[test]
+fn module_links_are_preserved_without_loading_their_targets() -> Result<()> {
+    let tmp = tempfile::tempdir()?;
+    let dir = tmp.path();
+    fs::create_dir(dir.join("modules"))?;
+    fs::copy(
+        "tests/fixtures/reading-list/main.yaml",
+        dir.join("main.yaml"),
+    )?;
+    let links = json!([
+        {"title":"Import guide","url":"../docs/import.md#articles"},
+        {"code":"../../src/import.rs#L5-L8"},
+        {"test":"../../tests/import.rs#L12"}
+    ]);
+    write(
+        dir,
+        "modules/import.yaml",
+        json!({
+            "format":spec::MODULE_FORMAT,
+            "features":{"import":{"goal":"Import saved articles.","links":links}}
+        }),
+    )?;
+    let workspace = Workspace::resolve(
+        json!({
+            "format":spec::WORKSPACE_FORMAT,
+            "modules":{"shared":{"file":"modules/import.yaml"}},
+            "products":{"reader":{"file":"main.yaml","modules":["shared"]}}
+        }),
+        dir,
+    )?;
+    let product = workspace.product("reader")?;
+    assert_eq!(product.state()["features"]["import"]["links"], links);
+    let copy = Spec::resolve(product.state().clone(), dir)?;
+    assert_eq!(copy.view()["features"]["import"]["links"], links);
+    Ok(())
+}
+
+#[test]
 fn workspace_paths_cannot_escape() -> Result<()> {
     let tmp = tempfile::tempdir()?;
     let dir = tmp.path().join("root");

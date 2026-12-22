@@ -127,9 +127,10 @@ expectation = {result: any} / {error: id, ? payload: any} / {check: id} / {succe
 failures = {* id => failure}
 failure = id / {check: id, type: type-name}
 
-; Link to any web resource, optionally with a title.
-; Mark implementation and test references explicitly.
-link = url / {url: url, ? title: single-line} / {code: url} / {test: url}
+; Links cite web or local resources. They never load files into the package.
+link = link-target / {? title: single-line, url: link-target} /
+       {code: link-target} / {test: link-target}
+link-target = url / relative-link
 
 ; Actions always inherit product and feature checks. They inherit flow checks by default.
 ; e.g. check-in-ticket defines admit and scanTicket-already-used.
@@ -504,6 +505,8 @@ single-line = tstr .regexp "[^\\r\\n]*\\S[^\\r\\n]*"
 date = tstr .regexp "[0-9]{4}-[0-9]{2}-[0-9]{2}"
 ; HTTP requires a host after any user info, even when a port or fragment follows.
 url = tstr .regexp "https?://([^/?#@\\s]*@)?[^/:?#@\\s][^/?#@\\s]*([/?#].*)?"
+; A relative URI needs a nonempty first path segment with no scheme or drive prefix.
+relative-link = tstr .regexp "[^/:?#\\s\\\\]+([/?#][^\\s\\\\]*)?"
 object = {* tstr => any}
 
 ; The generated schema checks calendar dates and URI syntax. The compiler
