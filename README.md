@@ -2,7 +2,7 @@
 
 [![Version 0.1.1](https://img.shields.io/badge/version-0.1.1-blue)](FORMAT.md#format-version) ![Preview](https://img.shields.io/badge/preview-red)
 
-`idle-spec` is a structured spec format (`.yaml`). Its hope is to replace our agents littering markdown for specifications and inflated derived structure such as base project scaffolds and API surfaces. Skim over [schema/spec.cddl](schema/spec.cddl) and read through the [tutorial/README.md](tutorial/README.md)
+`idle-spec` is a structured spec format (`.yaml`). Its hope is to replace our agents littering markdown for specifications and inflate derived structure such as base project scaffolds and API surfaces. Skim over [schema/spec.cddl](schema/spec.cddl) and read through the [tutorial/README.md](tutorial/README.md)
 
 There is early tooling to reconcile idle-spec:
 * from codebase source: [crates/reconciler](crates/reconciler/README.md)
