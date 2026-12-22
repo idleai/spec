@@ -782,6 +782,7 @@ fn unsupported_sources_and_documented_claims() -> Result<()> {
     for (field, value) in [
         ("checked", "2025-02-29"),
         ("url", "https://example.org/invalid path"),
+        ("url", "../desk-policy.md"),
     ] {
         let mut bad = doc.clone();
         bad["model"]["sources"]["guide"][field] = json!(value);

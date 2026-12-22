@@ -569,7 +569,7 @@
     "link": {
       "anyOf": [
         {
-          "$ref": "#/$defs/url"
+          "$ref": "#/$defs/link-target"
         },
         {
           "type": "object",
@@ -577,11 +577,11 @@
             "url"
           ],
           "properties": {
-            "url": {
-              "$ref": "#/$defs/url"
-            },
             "title": {
               "$ref": "#/$defs/single-line"
+            },
+            "url": {
+              "$ref": "#/$defs/link-target"
             }
           },
           "additionalProperties": false
@@ -593,7 +593,7 @@
           ],
           "properties": {
             "code": {
-              "$ref": "#/$defs/url"
+              "$ref": "#/$defs/link-target"
             }
           },
           "additionalProperties": false
@@ -605,10 +605,20 @@
           ],
           "properties": {
             "test": {
-              "$ref": "#/$defs/url"
+              "$ref": "#/$defs/link-target"
             }
           },
           "additionalProperties": false
+        }
+      ]
+    },
+    "link-target": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/url"
+        },
+        {
+          "$ref": "#/$defs/relative-link"
         }
       ]
     },
@@ -2111,6 +2121,11 @@
       "type": "string",
       "pattern": "^(?:https?://([^/?#@\\s]*@)?[^/:?#@\\s][^/?#@\\s]*([/?#].*)?)$",
       "format": "uri"
+    },
+    "relative-link": {
+      "type": "string",
+      "pattern": "^(?:[^/:?#\\s\\\\]+([/?#][^\\s\\\\]*)?)$",
+      "format": "uri-reference"
     },
     "object": {
       "type": "object",

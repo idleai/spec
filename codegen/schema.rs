@@ -19,6 +19,7 @@ pub fn generate(rules: &Rules) -> Result<Value> {
         match name {
             "date" => value["format"] = json!("date"),
             "url" => value["format"] = json!("uri"),
+            "relative-link" => value["format"] = json!("uri-reference"),
             _ => {}
         }
         if name == "spec" {

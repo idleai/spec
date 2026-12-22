@@ -164,8 +164,8 @@ features:
   live-scores:
     goal: See the current score without refreshing the page.
     links:
-      - url: https://design.example/matchday#live-scores
-        title: Live scores overview
+      - title: Live scores overview
+        url: https://design.example/matchday#live-scores
     flows:
       show-score:
         as: fan
@@ -1089,8 +1089,8 @@ The design team is comparing a brief alert with a message beside the score. They
 
 ```yaml
     links:
-      - url: https://design.example/matchday#reconnect
-        title: Reconnect journey
+      - title: Reconnect journey
+        url: https://design.example/matchday#reconnect
       - https://issues.example/MD-43
 ```
 
@@ -1112,6 +1112,6 @@ Find `recover-correction` under `score-updates.flows`. Add these lines below `ba
 cargo run --locked -- check my-matchday
 ```
 
-Try changing the second URL to `v7/match-page.png`. The checker flags the relative path. Restore the full URL. The compiler checks URL syntax offline, so you can run this exercise with the sample addresses.
+Try changing the second URL to `v7/match-page.png`. This points to a screenshot under `my-matchday/v7/`. The compiler accepts the relative path and checks its syntax without opening the image. Restore the original URL to match the finished example.
 
 **Checkpoint** — 3 features, 11 flows, 4 actions. The screenshots show the intended behavior. Keep `basis: proposed` until someone verifies what the build displays after reconnecting. [Link syntax](../FORMAT.md#links)

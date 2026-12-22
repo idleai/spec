@@ -576,7 +576,13 @@ fn direct_links_survive_indexing_and_require_one_kind_per_link() -> anyhow::Resu
         {"url":"https://design.example/stock?mode=review#restock","title":"Restock dialog"},
         {"url":"http://[::1]:8080/stock.png"},
         {"code":"https://example.org/stock.rs#L15-L20"},
-        {"test":"https://example.org/check.rs#L99"}
+        {"test":"https://example.org/check.rs#L99"},
+        "local/screenshot.png",
+        "README.md",
+        {"title":"Stock policy","url":"./docs/stock%20policy.md?view=review#restock"},
+        {"code":"../local.go"},
+        {"code":"../../src/stock.rs#L15-L20"},
+        {"test":"tests/stock.rs#L99"}
     ]);
     let feature = &mut doc["features"]["orders"];
     feature["links"] = links.clone();
@@ -587,6 +593,7 @@ fn direct_links_survive_indexing_and_require_one_kind_per_link() -> anyhow::Resu
     flow["actions"]["restock"]["links"] = links.clone();
     flow["actions"]["restock"]["changes"][0]["links"] = links.clone();
     let spec = compile(doc.clone())?;
+    assert_eq!(spec.state()["features"]["orders"]["links"], links);
     assert_eq!(spec.view()["features"]["orders"]["links"], links);
     assert_eq!(spec.view()["flows"]["order"]["links"], links);
     assert_eq!(spec.view()["flows"]["order"]["steps"][1]["links"], links);
@@ -596,7 +603,17 @@ fn direct_links_survive_indexing_and_require_one_kind_per_link() -> anyhow::Resu
     assert_eq!(compile(spec.state().clone())?.view(), spec.view());
     for bad in [
         json!([]),
-        json!(["local/screenshot.png"]),
+        json!([""]),
+        json!(["/local/screenshot.png"]),
+        json!(["//example.org/image.png"]),
+        json!(["#fragment"]),
+        json!(["?query"]),
+        json!([{"url":"docs/invalid path.md"}]),
+        json!([{"title":" ","url":"./stock.md"}]),
+        json!([{"code":r"..\local.go"}]),
+        json!([{"code":"C:/work/local.go"}]),
+        json!([{"test":"tests/bad%XX.rs"}]),
+        json!([{"test":"ftp://example.org/tests.go"}]),
         json!(["https://#frame"]),
         json!([{"url":"https://:8080/board"}]),
         json!(["https://user@/board"]),
@@ -605,12 +622,12 @@ fn direct_links_survive_indexing_and_require_one_kind_per_link() -> anyhow::Resu
         json!([{"url":"https://example.org/a","title":" "}]),
         json!([{"url":"https://example.org/a","title":"First\nSecond"}]),
         json!([{"url":"https://example.org/a","code":"https://example.org/b"}]),
-        json!([{"code":"../local.go"}]),
+        json!([{"url":"../guide.md","test":"../stock.rs"}]),
         json!([{"code":"https://example.org/a","test":"https://example.org/b"}]),
         json!([{"path":"https://example.org/c"}]),
     ] {
-        doc["features"]["orders"]["links"] = bad;
-        assert!(compile(doc.clone()).is_err());
+        doc["features"]["orders"]["links"] = bad.clone();
+        assert!(compile(doc.clone()).is_err(), "accepted {bad}");
     }
     Ok(())
 }

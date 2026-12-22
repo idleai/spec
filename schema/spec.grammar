@@ -93,12 +93,13 @@ failure-entries         → id ":" failure failure-entries?
 failure                 → id
 failure                 → "{" "check:" id "type:" type-name "}"
 
-link                    → url
-link                    → "{" "url:" url title? "}"
-link                    → "{" "code:" url "}"
-link                    → "{" "test:" url "}"
+link                    → link-target
+link                    → "{" title? "url:" link-target "}"
+link                    → "{" "code:" link-target "}"
+link                    → "{" "test:" link-target "}"
 title                   → "title:" single-line
 
+link-target             → url | relative-link
 checks                  → "{" check-entries "}"
 check-entries           → id ":" check check-entries?
 
@@ -318,6 +319,7 @@ plain-text              → /[\s\S]*\S[\s\S]*/
 single-line             → /[^\r\n]*\S[^\r\n]*/
 date                    → /[0-9]{4}-[0-9]{2}-[0-9]{2}/
 url                     → /https?:\/\/([^\/?#@\s]*@)?[^\/:?#@\s][^\/?#@\s]*([\/?#].*)?/
+relative-link           → /[^\/:?#\s\\]+([\/?#][^\s\\]*)?/
 object                  → "{" members? "}"
 members                 → string ":" value members?
 
