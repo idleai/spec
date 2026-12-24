@@ -195,18 +195,36 @@ allow:
 observe:
   heading: [List]
   dialog: [Panel]
-plan:
-  - action: {role: link, label: List}
-    after: {role: heading, label: List}
-  - action: {role: button, label: Open}
-    after: {role: dialog, label: Panel}
 ```
+
+Save the reviewed sequence next to `task.yaml` as `task.plan.json`:
+
+```json
+[
+  {
+    "action": {"role": "link", "label": "List"},
+    "after": {"role": "heading", "label": "List"}
+  },
+  {
+    "action": {"role": "button", "label": "Open"},
+    "after": {"role": "dialog", "label": "Panel"}
+  }
+]
+```
+
+Only explicit `--planner ordered` reads the exact sibling derived with `with_extension("plan.json")`.
+For example, `nested/board.yaml` uses `nested/board.plan.json`.
+Other planners and `inspect-ios` ignore the sibling entirely, including malformed or unreadable files.
+All live task YAML rejects an embedded `plan` key, including null, with a migration diagnostic directing it to the sibling.
+The JSON must be a complete UTF-8 array of objects, with object actions/results, no duplicate or unknown fields, and at most 256 KiB.
+Missing or nonregular files, trailing content, comments and invalid plans fail before driver startup.
+The file is read once into the run; it grants no additional task scope.
 
 A plan contains 1..64 distinct exact button/link actions, each explicitly allowed, with an in-scope `after` condition.
 The last `after` must equal `expect`; `goal` and `expect` are required.
 Inputs, action state predicates, iOS aliases, wildcard scopes and unknown plan fields are rejected.
 The entire plan must fit both configured action and request budgets before the driver opens.
-Other planners reject a present plan.
+The sibling only applies to ordered mode; its presence never selects that planner.
 
 Only the next action enters the decision menu; persistent earlier and future controls remain in the actual observation.
 The next control must be unique and enabled, and each click must be followed by exactly one matching result identity satisfying its condition.
@@ -217,6 +235,7 @@ An initially visible terminal result stops without a click or acceptance, and an
 Ordered archives record policy `v4`, model `ordered`, disabled effort and zero inference tokens.
 Their request hashes include the plan and completed progress.
 Offline `verify` reconstructs progress and validates the sequence, intermediate evidence and deterministic replies.
+The full plan remains embedded in `run.json`; verify never needs the original YAML or sibling, and older V4 archives retain their hashes.
 Legacy tasks omit `plan` from serialization and keep the V1–V3 replay/request contracts; the default policy remains V3.
 
 ### Bounded discovery

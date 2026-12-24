@@ -4,6 +4,7 @@ mod model;
 mod package;
 mod split;
 mod task;
+mod task_file;
 #[cfg(test)]
 mod tests;
 mod visual;
@@ -147,7 +148,12 @@ fn seed(path: Option<&Path>) -> Result<Option<Value>> {
 }
 
 fn read_task(path: &Path) -> Result<task::Task> {
-    serde_json::from_value(spec::read_yaml(path)?).context("Invalid task")
+    let value = spec::read_yaml(path)?;
+    ensure!(
+        value.get("plan").is_none(),
+        "Embedded plan is not supported in live task YAML; move it to the sibling .plan.json file and use --planner ordered"
+    );
+    serde_json::from_value(value).context("Invalid task")
 }
 
 impl Run {
@@ -167,6 +173,9 @@ impl Run {
             split::validate(self.seed.as_deref(), &self.out, false)?;
         }
         let mut task = read_task(&self.task)?;
+        if matches!(planner, Planner::Ordered) {
+            task.plan = Some(task_file::ordered_plan(&self.task)?);
+        }
         let seed = seed(self.seed.as_deref())?;
         task.check(platform, seed.as_ref())?;
         let ordered = matches!(planner, Planner::Ordered);

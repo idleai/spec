@@ -32,7 +32,13 @@ impl Fixture {
             "product: Board\nfeature: tasks\nflow: open\nrole: member\nallow: {button: [Edit]}\n"
         }).unwrap();
         if ordered {
-            fs::write(&task, "product: Board\nfeature: tasks\nflow: ordered\nrole: member\ngoal: Open editor through list\nexpect: {role: dialog, label: Editor}\nallow: {link: [List], button: [Edit]}\nobserve: {heading: [List], dialog: [Editor]}\nplan:\n  - action: {role: link, label: List}\n    after: {role: heading, label: List}\n  - action: {role: button, label: Edit}\n    after: {role: dialog, label: Editor}\n").unwrap();
+            fs::write(&task, "product: Board\nfeature: tasks\nflow: ordered\nrole: member\ngoal: Open editor through list\nexpect: {role: dialog, label: Editor}\nallow: {link: [List], button: [Edit]}\nobserve: {heading: [List], dialog: [Editor]}\n").unwrap();
+        }
+        if ordered {
+            fs::write(task.with_extension("plan.json"), r#"[
+                {"action":{"role":"link","label":"List"},"after":{"role":"heading","label":"List"}},
+                {"action":{"role":"button","label":"Edit"},"after":{"role":"dialog","label":"Editor"}}
+            ]"#).unwrap();
         }
         if discover {
             fs::write(&task, "product: Board\nfeature: routes\nflow: discover\nrole: member\nallow: {link: [A, B]}\nobserve: {heading: [A, B]}\n").unwrap();
@@ -352,6 +358,8 @@ fn ordered_stdio_two_steps_modular_archive_and_offline_verify() {
     for name in ["main.yaml", "model.yaml", "web.yaml"] {
         assert!(out.join(name).is_file());
     }
+    fs::remove_file(fixture.temp.path().join("task.yaml")).unwrap();
+    fs::remove_file(fixture.temp.path().join("task.plan.json")).unwrap();
     let result = Command::new(env!("CARGO_BIN_EXE_spec-explorer"))
         .arg("verify")
         .arg(&out)

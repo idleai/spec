@@ -1973,3 +1973,284 @@ fn discover_duplicate_outcomes_preserve_visits_and_first_fact_numbers_on_replay(
     assert!(explore::verify(altered, None).is_err());
     Ok(())
 }
+
+fn portable_task_files() -> Result<(tempfile::TempDir, PathBuf)> {
+    let temp = tempfile::tempdir()?;
+    let path = temp.path().join("nested").join("journey.yaml");
+    fs::create_dir(path.parent().unwrap())?;
+    let mut portable = json!(ordered_task());
+    let plan = portable.as_object_mut().unwrap().remove("plan").unwrap();
+    fs::write(&path, serde_yaml_ng::to_string(&portable)?)?;
+    fs::write(path.with_extension("plan.json"), serde_json::to_vec(&plan)?)?;
+    Ok((temp, path))
+}
+
+fn portable_execute(path: &Path, planner: Planner, steps: u8, requests: u8) -> anyhow::Error {
+    Run {
+        task: path.into(),
+        seed: None,
+        out: path.parent().unwrap().join("out"),
+        screenshots: false,
+        base_url: None,
+        model: matches!(planner, Planner::Inference).then(String::new),
+        reasoning_effort: None,
+        max_steps: steps,
+        max_requests: requests,
+    }
+    .execute(Platform::Web, planner, true, false, |_| {
+        anyhow::bail!("driver-open sentinel")
+    })
+    .unwrap_err()
+}
+
+#[test]
+fn portable_live_hydration_keeps_effective_task_and_v4_hashes() -> Result<()> {
+    let (temp, path) = portable_task_files()?;
+    let mut hydrated = read_task(&path)?;
+    assert!(hydrated.plan.is_none());
+    hydrated.plan = Some(task_file::ordered_plan(&path)?);
+    assert_eq!(json!(hydrated), json!(ordered_task()));
+    let prior = explore::run(
+        ordered_task(),
+        ordered_settings(),
+        &mut model::SingleChoice,
+        &mut ordered_visits(),
+    )?;
+    let run = explore::run(
+        hydrated,
+        ordered_settings(),
+        &mut model::SingleChoice,
+        &mut ordered_visits(),
+    )?;
+    assert_eq!(json!(run), json!(prior));
+    fs::write(path.with_extension("plan.json"), "changed after capture")?;
+    explore::verify(run.clone(), None)?;
+    temp.close()?;
+    explore::verify(run, None)?;
+    Ok(())
+}
+
+#[test]
+fn portable_embedded_plan_is_always_rejected_even_null_or_with_sidecar() -> Result<()> {
+    for value in [json!(null), json!([]), json!(ordered_task().plan)] {
+        let (_temp, path) = portable_task_files()?;
+        let mut task = json!(ordered_task());
+        task["plan"] = value;
+        fs::write(&path, serde_yaml_ng::to_string(&task)?)?;
+        assert!(
+            read_task(&path)
+                .unwrap_err()
+                .to_string()
+                .contains("Embedded plan")
+        );
+        for planner in [
+            Planner::Inference,
+            Planner::SingleChoice,
+            Planner::Discover,
+            Planner::Ordered,
+        ] {
+            assert!(
+                portable_execute(&path, planner, 8, 10)
+                    .to_string()
+                    .contains("Embedded plan")
+            );
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn portable_ordered_read_and_json_failures_precede_driver() -> Result<()> {
+    let (_temp, path) = portable_task_files()?;
+    let sidecar = path.with_extension("plan.json");
+    let valid = fs::read(&sidecar)?;
+    for raw in [b"".to_vec(), b"{}".to_vec(),b"null".to_vec(), b"[] trailing".to_vec(), b"// comment\n[]".to_vec(),vec![0xff],
+        br#"[{"action":{"role":"link","label":1},"after":{"role":"heading","label":"List"}}]"#.to_vec(),
+        br#"[{"action":{"role":"link","label":"List","extra":1},"after":{"role":"heading","label":"List"}}]"#.to_vec(),
+        br#"[{"action":{"role":"link","label":"List"},"after":{"role":"heading","label":"List","extra":1}}]"#.to_vec(),
+        br#"[{"action":{"role":"link","label":"List"},"after":{"role":"heading","label":"List"},"extra":1}]"#.to_vec(),
+        br#"[{"action":{"role":"link","label":"List"},"after":{"role":"heading","label":"List","state":null,"state":null}}]"#.to_vec(),
+        [valid.clone(), b"[]".to_vec()].concat(), vec![b' ';256*1024+1],
+    ] {
+        fs::write(&sidecar, raw)?;
+        let error = portable_execute(&path, Planner::Ordered, 8, 10).to_string();
+        assert!(error.to_lowercase().contains("ordered plan") && !error.contains("driver-open"), "{error}");
+    }
+    let mut at_limit = valid;
+    at_limit.resize(256 * 1024, b' ');
+    fs::write(&sidecar, at_limit)?;
+    assert!(task_file::ordered_plan(&path).is_ok());
+    fs::remove_file(&sidecar)?;
+    assert!(task_file::ordered_plan(&path).is_err());
+    assert!(
+        !portable_execute(&path, Planner::Ordered, 8, 10)
+            .to_string()
+            .contains("driver-open")
+    );
+    fs::create_dir(&sidecar)?;
+    assert!(
+        task_file::ordered_plan(&path)
+            .unwrap_err()
+            .to_string()
+            .contains("regular file")
+    );
+    Ok(())
+}
+
+#[test]
+fn portable_ordered_scope_and_budget_failures_precede_driver() -> Result<()> {
+    for variant in 0..7 {
+        let (_temp, path) = portable_task_files()?;
+        let mut plan = json!(ordered_task().plan.unwrap());
+        match variant {
+            0 => plan = json!([]),
+            1 => plan[1]["action"] = plan[0]["action"].clone(),
+            2 => plan[0]["action"]["label"] = json!("Unallowed"),
+            3 => plan[0]["after"]["label"] = json!("Unobserved"),
+            4 => plan[1]["after"] = plan[0]["after"].clone(),
+            _ => {}
+        }
+        fs::write(path.with_extension("plan.json"), serde_json::to_vec(&plan)?)?;
+        let error = portable_execute(
+            &path,
+            Planner::Ordered,
+            if variant == 5 { 1 } else { 8 },
+            if variant == 6 { 1 } else { 10 },
+        );
+        assert!(
+            !error.to_string().contains("driver-open"),
+            "variant {variant}"
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn portable_nonordered_modes_ignore_every_sidecar_and_common_reader_is_portable() -> Result<()> {
+    for kind in 0..4 {
+        let (_temp, path) = portable_task_files()?;
+        let sidecar = path.with_extension("plan.json");
+        match kind {
+            1 => fs::write(&sidecar, "malformed")?,
+            2 => {
+                fs::remove_file(&sidecar)?;
+                fs::create_dir(&sidecar)?;
+            }
+            3 => fs::remove_file(&sidecar)?,
+            _ => {}
+        }
+        // inspect-ios uses this same reader without ordered hydration.
+        assert!(read_task(&path)?.plan.is_none());
+        assert!(
+            portable_execute(&path, Planner::SingleChoice, 8, 10)
+                .to_string()
+                .contains("driver-open sentinel")
+        );
+        assert!(
+            portable_execute(&path, Planner::Inference, 8, 10)
+                .to_string()
+                .contains("Choose a nonempty model name")
+        );
+        let mut exploratory = json!(discovery_task());
+        exploratory.as_object_mut().unwrap().remove("plan");
+        fs::write(&path, serde_yaml_ng::to_string(&exploratory)?)?;
+        assert!(
+            portable_execute(&path, Planner::Discover, 8, 10)
+                .to_string()
+                .contains("driver-open sentinel")
+        );
+    }
+    Ok(())
+}
+
+#[cfg(unix)]
+#[test]
+fn portable_fifo_is_rejected_before_open_and_ignored_by_other_modes() -> Result<()> {
+    let (_temp, path) = portable_task_files()?;
+    let sidecar = path.with_extension("plan.json");
+    fs::remove_file(&sidecar)?;
+    assert!(
+        std::process::Command::new("mkfifo")
+            .arg(&sidecar)
+            .status()?
+            .success()
+    );
+    assert!(
+        task_file::ordered_plan(&path)
+            .unwrap_err()
+            .to_string()
+            .contains("regular file")
+    );
+    assert!(
+        portable_execute(&path, Planner::SingleChoice, 8, 10)
+            .to_string()
+            .contains("driver-open sentinel")
+    );
+    Ok(())
+}
+
+#[test]
+fn portable_nested_relative_path_derives_only_exact_sibling() -> Result<()> {
+    let temp = tempfile::Builder::new()
+        .prefix("portable-relative-")
+        .tempdir_in(".")?;
+    let nested = temp.path().join("nested");
+    fs::create_dir(&nested)?;
+    let path = nested.join("journey.yaml");
+    let relative = if path.is_absolute() {
+        path.strip_prefix(std::env::current_dir()?)?.to_path_buf()
+    } else {
+        path
+    };
+    assert!(!relative.is_absolute());
+    let mut task = json!(ordered_task());
+    let plan = task.as_object_mut().unwrap().remove("plan").unwrap();
+    fs::write(&relative, serde_yaml_ng::to_string(&task)?)?;
+    fs::write(
+        relative.with_extension("plan.json"),
+        serde_json::to_vec(&plan)?,
+    )?;
+    assert_eq!(json!(task_file::ordered_plan(&relative)?), plan);
+    assert!(
+        portable_execute(&relative, Planner::Ordered, 8, 10)
+            .to_string()
+            .contains("driver-open sentinel")
+    );
+    fs::remove_file(relative.with_extension("plan.json"))?;
+    fs::write(nested.join("plan.json"), serde_json::to_vec(&plan)?)?;
+    assert!(task_file::ordered_plan(&relative).is_err());
+    Ok(())
+}
+
+#[cfg(unix)]
+#[test]
+fn portable_unreadable_sibling_cannot_affect_nonordered_modes() -> Result<()> {
+    use std::os::unix::fs::PermissionsExt;
+    let (_temp, path) = portable_task_files()?;
+    let sidecar = path.with_extension("plan.json");
+    fs::set_permissions(&sidecar, fs::Permissions::from_mode(0o0))?;
+    assert!(read_task(&path)?.plan.is_none());
+    assert!(
+        portable_execute(&path, Planner::SingleChoice, 8, 10)
+            .to_string()
+            .contains("driver-open sentinel")
+    );
+    assert!(
+        portable_execute(&path, Planner::Inference, 8, 10)
+            .to_string()
+            .contains("Choose a nonempty model name")
+    );
+    if fs::File::open(&sidecar).is_err() {
+        assert!(task_file::ordered_plan(&path).is_err());
+    }
+    let mut exploratory = json!(discovery_task());
+    exploratory.as_object_mut().unwrap().remove("plan");
+    fs::write(&path, serde_yaml_ng::to_string(&exploratory)?)?;
+    assert!(
+        portable_execute(&path, Planner::Discover, 8, 10)
+            .to_string()
+            .contains("driver-open sentinel")
+    );
+    fs::set_permissions(&sidecar, fs::Permissions::from_mode(0o600))?;
+    Ok(())
+}
