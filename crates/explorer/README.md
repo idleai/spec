@@ -175,3 +175,79 @@ The seed must use sibling `model: {file: model.yaml}` and `platforms.web.file: w
 The generated `main.yaml`, `model.yaml` and `web.yaml` must resolve to exactly the reconciled product state, including authored checks, types and platform metadata. The seed is never edited. Existing content-addressed observations are retained. When reconciliation has no product, none of the three product files is emitted. An incomplete seeded journey retains the original seed product, following the existing publication policy. Generated observations still need human review before adoption into an authored package.
 
 Split reports add `artifact_format: split-web-v1` and `artifact_sha256` for the three files. Their `package_sha256` hashes files in fixed order `main.yaml`, `model.yaml`, `web.yaml`: for each file concatenate its filename length as an unsigned 64-bit big-endian integer, filename UTF-8 bytes, file byte length in the same integer format, and exact file bytes. Inline reports retain the original hash of `main.yaml` bytes. Offline verification checks every generated file and the report byte for byte; changing any file, the seed or the selected output mode fails verification.
+
+### Ordered read-only journeys
+
+Use `web task.yaml --url http://127.0.0.1:8765/ --planner ordered --out archive` for a reviewed sequence without inference.
+The ordered planner supports `--driver-stdio` and `--split-web` with the same driver and seed contracts as single-choice.
+Do not pass inference options (`--base-url`, `--model`, or `--reasoning-effort`).
+
+```yaml
+product: Board
+role: member
+feature: tasks
+flow: inspect-panel
+goal: Open the panel through the list.
+expect: {role: dialog, label: Panel}
+allow:
+  link: [List]
+  button: [Open]
+observe:
+  heading: [List]
+  dialog: [Panel]
+plan:
+  - action: {role: link, label: List}
+    after: {role: heading, label: List}
+  - action: {role: button, label: Open}
+    after: {role: dialog, label: Panel}
+```
+
+A plan contains 1..64 distinct exact button/link actions, each explicitly allowed, with an in-scope `after` condition.
+The last `after` must equal `expect`; `goal` and `expect` are required.
+Inputs, action state predicates, iOS aliases, wildcard scopes and unknown plan fields are rejected.
+The entire plan must fit both configured action and request budgets before the driver opens.
+Other planners reject a present plan.
+
+Only the next action enters the decision menu; persistent earlier and future controls remain in the actual observation.
+The next control must be unique and enabled, and each click must be followed by exactly one matching result identity satisfying its condition.
+A missing result fails without retrying the click.
+Freshness-only visits do not complete steps.
+An initially visible terminal result stops without a click or acceptance, and an early result cannot match until every step completes with an attributed terminal fact.
+
+Ordered archives record policy `v4`, model `ordered`, disabled effort and zero inference tokens.
+Their request hashes include the plan and completed progress.
+Offline `verify` reconstructs progress and validates the sequence, intermediate evidence and deterministic replies.
+Legacy tasks omit `plan` from serialization and keep the V1–V3 replay/request contracts; the default policy remains V3.
+
+### Bounded discovery
+
+Use `web goal.yaml --url http://127.0.0.1:8765/ --planner discover --out archive` for model-free exploration of an exact set of links.
+The filename can be `goal.yaml`, but the task must omit `goal`, `expect` and `plan`:
+
+```yaml
+product: Board
+role: member
+feature: routes
+flow: discovery
+allow:
+  link: [List, Activity]
+observe:
+  heading: [List, Activity]
+```
+
+Discovery rejects inference options, wildcard scopes, non-link actions, inputs and iOS aliases before opening the driver.
+It makes no inference connection and records policy `v5`, model `discover`, disabled effort and zero tokens.
+`--driver-stdio` and `--split-web` use the existing transport and publication contracts.
+Action/request budgets are capped at 8/10 respectively, including the reserved review request; smaller explicit limits remain effective.
+
+The first eligible item in the existing traversal menu wins ties in observed node order.
+The traversal prioritizes newly revealed controls, then untried controls and then known link edges leading back to untried choices.
+YAML authorization order does not set traversal order, and persistent controls remain visible in observations.
+Missing, disabled or ambiguous controls are never eligible.
+
+Review selects the first fact for each of up to eight distinct eligible observed outcomes (role, label and effect), preserving chronology and original fact numbers.
+Titles list distinct complete observed labels; labels that would exceed the short-title bound use a whole-word outcome-count summary instead.
+No changed facts means no publication candidate.
+A budget limit describes partial discovery, never a promise of route coverage or goal completion.
+Offline verify recomputes deterministic navigation and review answers as well as the usual request hashes and evidence.
+V1–V4 retain their request material and serialization, and default inference behavior remains V3.

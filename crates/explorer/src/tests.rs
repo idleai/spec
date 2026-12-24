@@ -1375,3 +1375,601 @@ fn split_web_partial_seed_retains_existing_product_without_observation_promotion
     );
     Ok(())
 }
+
+fn ordered_task() -> Task {
+    serde_json::from_value(json!({
+        "product":"Taskboard","feature":"tasks","flow":"ordered","role":"member",
+        "goal":"Open the panel through the list.","expect":{"role":"dialog","label":"Panel"},
+        "allow":{"link":["List"],"button":["Open"]},
+        "observe":{"heading":["List"],"dialog":["Panel"]},
+        "plan":[
+            {"action":{"role":"link","label":"List"},"after":{"role":"heading","label":"List"}},
+            {"action":{"role":"button","label":"Open"},"after":{"role":"dialog","label":"Panel"}}
+        ]
+    }))
+    .unwrap()
+}
+
+fn ordered_settings() -> Settings {
+    Settings {
+        policy: explore::Policy::V4,
+        model: "ordered".into(),
+        ..settings()
+    }
+}
+
+fn ordered_visits() -> VecDeque<Visit> {
+    VecDeque::from([
+        visit(json!([{"role":"link","label":"List"}]), None),
+        visit(
+            json!([{"role":"link","label":"List"},{"role":"heading","label":"List"},{"role":"button","label":"Open"}]),
+            Some(1),
+        ),
+        visit(
+            json!([{"role":"link","label":"List"},{"role":"heading","label":"List"},{"role":"button","label":"Open"},{"role":"dialog","label":"Panel"}]),
+            Some(3),
+        ),
+    ])
+}
+
+#[test]
+fn ordered_persistent_controls_two_clicks_and_zero_inference_replay() -> Result<()> {
+    let run = explore::run(
+        ordered_task(),
+        ordered_settings(),
+        &mut model::SingleChoice,
+        &mut ordered_visits(),
+    )?;
+    assert_eq!(run.stop, "matched");
+    assert_eq!(run.visits.len(), 3);
+    assert_eq!(run.answers.len(), 2);
+    assert_eq!(run.selected.len(), 1);
+    assert_eq!(run.facts[run.selected[0] - 1].visit, 3);
+    assert!(
+        run.answers
+            .iter()
+            .all(|a| a.prompt_tokens + a.completion_tokens + a.reasoning_tokens == 0)
+    );
+    explore::verify(run.clone(), None)?;
+    let mut changed = run.clone();
+    changed.task.plan.as_mut().unwrap().swap(0, 1);
+    assert!(explore::verify(changed, None).is_err());
+    let mut changed = run.clone();
+    changed.visits[1].nodes.retain(|n| n.role != "heading");
+    assert!(explore::verify(changed, None).is_err());
+    let mut changed = run.clone();
+    changed.visits[2].via = Some(Decision::Click { target: 1 });
+    assert!(explore::verify(changed, None).is_err());
+    let mut changed = run.clone();
+    changed.selected = vec![1];
+    assert!(explore::verify(changed, None).is_err());
+    let mut changed = run;
+    changed.answers[0].prompt_tokens = 1;
+    assert!(explore::verify(changed, None).is_err());
+    Ok(())
+}
+
+#[test]
+fn ordered_missing_disabled_duplicate_or_wrong_next_control_fails() {
+    for nodes in [
+        json!([]),
+        json!([{"role":"link","label":"List","states":["disabled"]}]),
+        json!([{"role":"link","label":"List"},{"role":"link","label":"List"}]),
+        json!([{"role":"button","label":"Open"}]),
+    ] {
+        let mut visits = ordered_visits();
+        visits[0].nodes = serde_json::from_value(nodes).unwrap();
+        assert!(
+            explore::run(
+                ordered_task(),
+                ordered_settings(),
+                &mut model::SingleChoice,
+                &mut visits
+            )
+            .is_err()
+        );
+    }
+}
+
+#[test]
+fn ordered_noop_duplicate_result_and_failed_action_fail_without_retry() {
+    for variant in 0..4 {
+        let mut visits = ordered_visits();
+        match variant {
+            0 => visits[1].nodes = visits[0].nodes.clone(),
+            1 => {
+                let duplicate = visits[1].nodes[1].clone();
+                visits[1].nodes.push(duplicate);
+            }
+            2 => visits[1].via = Some(Decision::Fill { target: 1 }),
+            _ => {
+                let duplicate = visits[2].nodes[3].clone();
+                visits[2].nodes.push(duplicate);
+            }
+        }
+        assert!(
+            explore::run(
+                ordered_task(),
+                ordered_settings(),
+                &mut model::SingleChoice,
+                &mut visits
+            )
+            .is_err()
+        );
+    }
+}
+
+#[test]
+fn ordered_initial_terminal_is_rejected_before_click_and_early_terminal_cannot_match() -> Result<()>
+{
+    let mut visits = ordered_visits();
+    visits[0].nodes.push(Node {
+        role: "dialog".into(),
+        label: "Panel".into(),
+        states: vec![],
+    });
+    let run = explore::run(
+        ordered_task(),
+        ordered_settings(),
+        &mut model::SingleChoice,
+        &mut visits,
+    )?;
+    assert_eq!(run.stop, "already-visible");
+    assert!(run.answers.is_empty());
+    assert!(run.selected.is_empty());
+    let mut visits = ordered_visits();
+    visits[1].nodes.push(Node {
+        role: "dialog".into(),
+        label: "Panel".into(),
+        states: vec![],
+    });
+    let run = explore::run(
+        ordered_task(),
+        ordered_settings(),
+        &mut model::SingleChoice,
+        &mut visits,
+    )?;
+    assert_eq!(run.stop, "unattributed");
+    assert_eq!(run.answers.len(), 2);
+    assert!(run.selected.is_empty());
+    Ok(())
+}
+
+#[test]
+fn ordered_passive_freshness_visits_do_not_consume_steps() -> Result<()> {
+    let mut visits = ordered_visits();
+    let refreshed = Visit {
+        nodes: vec![visits[0].nodes[0].clone(), visits[1].nodes[2].clone()],
+        via: None,
+    };
+    visits.insert(1, refreshed);
+    let run = explore::run(
+        ordered_task(),
+        ordered_settings(),
+        &mut model::SingleChoice,
+        &mut visits,
+    )?;
+    assert_eq!(run.stop, "matched");
+    assert_eq!(run.answers.len(), 3);
+    explore::verify(run, None)?;
+    Ok(())
+}
+
+#[test]
+fn ordered_grammar_scope_and_budget_are_strict() -> Result<()> {
+    let valid = json!(ordered_task());
+    for variant in 0..11 {
+        let mut value = valid.clone();
+        match variant {
+            0 => value["plan"] = json!([]),
+            1 => value["plan"][0]["extra"] = json!(true),
+            2 => value["plan"][0]["action"]["states"] = json!([]),
+            3 => value["plan"][0]["action"]["role"] = json!("textbox"),
+            4 => value["plan"][0]["after"]["label"] = json!("Other"),
+            5 => value["plan"][1]["action"] = value["plan"][0]["action"].clone(),
+            6 => value["allow"]["link"] = json!(["*"]),
+            7 => value["plan"][1]["after"] = value["plan"][0]["after"].clone(),
+            8 => value["goal"] = Value::Null,
+            9 => {
+                value["allow"]["textbox"] = json!(["Query"]);
+                value["inputs"] = json!({"Query":""});
+            }
+            _ => value["plan"][0]["action"]["label"] = json!("Other"),
+        }
+        assert!(
+            serde_json::from_value::<Task>(value)
+                .and_then(|task| task.check_scope().map_err(serde::de::Error::custom))
+                .is_err(),
+            "variant {variant}"
+        );
+    }
+    for policy in [
+        explore::Policy::V1,
+        explore::Policy::V2,
+        explore::Policy::V3,
+    ] {
+        let legacy = Settings {
+            policy,
+            model: "ordered".into(),
+            ..settings()
+        };
+        legacy.check_task(&task())?;
+        assert!(legacy.check_task(&ordered_task()).is_err());
+    }
+    for limits in [(1, 8), (8, 1)] {
+        let config = Settings {
+            max_steps: limits.0,
+            max_requests: limits.1,
+            ..ordered_settings()
+        };
+        assert!(config.check_task(&ordered_task()).is_err());
+    }
+    let mut config = ordered_settings();
+    config.max_steps = 2;
+    config.max_requests = 2;
+    let run = explore::run(
+        ordered_task(),
+        config,
+        &mut model::SingleChoice,
+        &mut ordered_visits(),
+    )?;
+    assert_eq!(run.stop, "matched");
+    Ok(())
+}
+
+#[test]
+fn legacy_named_models_roundtrip_without_serialized_plan() -> Result<()> {
+    for policy in [
+        explore::Policy::V1,
+        explore::Policy::V2,
+        explore::Policy::V3,
+    ] {
+        let mut config = settings();
+        config.policy = policy;
+        config.model = "ordered".into();
+        let mut model = Script::default();
+        model
+            .replies
+            .push_back(json!({"action":"click","target":2}));
+        let run = explore::run(
+            task(),
+            config,
+            &mut model,
+            &mut VecDeque::from([start(), assigned()]),
+        )?;
+        assert!(json!(run.task).get("plan").is_none());
+        assert_eq!(run.stop, "matched");
+        explore::verify(serde_json::from_value(json!(run))?, None)?;
+    }
+    Ok(())
+}
+
+#[test]
+fn ordered_forbids_unplanned_fill_controls_even_without_values() {
+    let mut value = json!(ordered_task());
+    value["allow"]["textbox"] = json!(["Query"]);
+    assert!(
+        serde_json::from_value::<Task>(value)
+            .unwrap()
+            .check_scope()
+            .is_err()
+    );
+}
+
+#[test]
+fn ordered_refresh_terminal_before_first_click_is_not_accepted() -> Result<()> {
+    let mut visits = ordered_visits();
+    let mut refresh = visits[0].clone();
+    refresh.nodes.push(Node {
+        role: "dialog".into(),
+        label: "Panel".into(),
+        states: vec![],
+    });
+    visits.insert(1, refresh);
+    let run = explore::run(
+        ordered_task(),
+        ordered_settings(),
+        &mut model::SingleChoice,
+        &mut visits,
+    )?;
+    assert_eq!(run.stop, "already-visible");
+    assert!(run.visits.iter().all(|v| v.via.is_none()));
+    assert!(run.selected.is_empty());
+    explore::verify(run, None)?;
+    Ok(())
+}
+
+fn discovery_task() -> Task {
+    serde_json::from_value(
+        json!({"product":"Board","role":"member","feature":"routes","flow":"discovery",
+        "allow":{"link":["A","B","C","Back"]},"observe":{"heading":["A","B","C"]}}),
+    )
+    .unwrap()
+}
+
+fn discovery_settings() -> Settings {
+    Settings {
+        policy: explore::Policy::V5,
+        model: "discover".into(),
+        max_steps: 8,
+        max_requests: 10,
+        ..settings()
+    }
+}
+
+#[derive(Default)]
+struct Branches {
+    clicks: Vec<String>,
+}
+
+impl Branches {
+    fn nodes(destination: &str) -> Vec<Node> {
+        let raw = match destination {
+            "A" => {
+                json!([{"role":"link","label":"C"},{"role":"link","label":"Back"},{"role":"heading","label":"A"}])
+            }
+            "B" | "C" => {
+                json!([{"role":"link","label":"Back"},{"role":"heading","label":destination}])
+            }
+            _ => json!([{"role":"link","label":"A"},{"role":"link","label":"B"}]),
+        };
+        serde_json::from_value(raw).unwrap()
+    }
+}
+
+impl Surface for Branches {
+    fn start(&mut self, _: &Task) -> Result<Vec<Node>> {
+        Ok(Self::nodes("root"))
+    }
+    fn advance(&mut self, _: &Task, current: &[Node], action: Decision) -> Result<Visit> {
+        let Decision::Click { target } = action else {
+            anyhow::bail!("Unexpected non-click")
+        };
+        let destination = &current[target - 1].label;
+        self.clicks.push(destination.clone());
+        Ok(Visit {
+            nodes: Self::nodes(destination),
+            via: Some(action),
+        })
+    }
+}
+
+#[test]
+fn discover_branches_new_controls_untried_and_backtracking_without_inference() -> Result<()> {
+    let mut surface = Branches::default();
+    let run = explore::run(
+        discovery_task(),
+        discovery_settings(),
+        &mut model::Discover,
+        &mut surface,
+    )?;
+    assert_eq!(surface.clicks, ["A", "C", "Back", "B", "Back", "A", "Back"]);
+    assert_eq!(run.stop, "no-new-controls");
+    assert!(!run.selected.is_empty());
+    assert!(run.selected.len() <= 8);
+    assert!(run.story.as_ref().unwrap().starts_with("Observed "));
+    assert!(
+        run.answers
+            .iter()
+            .all(|a| a.prompt_tokens + a.completion_tokens + a.reasoning_tokens == 0)
+    );
+    explore::verify(run.clone(), None)?;
+    let mut altered = run.clone();
+    altered.answers[0].reply = Reply::Decision(Decision::Click { target: 2 });
+    assert!(explore::verify(altered, None).is_err());
+    let mut altered = run.clone();
+    altered.answers.last_mut().unwrap().reply = Reply::Review(explore::Review {
+        story: "Changed.".into(),
+        facts: vec![1],
+        reached: true,
+    });
+    assert!(explore::verify(altered, None).is_err());
+    let mut altered = run;
+    altered.settings.policy = explore::Policy::V3;
+    assert!(explore::verify(altered, None).is_err());
+    Ok(())
+}
+
+#[test]
+fn discover_ties_use_observed_order_and_caps_reserve_review() -> Result<()> {
+    let mut config = discovery_settings();
+    config.max_steps = 1;
+    let mut surface = Branches::default();
+    let run = explore::run(discovery_task(), config, &mut model::Discover, &mut surface)?;
+    assert_eq!(surface.clicks, ["A"]);
+    assert_eq!(run.stop, "step-limit");
+    assert_eq!(run.answers.len(), 2);
+    assert!(!run.selected.is_empty());
+    let mut config = discovery_settings();
+    config.max_requests = 2;
+    let mut surface = Branches::default();
+    let run = explore::run(discovery_task(), config, &mut model::Discover, &mut surface)?;
+    assert_eq!(surface.clicks, ["A"]);
+    assert_eq!(run.stop, "request-limit");
+    assert_eq!(run.answers.len(), 2);
+    let mut visits = VecDeque::from([
+        visit(
+            json!([{"role":"link","label":"B"},{"role":"link","label":"A"}]),
+            None,
+        ),
+        visit(json!([{"role":"heading","label":"B"}]), Some(1)),
+    ]);
+    let run = explore::run(
+        discovery_task(),
+        discovery_settings(),
+        &mut model::Discover,
+        &mut visits,
+    )?;
+    assert_eq!(run.visits[1].via, Some(Decision::Click { target: 1 }));
+    assert_eq!(run.visits[0].nodes[0].label, "B");
+    explore::verify(run, None)?;
+    Ok(())
+}
+
+#[test]
+fn discover_empty_disabled_duplicate_and_no_change_do_not_publish() -> Result<()> {
+    for nodes in [
+        json!([]),
+        json!([{"role":"link","label":"A","states":["disabled"]}]),
+        json!([{"role":"link","label":"A"},{"role":"link","label":"A"}]),
+    ] {
+        let run = explore::run(
+            discovery_task(),
+            discovery_settings(),
+            &mut model::Discover,
+            &mut VecDeque::from([visit(nodes, None)]),
+        )?;
+        assert!(run.selected.is_empty());
+        assert!(run.answers.is_empty());
+        assert_eq!(run.stop, "no-new-controls");
+    }
+    let nodes = json!([{"role":"link","label":"A"}]);
+    let run = explore::run(
+        discovery_task(),
+        discovery_settings(),
+        &mut model::Discover,
+        &mut VecDeque::from([visit(nodes.clone(), None), visit(nodes, Some(1))]),
+    )?;
+    assert!(run.selected.is_empty());
+    assert_eq!(run.answers.len(), 1);
+    let request = model::request(
+        &discovery_settings(),
+        "review",
+        json!({"eligible":[],"history":[]}),
+    );
+    let answer = model::Discover.complete(&request)?;
+    let Reply::Review(review) = answer.reply else {
+        panic!("Expected review")
+    };
+    assert!(!review.reached);
+    assert!(review.facts.is_empty());
+    Ok(())
+}
+
+#[test]
+fn discover_stale_view_does_not_record_a_click() -> Result<()> {
+    let mut visits = VecDeque::from([
+        visit(json!([{"role":"link","label":"A"}]), None),
+        visit(json!([{"role":"link","label":"B"}]), None),
+        visit(json!([{"role":"heading","label":"B"}]), Some(1)),
+    ]);
+    let run = explore::run(
+        discovery_task(),
+        discovery_settings(),
+        &mut model::Discover,
+        &mut visits,
+    )?;
+    assert_eq!(run.visits[1].via, None);
+    assert_eq!(run.visits[2].via, Some(Decision::Click { target: 1 }));
+    assert!(run.facts.iter().all(|fact| fact.visit == 3));
+    explore::verify(run, None)?;
+    Ok(())
+}
+
+#[test]
+fn discover_task_policy_and_budget_contracts_fail_closed() {
+    for variant in 0..10 {
+        let mut value = json!(discovery_task());
+        match variant {
+            0 => value["goal"] = json!("Navigate"),
+            1 => value["expect"] = json!({"role":"heading","label":"A"}),
+            2 => value["plan"] = json!([]),
+            3 => value["allow"] = json!({"button":["A"]}),
+            4 => value["allow"] = json!({"link":["*"]}),
+            5 => value["observe"] = json!({"heading":["*"]}),
+            6 => value["inputs"] = json!({"Query":""}),
+            7 => value["ios_occurrence"] = json!({"role":"link","label":"A","index":1}),
+            8 => value["ios_named"] = json!({"role":"link","label":"X","name":"A"}),
+            _ => value["allow"] = json!({"textbox":["Query"]}),
+        }
+        let task: Task = serde_json::from_value(value).unwrap();
+        assert!(
+            discovery_settings().check_task(&task).is_err(),
+            "variant {variant}"
+        );
+    }
+    for variant in 0..5 {
+        let mut config = discovery_settings();
+        match variant {
+            0 => config.max_steps = 9,
+            1 => config.max_requests = 11,
+            2 => config.effort = Effort::Xhigh,
+            3 => config.model = "other".into(),
+            _ => config.policy = explore::Policy::V3,
+        }
+        assert!(config.check_task(&discovery_task()).is_err());
+    }
+}
+
+#[test]
+fn discover_review_is_bounded_distinct_and_unicode_safe() -> Result<()> {
+    let mut eligible = vec![];
+    for number in 1..=12 {
+        eligible.push(json!({"number":number,"role":"heading","label":"界".repeat(70),"expect":format!("Effect {number}")}));
+        eligible.push(eligible.last().unwrap().clone());
+    }
+    let answer = model::Discover.complete(&model::request(
+        &discovery_settings(),
+        "review",
+        json!({"eligible":eligible}),
+    ))?;
+    let Reply::Review(review) = answer.reply else {
+        panic!("Expected review")
+    };
+    assert_eq!(review.facts, (1..=8).collect::<Vec<_>>());
+    assert!(review.reached);
+    assert!(task::short(&review.story));
+    Ok(())
+}
+
+#[test]
+fn discover_review_deduplicates_outcomes_and_keeps_complete_title() -> Result<()> {
+    let eligible = json!([
+        {"number":1,"role":"heading","label":"Transactions","expect":"visible"},
+        {"number":2,"role":"heading","label":"Budgets","expect":"visible"},
+        {"number":3,"role":"heading","label":"Transactions","expect":"visible"},
+        {"number":4,"role":"heading","label":"Accounts","expect":"visible"},
+        {"number":5,"role":"heading","label":"Budgets","expect":"visible"},
+        {"number":6,"role":"heading","label":"Accounts","expect":"selected"},
+        {"number":7,"role":"link","label":"Accounts","expect":"visible"}
+    ]);
+    let answer = model::Discover.complete(&model::request(
+        &discovery_settings(),
+        "review",
+        json!({"eligible":eligible}),
+    ))?;
+    let Reply::Review(review) = answer.reply else {
+        panic!("Expected review")
+    };
+    assert_eq!(review.facts, [1, 2, 4, 6, 7]);
+    assert_eq!(review.story, "Observed Transactions, Budgets, Accounts.");
+    Ok(())
+}
+
+#[test]
+fn discover_duplicate_outcomes_preserve_visits_and_first_fact_numbers_on_replay() -> Result<()> {
+    let run = explore::run(
+        discovery_task(),
+        discovery_settings(),
+        &mut model::Discover,
+        &mut Branches::default(),
+    )?;
+    assert!(run.selected.len() < run.facts.len());
+    let mut outcomes = std::collections::BTreeSet::new();
+    for number in &run.selected {
+        let fact = &run.facts[number - 1];
+        let node = &run.visits[fact.visit - 1].nodes[fact.node - 1];
+        assert!(outcomes.insert((&node.role, &node.label, &fact.expect)));
+        assert!(!run.facts.iter().take(number - 1).any(|prior| {
+            let before = &run.visits[prior.visit - 1].nodes[prior.node - 1];
+            before.role == node.role && before.label == node.label && prior.expect == fact.expect
+        }));
+    }
+    let replay = explore::verify(run.clone(), None)?;
+    assert_eq!(json!(replay.visits), json!(run.visits));
+    assert_eq!(replay.selected, run.selected);
+    let mut altered = run;
+    altered.selected.push(*altered.selected.first().unwrap());
+    assert!(explore::verify(altered, None).is_err());
+    Ok(())
+}

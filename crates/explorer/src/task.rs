@@ -48,7 +48,7 @@ impl Node {
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Condition {
     pub role: String,
@@ -62,6 +62,20 @@ impl Condition {
             && self.label == node.label
             && self.state.as_ref().is_none_or(|s| node.states.contains(s))
     }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PlannedAction {
+    pub role: String,
+    pub label: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PlanStep {
+    pub action: PlannedAction,
+    pub after: Condition,
 }
 
 type Scope = BTreeMap<String, Vec<String>>;
@@ -95,6 +109,8 @@ pub struct Task {
     pub goal: Option<String>,
     pub expect: Option<Condition>,
     pub allow: Scope,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub plan: Option<Vec<PlanStep>>,
     #[serde(default)]
     pub observe: Scope,
     #[serde(default)]
@@ -212,6 +228,52 @@ impl Task {
             ensure!(
                 short(&test.label) && self.in_scope(&test.role, &test.label),
                 "Start condition, expected control or anchor outside the visible scope"
+            );
+        }
+        if let Some(plan) = &self.plan {
+            ensure!((1..=64).contains(&plan.len()), "Plan requires 1..64 steps");
+            ensure!(
+                self.goal.is_some() && self.expect.is_some(),
+                "Plan requires goal and expect"
+            );
+            ensure!(
+                self.inputs.is_empty() && self.ios_occurrence.is_none() && self.ios_named.is_none(),
+                "Plan does not permit inputs or iOS aliases"
+            );
+            ensure!(
+                self.allow
+                    .iter()
+                    .chain(&self.observe)
+                    .all(|(_, labels)| !labels.iter().any(|label| label.contains('*'))),
+                "Plan scope must be exact"
+            );
+            ensure!(
+                self.allow
+                    .keys()
+                    .all(|role| matches!(role.as_str(), "button" | "link")),
+                "Ordered allow scope supports only buttons and links"
+            );
+            let mut identities = std::collections::BTreeSet::new();
+            for step in plan {
+                let action = &step.action;
+                ensure!(
+                    matches!(action.role.as_str(), "button" | "link")
+                        && short(&action.label)
+                        && self
+                            .allow
+                            .get(&action.role)
+                            .is_some_and(|labels| labels.contains(&action.label))
+                        && identities.insert((&action.role, &action.label)),
+                    "Plan actions must be distinct exact allowed buttons or links"
+                );
+                ensure!(
+                    short(&step.after.label) && self.in_scope(&step.after.role, &step.after.label),
+                    "Plan result outside scope"
+                );
+            }
+            ensure!(
+                Some(&plan.last().unwrap().after) == self.expect.as_ref(),
+                "Last plan result must equal expect"
             );
         }
         Ok(())

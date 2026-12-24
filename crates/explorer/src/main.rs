@@ -86,11 +86,14 @@ enum Cli {
 enum Planner {
     Inference,
     SingleChoice,
+    Ordered,
+    Discover,
 }
 
 enum PlannerModel {
     Inference(Inference),
     SingleChoice(model::SingleChoice),
+    Discover(model::Discover),
 }
 
 impl Model for PlannerModel {
@@ -98,6 +101,7 @@ impl Model for PlannerModel {
         match self {
             Self::Inference(model) => model.complete(request),
             Self::SingleChoice(model) => model.complete(request),
+            Self::Discover(model) => model.complete(request),
         }
     }
 }
@@ -165,31 +169,60 @@ impl Run {
         let mut task = read_task(&self.task)?;
         let seed = seed(self.seed.as_deref())?;
         task.check(platform, seed.as_ref())?;
-        let local = matches!(planner, Planner::SingleChoice);
+        let ordered = matches!(planner, Planner::Ordered);
+        let discover = matches!(planner, Planner::Discover);
+        ensure!(
+            ordered == task.plan.is_some(),
+            "Only ordered planner accepts and requires a plan"
+        );
+        let local = matches!(
+            planner,
+            Planner::SingleChoice | Planner::Ordered | Planner::Discover
+        );
         if local {
             ensure!(
                 self.base_url.is_none() && self.model.is_none() && self.reasoning_effort.is_none(),
-                "Single-choice planner does not accept inference options"
+                "Local planners do not accept inference options"
             );
             ensure!(
-                task.goal.is_some() && task.expect.is_some(),
+                discover || (task.goal.is_some() && task.expect.is_some()),
                 "Single-choice planner requires goal and expect"
             );
         }
         let settings = explore::Settings {
-            policy: explore::Policy::CURRENT,
+            policy: if discover {
+                explore::Policy::V5
+            } else if ordered {
+                explore::Policy::V4
+            } else {
+                explore::Policy::CURRENT
+            },
             platform,
-            model: if local {
+            model: if discover {
+                "discover".into()
+            } else if ordered {
+                "ordered".into()
+            } else if local {
                 "single-choice".into()
             } else {
                 self.model.unwrap_or_else(|| "deepseek-v4-flash".into())
             },
             effort: self.reasoning_effort.unwrap_or(Effort::Disabled),
-            max_steps: self.max_steps,
-            max_requests: self.max_requests,
+            max_steps: if discover {
+                self.max_steps.min(8)
+            } else {
+                self.max_steps
+            },
+            max_requests: if discover {
+                self.max_requests.min(10)
+            } else {
+                self.max_requests
+            },
         };
-        settings.check()?;
-        let mut inference = if local {
+        settings.check_task(&task)?;
+        let mut inference = if discover {
+            PlannerModel::Discover(model::Discover)
+        } else if local {
             PlannerModel::SingleChoice(model::SingleChoice)
         } else {
             PlannerModel::Inference(Inference::new(self.base_url)?)

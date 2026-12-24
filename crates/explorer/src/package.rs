@@ -454,7 +454,12 @@ pub fn publish_output(
         count(views, "view"),
         count(
             run.answers.len(),
-            if run.settings.model == "single-choice" {
+            if run.settings.model == "single-choice"
+                || matches!(
+                    run.settings.policy,
+                    crate::explore::Policy::V4 | crate::explore::Policy::V5
+                )
+            {
                 "planner call"
             } else {
                 "model call"
