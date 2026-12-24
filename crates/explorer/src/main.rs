@@ -10,7 +10,7 @@ mod visual;
 use anyhow::{Context, Result, ensure};
 use clap::{Args, Parser};
 use driver::Driver;
-use model::{Effort, Inference};
+use model::{Effort, Inference, Model};
 use serde_json::Value;
 use spec::Spec;
 use std::{
@@ -34,6 +34,11 @@ enum Cli {
         /// Pause for manual login in the temporary browser before inspecting any UI.
         #[arg(long)]
         sign_in: bool,
+        /// Exchange driver JSON Lines with a parent-owned browser fixture.
+        #[arg(long, conflicts_with_all = ["sign_in", "headed"])]
+        driver_stdio: bool,
+        #[arg(long, value_enum, default_value = "inference")]
+        planner: Planner,
     },
     /// Drive an installed app with Explorer on a paired iPhone or iPad.
     Ios {
@@ -70,6 +75,26 @@ enum Cli {
     },
 }
 
+#[derive(Clone, Copy, clap::ValueEnum)]
+enum Planner {
+    Inference,
+    SingleChoice,
+}
+
+enum PlannerModel {
+    Inference(Inference),
+    SingleChoice(model::SingleChoice),
+}
+
+impl Model for PlannerModel {
+    fn complete(&mut self, request: &Value) -> Result<model::Answer> {
+        match self {
+            Self::Inference(model) => model.complete(request),
+            Self::SingleChoice(model) => model.complete(request),
+        }
+    }
+}
+
 #[derive(Args)]
 struct Run {
     /// YAML task with product, goal and permitted controls.
@@ -86,10 +111,10 @@ struct Run {
     /// Local OpenAI-compatible base URL, including /v1.
     #[arg(long)]
     base_url: Option<String>,
-    #[arg(long, default_value = "deepseek-v4-flash")]
-    model: String,
-    #[arg(long, value_enum, default_value = "disabled")]
-    reasoning_effort: Effort,
+    #[arg(long)]
+    model: Option<String>,
+    #[arg(long, value_enum)]
+    reasoning_effort: Option<Effort>,
     /// Maximum number of actions, including waits.
     #[arg(long, default_value_t = 12, value_parser = clap::value_parser!(u8).range(1..=64))]
     max_steps: u8,
@@ -118,6 +143,8 @@ impl Run {
     fn execute(
         self,
         platform: task::Platform,
+        planner: Planner,
+        protocol: bool,
         open: impl FnOnce(&task::Task) -> Result<Box<dyn Driver>>,
     ) -> Result<u8> {
         ensure!(
@@ -127,16 +154,35 @@ impl Run {
         let mut task = read_task(&self.task)?;
         let seed = seed(self.seed.as_deref())?;
         task.check(platform, seed.as_ref())?;
+        let local = matches!(planner, Planner::SingleChoice);
+        if local {
+            ensure!(
+                self.base_url.is_none() && self.model.is_none() && self.reasoning_effort.is_none(),
+                "Single-choice planner does not accept inference options"
+            );
+            ensure!(
+                task.goal.is_some() && task.expect.is_some(),
+                "Single-choice planner requires goal and expect"
+            );
+        }
         let settings = explore::Settings {
             policy: explore::Policy::CURRENT,
             platform,
-            model: self.model,
-            effort: self.reasoning_effort,
+            model: if local {
+                "single-choice".into()
+            } else {
+                self.model.unwrap_or_else(|| "deepseek-v4-flash".into())
+            },
+            effort: self.reasoning_effort.unwrap_or(Effort::Disabled),
             max_steps: self.max_steps,
             max_requests: self.max_requests,
         };
         settings.check()?;
-        let mut inference = Inference::new(self.base_url)?;
+        let mut inference = if local {
+            PlannerModel::SingleChoice(model::SingleChoice)
+        } else {
+            PlannerModel::Inference(Inference::new(self.base_url)?)
+        };
         let inputs = task.take_inputs();
         let mut driver = open(&task)?;
         let mut live = driver::Live::new(&mut *driver, inputs);
@@ -147,7 +193,14 @@ impl Run {
         run.screenshots = live.frames(&run.visits)?;
         driver.finish()?;
         drop(driver);
-        package::publish(&self.out, seed.as_ref(), self.seed.as_deref(), &run, false)
+        package::publish_output(
+            &self.out,
+            seed.as_ref(),
+            self.seed.as_deref(),
+            &run,
+            false,
+            protocol,
+        )
     }
 }
 
@@ -158,9 +211,14 @@ fn main() -> Result<ExitCode> {
             url,
             headed,
             sign_in,
+            driver_stdio,
+            planner,
         } => {
             let screenshots = run.screenshots;
-            run.execute(task::Platform::Web, |task| {
+            run.execute(task::Platform::Web, planner, driver_stdio, |task| {
+                if driver_stdio {
+                    return Ok(Box::new(driver::Web::stdio(&url, task, screenshots)?));
+                }
                 Ok(Box::new(driver::Web::open(
                     &url,
                     headed,
@@ -170,9 +228,11 @@ fn main() -> Result<ExitCode> {
                 )?))
             })?
         }
-        Cli::Ios { run, device } => run.execute(task::Platform::Ios, |task| {
-            Ok(Box::new(driver::Ios::open(&device, Some(task))?))
-        })?,
+        Cli::Ios { run, device } => {
+            run.execute(task::Platform::Ios, Planner::Inference, false, |task| {
+                Ok(Box::new(driver::Ios::open(&device, Some(task))?))
+            })?
+        }
         Cli::InspectIos { device, task } => {
             let mut task = task.as_deref().map(read_task).transpose()?;
             if let Some(task) = &task {

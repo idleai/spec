@@ -315,6 +315,17 @@ pub fn publish(
     run: &Run,
     verify: bool,
 ) -> Result<u8> {
+    publish_output(out, seed, input, run, verify, false)
+}
+
+pub fn publish_output(
+    out: &Path,
+    seed: Option<&Value>,
+    input: Option<&Path>,
+    run: &Run,
+    verify: bool,
+    protocol: bool,
+) -> Result<u8> {
     let observations = json_bytes(&run.visits)?;
     let name = format!("obs-{}", digest(&observations));
     let (doc, status) = reconcile(run, seed, &name)?;
@@ -405,18 +416,34 @@ pub fn publish(
         ensure!(!out.try_exists()?, "Output appeared during exploration");
         fs::rename(dir, out)?;
     }
-    println!(
+    let summary = format!(
         "{}{} | {} | {} | {} | {}",
         if verify { "verified " } else { "" },
         status,
         count(actions, "action"),
         count(views, "view"),
-        count(run.answers.len(), "model call"),
+        count(
+            run.answers.len(),
+            if run.settings.model == "single-choice" {
+                "planner call"
+            } else {
+                "model call"
+            }
+        ),
         out.display()
     );
+    if protocol {
+        eprintln!("{summary}");
+    } else {
+        println!("{summary}");
+    }
     let viewer = out.join("review.html");
     if !verify && viewer.is_file() {
-        println!("Visual review  {}", viewer.display());
+        if protocol {
+            eprintln!("Visual review  {}", viewer.display());
+        } else {
+            println!("Visual review  {}", viewer.display());
+        }
     }
     Ok(if partial { 3 } else { 0 })
 }

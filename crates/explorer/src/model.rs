@@ -35,6 +35,52 @@ pub trait Model {
     fn complete(&mut self, request: &Value) -> Result<Answer>;
 }
 
+/// Selects the sole offered action without inference or endpoint configuration.
+pub struct SingleChoice;
+
+impl Model for SingleChoice {
+    fn complete(&mut self, request: &Value) -> Result<Answer> {
+        let content = request["messages"][1]["content"]
+            .as_str()
+            .context("Expected navigation request")?;
+        let raw = content
+            .strip_suffix("\nReturn only JSON.")
+            .context("Expected navigation request suffix")?;
+        let body: Value = serde_json::from_str(raw).context("Invalid navigation request")?;
+        ensure!(
+            body["mode"] == "goal"
+                && body["goal"]
+                    .as_str()
+                    .is_some_and(|goal| !goal.trim().is_empty())
+                && body["expect"].is_object(),
+            "Single-choice requires a goal and exact expectation"
+        );
+        let choices = body["choices"].as_array().context("Missing choices")?;
+        ensure!(
+            choices.len() == 1,
+            "Single-choice requires exactly one offered action"
+        );
+        let choice = &choices[0];
+        let target = choice["target"]
+            .as_u64()
+            .and_then(|target| usize::try_from(target).ok())
+            .filter(|target| *target > 0)
+            .context("Expected a positive integer target")?;
+        let decision = match choice["action"].as_str() {
+            Some("click") => Decision::Click { target },
+            Some("fill") => Decision::Fill { target },
+            _ => anyhow::bail!("Single-choice requires an offered click or fill"),
+        };
+        Ok(Answer {
+            request_sha256: digest(&serde_json::to_vec(request)?),
+            reply: Reply::Decision(decision),
+            prompt_tokens: 0,
+            completion_tokens: 0,
+            reasoning_tokens: 0,
+        })
+    }
+}
+
 pub fn digest(bytes: &[u8]) -> String {
     format!("{:x}", Sha256::digest(bytes))
 }

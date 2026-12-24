@@ -1059,3 +1059,146 @@ fn a_later_capture_keeps_its_actual_start_when_the_same_action_has_another_origi
     assert_eq!(fs::read(original.join("main.yaml"))?, yaml);
     Ok(())
 }
+
+fn single_choice_settings() -> Settings {
+    Settings {
+        model: "single-choice".into(),
+        effort: Effort::Disabled,
+        ..settings()
+    }
+}
+
+fn planner_request(choices: Value) -> Value {
+    model::request(
+        &single_choice_settings(),
+        "Navigate.",
+        json!({
+            "mode":"goal", "goal":"See assignments.",
+            "expect":{"role":"tab","label":"Assigned","state":"selected"},
+            "choices":choices
+        }),
+    )
+}
+
+#[test]
+fn single_choice_selects_exact_offered_click_or_fill_and_hashes_original_request() -> Result<()> {
+    for action in ["click", "fill"] {
+        let request = planner_request(json!([
+            {"action":action,"target":7,"role":"tab","label":"Assigned","occurrence":2}
+        ]));
+        let answer = model::SingleChoice.complete(&request)?;
+        assert_eq!(
+            answer.request_sha256,
+            digest(&serde_json::to_vec(&request)?)
+        );
+        let Reply::Decision(decision) = answer.reply else {
+            panic!("Expected decision")
+        };
+        assert_eq!(json!(decision), json!({"action":action,"target":7}));
+        assert_eq!(
+            (
+                answer.prompt_tokens,
+                answer.completion_tokens,
+                answer.reasoning_tokens
+            ),
+            (0, 0, 0)
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn single_choice_rejects_ambiguity_and_malformed_or_non_action_choices() {
+    for choices in [
+        json!([]),
+        json!([{"action":"click","target":1},{"action":"click","target":2}]),
+        json!([{"action":"stop"}]),
+        json!([{"action":"wait","target":1}]),
+        json!([{"action":"click","target":0}]),
+        json!([{"action":"click","target":-1}]),
+        json!([{"action":"fill","target":1.5}]),
+        json!([{"action":"click","target":"1"}]),
+        json!([{"action":"click"}]),
+        json!({"action":"click","target":1}),
+    ] {
+        assert!(
+            model::SingleChoice
+                .complete(&planner_request(choices))
+                .is_err()
+        );
+    }
+    for body in [
+        json!({"mode":"explore","choices":[{"action":"click","target":1}]}),
+        json!({"mode":"goal","goal":"Explore.","choices":[{"action":"click","target":1}]}),
+        json!({"mode":"goal","goal":" ","expect":{},"choices":[{"action":"click","target":1}]}),
+    ] {
+        let request = model::request(&single_choice_settings(), "Navigate.", body);
+        assert!(model::SingleChoice.complete(&request).is_err());
+    }
+    for content in [
+        "not-json\nReturn only JSON.",
+        "{}",
+        "{}\nReturn only JSON. trailing",
+    ] {
+        assert!(
+            model::SingleChoice
+                .complete(&json!({"messages":[{}, {"content":content}]}))
+                .is_err()
+        );
+    }
+    assert!(model::SingleChoice.complete(&json!({})).is_err());
+}
+
+#[test]
+fn single_choice_goal_replays_and_rejects_archive_tampering() -> Result<()> {
+    let saved = explore::run(
+        task(),
+        single_choice_settings(),
+        &mut model::SingleChoice,
+        &mut VecDeque::from([start(), assigned()]),
+    )?;
+    assert_eq!(saved.stop, "matched");
+    assert_eq!(saved.answers.len(), 1);
+    assert_eq!(saved.settings.model, "single-choice");
+    let replay = explore::verify(saved.clone(), None)?;
+    assert_eq!(json!(saved), json!(replay));
+    for field in ["decision", "observation", "hash", "product"] {
+        let mut changed = saved.clone();
+        match field {
+            "decision" => changed.answers[0].reply = Reply::Decision(Decision::Click { target: 1 }),
+            "observation" => changed.visits[1].nodes[1].states.clear(),
+            "hash" => changed.answers[0].request_sha256 = "0".repeat(64),
+            "product" => changed.task.product = "Altered product".into(),
+            _ => unreachable!(),
+        }
+        assert!(
+            explore::verify(changed, None).is_err(),
+            "Accepted tampered {field}"
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn single_choice_respects_existing_step_and_request_budgets() -> Result<()> {
+    let mut second = assigned();
+    second.nodes[1].states.clear();
+    second.nodes.retain(|node| node.label != "More");
+    for (max_steps, max_requests, expected) in [(1, 8, "step-limit"), (8, 1, "request-limit")] {
+        let cfg = Settings {
+            max_steps,
+            max_requests,
+            ..single_choice_settings()
+        };
+        let saved = explore::run(
+            task(),
+            cfg,
+            &mut model::SingleChoice,
+            &mut VecDeque::from([start(), second.clone()]),
+        )?;
+        assert_eq!(saved.stop, expected);
+        assert!(saved.selected.is_empty());
+        explore::verify(saved, None)?;
+    }
+    Ok(())
+}

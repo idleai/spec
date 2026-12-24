@@ -122,3 +122,39 @@ The regular tests use scripted observations and model decisions. The optional in
 cargo test --locked -p spec-explorer
 cargo test --locked -p spec-explorer -- --include-ignored
 ```
+
+## Parent-owned web fixtures
+
+A local fixture can retain ownership of its browser page and exchange the existing web driver protocol with Explorer over UTF-8 JSON Lines:
+
+```sh
+target/debug/spec-explorer web task.yaml --url http://127.0.0.1:8765/ \
+  --driver-stdio --planner single-choice --out /tmp/new-explorer-run
+```
+
+With `--driver-stdio`, stdout contains only requests and stdin accepts one reply per request.
+Flush each reply; package summaries and viewer paths go to stderr.
+The fixture must drain stderr concurrently, bound request size and run duration, and terminate/reap Explorer on timeout or protocol violation.
+The fixture owns browser cleanup; Explorer sends no browser-close operation.
+This option conflicts with `--headed` and `--sign-in` and retains credential-free HTTP(S) URL validation.
+Default Node/Playwright behavior is unchanged when the option is omitted.
+
+The request operations are `open`, `observe`, `perform`, `reveal`, and optional `screenshot`.
+An `open` request includes `url`, `headed:false`, `signIn:false`, task `allow` and `observe` scopes, and the requested `screenshots` flag.
+A successful reply is `{"ok":true}`; `observe` adds actual DOM-backed `nodes` containing `role`, `label`, and optional `states`.
+A `perform` request carries a `node` and null or string `input`; `reveal` carries a node and must only scroll.
+Screenshot replies retain the existing `picture` envelope with base64 `png` and `points`.
+Unsupported requests or rejected checks must return `{"ok":false}` without exception text or private page data.
+Responses must end in a newline and fit the existing bounded web response limits (4,000,001 bytes for nonimage messages).
+EOF, invalid JSON, oversized responses and failed replies terminate the run without browser fallback.
+
+The fixture is trusted local code and must independently enforce the agreed scope, origin, exact unique accessible names, freshness, visibility, enabled state, and field/input restrictions.
+Rust Live checks remain enabled as a second policy boundary.
+Use scoped safe test data and disable screenshots unless the fixture can return properly masked images.
+Archive replay proves internal consistency rather than independently proving the fixture's observations.
+
+The default planner remains inference.
+`--planner single-choice` requires both task `goal` and exact `expect`, rejects explicit `--base-url`, `--model`, and `--reasoning-effort`, and never constructs the inference client or reads its configuration.
+It accepts exactly one eligible click/fill choice and fails closed on ambiguity.
+Normal action/request budgets and observation-based completion still apply.
+Archives record `single-choice`, zero token counts and exact request hashes; `verify` replays them offline with the existing tamper checks.
