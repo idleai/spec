@@ -86,7 +86,7 @@ target/debug/spec-explorer review build/board-first build/board-search \
 - Keep the review folder together. It contains `review.html`, `visuals.json`, `screenshots/` and `observations/`. Archive and review folders can be combined for the same product. Each retained seed journey keeps its captures. Partial runs and drift are labeled separately. Use `verify` on each source archive to replay it and check the image hashes and manifest. The HTML can be regenerated using `review`.
 - Some signed-in browsers expose native popup menus as accessibility controls outside the captured window. An imported web visit with only menu items or options after a click can declare `"omitted": "native-menu"` with a null image hash and no marker. The flow lists those controls as text. The screenshot browser and image totals exclude that visit.
 
-**Treat images as private.** The viewport can show content outside the task's text filters, including names, recent activity and reflected input. Review the images before sharing a folder. Web capture starts after the manual sign-in handoff and masks filled text fields, editable regions and iframes. The native runner withholds an image if it detects a keyboard, text field, secure field or search field. The corresponding visit stays in the sequence. These safeguards cannot catch every kind of sensitive content. Use synthetic inputs and a suitable account.
+**Treat images as private.** The viewport can show content outside the task's text filters, including names, recent activity and reflected input. Review the images before sharing a folder. Web capture starts after the manual sign-in handoff and masks filled text fields, editable regions and iframes. The native runner checks before and after capture. It withholds an image if it detects a keyboard, a text, secure or search field, or a multiline text view. The corresponding visit stays in the sequence. These safeguards cannot catch every kind of sensitive content. Use synthetic inputs and a suitable account.
 
 ## Define what the model can do
 
@@ -98,7 +98,7 @@ target/debug/spec-explorer review build/board-first build/board-search \
 - Set `require_start: {role: heading, label: Example plan}` and include the heading under `observe` to require that view before the first interaction. The runner checks again if the screen refreshes while the model decides. Use explicit action lists to bound the rest of the journey.
 - The driver waits for two matching observations after each action. If the controls keep changing through the timeout, the run stops with an error. Narrow the scope to omit changing labels such as a live timer.
 - `inputs` maps field labels to test strings. Use synthetic values. The model can select a field, but the driver supplies its text. Never put credentials or sensitive data in a task.
-- Set `goal` for a directed journey. With `expect`, specify a role, label and optional state such as `selected`. A match must follow an interaction. If the expected state is already visible at the start, the run is partial.
+- Set `goal` for a directed journey. With `expect`, specify a role, label and optional state such as `selected`. A match must follow an interaction. If the expected state is already visible at the start, the run is partial. When an interaction leaves no available control and the result is still pending, Explorer uses one remaining step to wait without calling the model again.
 - Omit `goal` and `expect` to explore. The loop prefers new controls and can follow observed tab or link routes back to unexplored choices. Without `expect` a fresh review selects numbered changes from the journey. The compiler writes observed checks from these records.
 - `--max-steps` bounds decisions that advance the session, including waits. `--max-requests` includes review and invalid choices. Defaults are 12 and 16.
 
@@ -112,7 +112,7 @@ The output includes `run.json`, `report.json` and content-addressed records unde
 
 The report describes one run. The product includes all retained journeys from its seed. A displayed option establishes its presence only. An observed check must refer to a recorded change. The review sees up to eight changes per visit, with state changes first and repeated text children omitted when their control already supplies the label.
 
-`verify` uses the archived decisions and observations to repeat the policy and compare the generated files byte for byte. It works offline and needs the original seed. New archives record the policy version. Runs saved before versioning replay with the original review order. Use the original code revision if a prompt or navigation change causes a request hash mismatch.
+`verify` uses the archived decisions and observations to repeat the policy offline. It needs the original seed. It compares the spec, report, run and observation records byte for byte, checks the visual manifest and image hashes, and checks that the viewer exists. The HTML presentation can change between versions. New archives record the policy version. Older versions keep their original review order and wait behavior on replay. Use the original code revision if a prompt or navigation change causes a request hash mismatch.
 
 ## Tests
 

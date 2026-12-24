@@ -39,7 +39,7 @@ fn task() -> Task {
 
 fn settings() -> Settings {
     Settings {
-        policy: explore::Policy::V2,
+        policy: explore::Policy::CURRENT,
         platform: Platform::Web,
         model: "test".into(),
         effort: Effort::Disabled,
@@ -148,6 +148,59 @@ fn observed_checks_require_a_new_postcondition_and_a_real_interaction() -> Resul
 }
 
 #[test]
+fn delayed_results_keep_the_trigger_and_use_no_extra_model_request() -> Result<()> {
+    let mut pending = start();
+    pending.via = Some(Decision::Click { target: 2 });
+    let mut result = assigned();
+    result.via = Some(Decision::Wait);
+    let mut cfg = settings();
+    cfg.max_steps = 2;
+    cfg.max_requests = 1;
+    let mut model = Script::default();
+    model
+        .replies
+        .push_back(json!({"action":"click","target":2}));
+    let mut views = VecDeque::from([start(), pending.clone(), result.clone()]);
+    let run = explore::run(task(), cfg.clone(), &mut model, &mut views)?;
+    assert_eq!(run.stop, "matched");
+    assert_eq!(run.answers.len(), 1);
+    assert_eq!(run.visits.len(), 3);
+    let dir = tempfile::tempdir()?;
+    let path = dir.path().join("delayed");
+    package::publish(&path, None, None, &run, false)?;
+    let doc = seed(Some(&path))?.unwrap();
+    let flow = &doc["features"]["tasks"]["flows"]["assigned"];
+    assert_eq!(flow["steps"][0]["act-1"], "Choose the “Assigned” tab.");
+    let when = flow["checks"]["seen.web.assigned.1"]["when"]
+        .as_str()
+        .unwrap();
+    assert!(when.contains("Assigned") && when.contains("wait"));
+    package::publish(&path, None, None, &explore::verify(run, None)?, true)?;
+
+    // Do not overrun the step budget or add an unrecorded wait on old archives.
+    for (policy, steps, stop) in [
+        (cfg.policy, 1, "step-limit"),
+        (explore::Policy::V2, 2, "request-limit"),
+    ] {
+        let settings = Settings {
+            policy,
+            max_steps: steps,
+            ..cfg.clone()
+        };
+        model
+            .replies
+            .push_back(json!({"action":"click","target":2}));
+        let mut views = VecDeque::from([start(), pending.clone(), result.clone()]);
+        let limited = explore::run(task(), settings, &mut model, &mut views)?;
+        assert_eq!(limited.stop, stop);
+        assert!(limited.story.is_none());
+        assert_eq!(views.len(), 1);
+        explore::verify(limited, None)?;
+    }
+    Ok(())
+}
+
+#[test]
 fn invalid_action_cannot_cross_the_driver_boundary_and_uses_a_request() -> Result<()> {
     let mut model = Script::default();
     for target in [3, 999] {
@@ -249,6 +302,39 @@ fn replay_rechecks_actions_and_published_bytes() -> Result<()> {
     assert!(explore::verify(modified, None).is_err());
     fs::write(path.join("main.yaml"), "changed")?;
     assert!(package::publish(&path, None, None, &run, true).is_err());
+    Ok(())
+}
+
+#[test]
+fn a_new_flow_can_reuse_a_screen_with_an_author_note_or_lock() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let first = dir.path().join("first");
+    let second = dir.path().join("second");
+    let mut run = journey()?;
+    package::publish(&first, None, None, &run, false)?;
+    let mut doc = seed(Some(&first))?.unwrap();
+    let screens = &mut doc["platforms"]["web"]["document"]["screens"];
+    for screen in screens.as_object_mut().unwrap().values_mut() {
+        screen["note"] = json!("Keep the reviewed layout.");
+        screen["lock"] = json!(true);
+    }
+    run.task.flow = "also-assigned".into();
+    run.task.check(Platform::Web, Some(&doc))?;
+    package::publish(&second, Some(&doc), Some(&first), &run, false)?;
+    assert_eq!(
+        seed(Some(&second))?.unwrap()["platforms"]["web"]["document"]["screens"],
+        doc["platforms"]["web"]["document"]["screens"]
+    );
+    let first_screen = doc["platforms"]["web"]["document"]["screens"]
+        .as_object_mut()
+        .unwrap()
+        .values_mut()
+        .next()
+        .unwrap();
+    first_screen["title"] = json!("A different screen");
+    let conflict = dir.path().join("conflict");
+    assert!(package::publish(&conflict, Some(&doc), Some(&first), &run, false).is_err());
+    assert!(!conflict.exists());
     Ok(())
 }
 
@@ -511,7 +597,7 @@ fn review_exposes_selected_options_even_after_many_text_children() -> Result<()>
         choices.push(json!({"role":"text","label":label}));
     }
     let options = visit(json!(choices), Some(1));
-    for policy in [Policy::V1, Policy::V2] {
+    for policy in [Policy::V1, Policy::V2, Policy::CURRENT] {
         let mut cfg = settings();
         cfg.policy = policy;
         let mut model = Script::default();
@@ -526,7 +612,7 @@ fn review_exposes_selected_options_even_after_many_text_children() -> Result<()>
             &mut VecDeque::from([button.clone(), options.clone()]),
         )?;
         let review = model.calls[1]["messages"][1]["content"].as_str().unwrap();
-        if policy == Policy::V2 {
+        if policy != Policy::V1 {
             assert_eq!(session.selected, [11]);
             assert!(review.contains("“Bucket” option is selected"));
             assert!(!review.contains("“Priority” text"));
@@ -703,6 +789,63 @@ fn pictured() -> Result<Journey> {
     Ok(run)
 }
 
+fn review_data(path: &Path) -> Result<Value> {
+    let html = fs::read_to_string(path.join("review.html"))?;
+    let json = html
+        .split_once(r#"id="record">"#)
+        .context("Missing recording")?
+        .1
+        .split_once("</script>")
+        .context("Incomplete recording")?
+        .0;
+    Ok(serde_json::from_str(json)?)
+}
+
+fn shared_gallery(base: &Path) -> Result<PathBuf> {
+    let web = base.join("web");
+    let both = base.join("both");
+    let first = pictured()?;
+    package::publish(&web, None, None, &first, false)?;
+    let spec = seed(Some(&web))?.unwrap();
+    let mut cfg = settings();
+    cfg.platform = Platform::Ios;
+    let mut model = Script::default();
+    model
+        .replies
+        .push_back(json!({"action":"click","target":2}));
+    let mut ios = explore::run(
+        task(),
+        cfg,
+        &mut model,
+        &mut VecDeque::from([start(), assigned()]),
+    )?;
+    ios.screenshots = first.screenshots;
+    package::publish(&both, Some(&spec), Some(&web), &ios, false)?;
+    Ok(both)
+}
+
+#[test]
+fn checks_stay_on_the_linked_visit_even_without_manual_step_anchors() -> Result<()> {
+    let temp = tempfile::tempdir()?;
+    let data = review_data(&shared_gallery(temp.path())?)?;
+    let flows = data["flows"].as_array().unwrap();
+    assert_eq!(flows.len(), 2);
+    for flow in flows {
+        let initial = &flow["steps"][0]["related"];
+        assert!(
+            initial
+                .as_array()
+                .unwrap()
+                .iter()
+                .all(|r| r["checks"] == json!([]))
+        );
+        let result = &flow["steps"][1]["related"][0];
+        assert_eq!(result["id"], "assigned");
+        assert_eq!(result["checks"], json!(["The “Assigned” tab is selected."]));
+    }
+    Ok(())
+}
+
 #[test]
 fn pictures_use_source_control_positions_and_replay_without_the_driver() -> Result<()> {
     let dir = tempfile::tempdir()?;
@@ -870,28 +1013,7 @@ fn withheld_native_visits_and_partial_runs_do_not_invent_images_or_a_spec() -> R
 #[ignore = "requires Node.js, Playwright and Chromium"]
 fn offline_review_switches_between_platforms_and_round_trips_step_links() -> Result<()> {
     let temp = tempfile::tempdir()?;
-    let web = temp.path().join("web");
-    let both = temp.path().join("both");
-    let first = pictured()?;
-    package::publish(&web, None, None, &first, false)?;
-    let seed = seed(Some(&web))?.unwrap();
-    let mut task = task();
-    task.anchors
-        .insert("inspect".into(), task.expect.clone().unwrap());
-    let mut cfg = settings();
-    cfg.platform = Platform::Ios;
-    let mut model = Script::default();
-    model
-        .replies
-        .push_back(json!({"action":"click","target":2}));
-    let mut ios = explore::run(
-        task,
-        cfg,
-        &mut model,
-        &mut VecDeque::from([start(), assigned()]),
-    )?;
-    ios.screenshots = pictured()?.screenshots;
-    package::publish(&both, Some(&seed), Some(&web), &ios, false)?;
+    let both = shared_gallery(temp.path())?;
     let status = std::process::Command::new("node")
         .arg(concat!(env!("CARGO_MANIFEST_DIR"), "/web/review.test.mjs"))
         .arg(both.join("review.html"))
@@ -910,6 +1032,10 @@ fn a_later_capture_keeps_its_actual_start_when_the_same_action_has_another_origi
     let yaml = fs::read(original.join("main.yaml"))?;
     let mut initial = start();
     initial.nodes[0] = serde_json::from_value(json!({"role":"heading","label":"Other list"}))?;
+    let mut result = assigned();
+    result.nodes.push(serde_json::from_value(
+        json!({"role":"heading","label":"Current assignments"}),
+    )?);
     let mut model = Script::default();
     model
         .replies
@@ -918,24 +1044,17 @@ fn a_later_capture_keeps_its_actual_start_when_the_same_action_has_another_origi
         task(),
         settings(),
         &mut model,
-        &mut VecDeque::from([initial, assigned()]),
+        &mut VecDeque::from([initial, result]),
     )?;
     recording.screenshots = pictured()?.screenshots;
     package::publish(&later, None, None, &recording, false)?;
     visual::combine(&[later], Some(&original), &output)?;
-    let html = fs::read_to_string(output.join("review.html"))?;
-    let json = html
-        .split_once(r#"id="record">"#)
-        .unwrap()
-        .1
-        .split_once("</script>")
-        .unwrap()
-        .0;
-    let data: Value = serde_json::from_str(json)?;
+    let data = review_data(&output)?;
     let flow = &data["flows"][0];
     assert_eq!(flow["exact"], false);
     assert_eq!(flow["steps"][0]["title"], "Other list");
     assert_eq!(flow["steps"][0]["related"], json!([]));
+    assert_eq!(flow["steps"][1]["title"], "Current assignments");
     assert_eq!(flow["steps"][1]["related"][0]["id"], "assigned");
     assert_eq!(fs::read(original.join("main.yaml"))?, yaml);
     Ok(())

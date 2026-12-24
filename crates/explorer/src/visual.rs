@@ -465,7 +465,26 @@ fn same_start(visit: &Visit, screen: &Value) -> bool {
         })
 }
 
-fn spec_details(spec: &Value, trace: &Value, index: Option<usize>, platform: &str) -> Vec<Value> {
+fn applies_to_visit(check: &Value, prefix: &str, anchored: bool) -> bool {
+    // A visit-specific result must not appear on an earlier screen just
+    // because another step in the same flow was mapped to that screen.
+    let mut scoped = false;
+    for link in check["links"].items() {
+        let url = link.as_str().unwrap_or_else(|| link["url"].text());
+        if url.starts_with(prefix) {
+            return true;
+        }
+        scoped |= url.starts_with("observations/obs-") && url.contains(".json#/");
+    }
+    anchored && !scoped
+}
+
+fn spec_details(
+    spec: &Value,
+    trace: &Value,
+    index: Option<usize>,
+    journey: &Journey,
+) -> Vec<Value> {
     let mut details = vec![];
     let Some(index) = index else { return details };
     let prefix = format!(
@@ -473,40 +492,36 @@ fn spec_details(spec: &Value, trace: &Value, index: Option<usize>, platform: &st
         trace["source_id"].text(),
         index - 1
     );
-    let at_result = trace["implements"]
-        .obj()
-        .values()
-        .any(|m| m["inspect"] == index);
-    for (id, mapping) in trace["implements"].obj() {
-        if (at_result && mapping["inspect"] != index) || !mapping.obj().values().any(|n| n == index)
-        {
+    let mappings = trace["implements"].obj();
+    let at_result = mappings.values().any(|m| m["inspect"] == index);
+    let other_platform = match journey.platform {
+        Platform::Web => "seen.ios.",
+        Platform::Ios => "seen.web.",
+    };
+    // A second platform can add an observed check to a shared flow without
+    // mapping its authored steps. The check's own link still names a visit.
+    let extra = (!mappings.contains_key(&journey.flow)).then_some(&journey.flow);
+    for id in mappings.keys().chain(extra) {
+        let mapping = &trace["implements"][id];
+        let anchored = (!at_result || mapping["inspect"] == index)
+            && mapping.obj().values().any(|n| n == index);
+        if !anchored && *id != journey.flow {
             continue;
         }
         for (feature, section) in spec["features"].obj() {
             if let Some(flow) = section["flows"].get(id) {
-                let candidates: Vec<_> = flow["checks"]
+                let checks: Vec<_> = flow["checks"]
                     .obj()
                     .iter()
-                    .filter(|(key, _)| {
-                        // Prefer checks for this platform when the source uses
-                        // Explorer's per-platform check names.
-                        !key.split('.')
-                            .any(|token| matches!(token, "web" | "ios") && token != platform)
+                    .filter(|(key, check)| {
+                        !key.starts_with(other_platform)
+                            && applies_to_visit(check, &prefix, anchored)
                     })
-                    .map(|(_, c)| c)
+                    .map(|(_, c)| c.as_str().unwrap_or_else(|| c["expect"].text()))
                     .collect();
-                let matches_visit = |c: &&Value| {
-                    c["links"]
-                        .items()
-                        .iter()
-                        .any(|url| url.text().starts_with(&prefix))
-                };
-                let scoped = candidates.iter().any(matches_visit);
-                let checks: Vec<_> = candidates
-                    .into_iter()
-                    .filter(|c| !scoped || matches_visit(c))
-                    .map(|c| c.as_str().unwrap_or_else(|| c["expect"].text()))
-                    .collect();
+                if !anchored && checks.is_empty() {
+                    continue;
+                }
                 details
                     .push(json!({"id":id,"feature":feature,"story":flow["story"],"checks":checks}));
             }
@@ -540,7 +555,7 @@ fn present(j: &Journey, visits: &[Visit], spec: &Value) -> Value {
         } else {
             action.and_then(|n| match_step(trace, doc, n))
         };
-        let related = spec_details(spec, trace, reference, platform);
+        let related = spec_details(spec, trace, reference, j);
         let title = reference
             .and_then(|r| trace["visits"].get(r - 1))
             .and_then(|v| doc["screens"][v["screen"].text()]["title"].as_str());
@@ -567,7 +582,8 @@ fn present(j: &Journey, visits: &[Visit], spec: &Value) -> Value {
         // Auto-generated screen names can come from a footer heading.
         let title = title
             .filter(|t| {
-                *t != spec["product"]["name"].text()
+                exact
+                    && *t != spec["product"]["name"].text()
                     && !visit
                         .nodes
                         .iter()

@@ -16,9 +16,18 @@ pub enum Policy {
     #[default]
     V1,
     V2,
+    // Keep a pending action eligible for one passive read when the
+    // expected result has not appeared and there is no control left.
+    V3,
 }
 
 impl Policy {
+    pub const CURRENT: Self = Self::V3;
+
+    pub fn delayed_results(self) -> bool {
+        matches!(self, Self::V3)
+    }
+
     fn unversioned(&self) -> bool {
         *self == Self::V1
     }
@@ -194,7 +203,7 @@ impl Run {
 
     fn highlights(&self, visit: usize) -> impl Iterator<Item = &Fact> {
         let mut facts: Vec<_> = self.facts.iter().filter(|f| f.visit == visit).collect();
-        if self.settings.policy == Policy::V2 {
+        if self.settings.policy != Policy::V1 {
             let nodes = &self.visits[visit - 1].nodes;
             // UIKit often exposes both a menu item and its text child. Keep
             // the item, and put state changes ahead of plain appearances.
@@ -315,6 +324,16 @@ impl Run {
         Vec::new()
     }
 
+    fn advance(&mut self, surface: &mut impl Surface, action: Decision) -> Result<()> {
+        let current = &self.visits.last().unwrap().nodes;
+        let next = surface.advance(&self.task, current, action)?;
+        ensure!(
+            next.via == Some(action) || (next.via.is_none() && next.nodes != *current),
+            "Action does not match the recorded transition"
+        );
+        self.add(next)
+    }
+
     fn navigate(
         &mut self,
         model: &mut impl Model,
@@ -358,11 +377,27 @@ impl Run {
             if self.visits.len() > self.settings.max_steps as usize {
                 return Ok("step-limit");
             }
+            let choices = self.choices();
+            if choices.is_empty()
+                && self.settings.policy.delayed_results()
+                && self.task.expect.is_some()
+                && self
+                    .visits
+                    .last()
+                    .unwrap()
+                    .via
+                    .and_then(Decision::target)
+                    .is_some()
+            {
+                // A disabled or disappearing button can precede its result.
+                // One wait counts as a step and never repeats the interaction.
+                self.advance(surface, Decision::Wait)?;
+                continue;
+            }
             let reserve = usize::from(self.task.expect.is_none());
             if self.answers.len() + reserve >= self.settings.max_requests as usize {
                 return Ok("request-limit");
             }
-            let choices = self.choices();
             if choices.is_empty() {
                 return Ok("no-new-controls");
             }
@@ -415,13 +450,7 @@ impl Run {
                 _ => {}
             }
             bad_choice = false;
-            let current = &self.visits.last().unwrap().nodes;
-            let next = surface.advance(&self.task, current, action)?;
-            ensure!(
-                next.via == Some(action) || (next.via.is_none() && next.nodes != *current),
-                "Action does not match the recorded transition"
-            );
-            self.add(next)?;
+            self.advance(surface, action)?;
         }
     }
 

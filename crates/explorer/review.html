@@ -530,8 +530,7 @@ function inspect(f,s) {
     }
   }
   checks.replaceChildren();
-  let related=s.related;
-  if(!related.length&&step===0) related=f.steps[1]?.related||[];
+  const related=s.related;
   if(!related.length) {
     checks.append(el("p","muted",["partial","drift"].includes(f.status)
       ?"This recording was kept for review. The product was unchanged."

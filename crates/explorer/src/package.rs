@@ -70,15 +70,28 @@ fn instruction(run: &Run, from: usize, target: usize) -> String {
     }
 }
 
+// Facts use one-based visit numbers. Trace a delayed change back through
+// waits, stopping at the first action or unrelated screen refresh.
+fn trigger(run: &Run, visit: usize) -> Option<(usize, usize)> {
+    let (i, arrival) = run.visits[..visit]
+        .iter()
+        .enumerate()
+        .rev()
+        .find(|(_, v)| !run.settings.policy.delayed_results() || v.via != Some(Decision::Wait))?;
+    Some((i, arrival.via?.target()?))
+}
+
 fn condition(run: &Run, visit: usize) -> String {
-    let action = match run.visits[visit - 1].via {
-        Some(Decision::Wait) => "wait for the view to update.".into(),
-        Some(action) => {
-            let mut text = instruction(run, visit - 2, action.target().unwrap());
-            text[..1].make_ascii_lowercase();
-            text
+    let action = if let Some((i, target)) = trigger(run, visit) {
+        let mut text = instruction(run, i - 1, target);
+        text[..1].make_ascii_lowercase();
+        if i + 1 < visit {
+            text.pop();
+            text.push_str(" and wait for the view to update.");
         }
-        None => unreachable!("only actions produce facts"),
+        text
+    } else {
+        "wait for the view to update.".into()
     };
     let platform = match run.settings.platform {
         crate::task::Platform::Web => "the web",
@@ -161,12 +174,21 @@ fn reconcile(
     let mut steps = vec![];
     let mut mapping = json!({});
     let last = &run.facts[run.selected.last().unwrap() - 1];
+    let triggers: BTreeSet<_> = run
+        .selected
+        .iter()
+        .filter_map(|&n| trigger(run, run.facts[n - 1].visit).map(|(i, _)| i))
+        .collect();
     for (i, visit) in run.visits.iter().enumerate() {
         let view = screen(&visit.nodes, &task.product);
         let id = format!("view-{}", &digest(&serde_json::to_vec(&view)?)[..16]);
         if let Some(existing) = doc["screens"].get(&id) {
+            // A reviewer may have added a note, lock or other metadata. Reuse
+            // the whole record only when every observed field still matches.
             ensure!(
-                existing == &view,
+                view.obj()
+                    .iter()
+                    .all(|(key, value)| existing.get(key) == Some(value)),
                 "Screen {id} differs from its recorded view"
             );
         } else {
@@ -176,7 +198,8 @@ fn reconcile(
         if let Some(n) = visit.via.and_then(Decision::target) {
             entry["via"] = json!({"kind":"control","control":format!("item-{n}")});
             if i < last.visit
-                && (visit.nodes != run.visits[i - 1].nodes
+                && (triggers.contains(&i)
+                    || visit.nodes != run.visits[i - 1].nodes
                     || run.visits[i - 1].nodes[n - 1].field())
             {
                 let step = format!("act-{}", steps.len() + 1);

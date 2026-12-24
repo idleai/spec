@@ -14,6 +14,7 @@ try {
   await page.goto(url);
   const pictures = page.locator("#strip img");
   assert.equal(await pictures.count(), 2);
+  assert.doesNotMatch(await page.locator("#checks").innerText(), /tab is selected/);
   await pictures.evaluateAll(imgs => Promise.all(imgs.map(i => i.decode())));
   assert.equal(await page.locator(".pin").count(), 1);
   await page.locator("#markers").click();
@@ -33,6 +34,9 @@ try {
   await page.goto(target);
   await page.getByRole("button", { name: "View on iOS" }).click();
   assert.match(page.url(), /#ios\.assigned\/\d+\/2$/);
+  assert.match(await page.locator("#checks").innerText(), /tab is selected/);
+  await page.keyboard.press("ArrowLeft");
+  assert.doesNotMatch(await page.locator("#checks").innerText(), /tab is selected/);
   await page.locator("#browse").click();
   await page.locator("#platforms button").filter({ hasText: "iOS" }).click();
   assert.equal(await page.locator(".tile").count(), 2);

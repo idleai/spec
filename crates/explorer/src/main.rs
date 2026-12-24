@@ -128,7 +128,7 @@ impl Run {
         let seed = seed(self.seed.as_deref())?;
         task.check(platform, seed.as_ref())?;
         let settings = explore::Settings {
-            policy: explore::Policy::V2,
+            policy: explore::Policy::CURRENT,
             platform,
             model: self.model,
             effort: self.reasoning_effort,
