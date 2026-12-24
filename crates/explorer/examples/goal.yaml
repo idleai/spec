@@ -1,0 +1,11 @@
+product: Taskboard
+role: member
+feature: assignments
+flow: completed
+goal: See my completed assignments.
+expect: {role: heading, label: Completed assignments}
+allow:
+  tab: [Private tasks, Assigned to me]
+  button: [Show completed]
+observe:
+  heading: ['*']

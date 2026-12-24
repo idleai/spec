@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Scheme version="1.7">
+  <BuildAction parallelizeBuildables="YES" buildImplicitDependencies="YES">
+    <BuildActionEntries>
+      <BuildActionEntry buildForTesting="YES" buildForRunning="NO" buildForProfiling="NO" buildForArchiving="NO" buildForAnalyzing="NO">
+        <BuildableReference BuildableIdentifier="primary" BlueprintIdentifier="1AE9B6AB30DBC7EB0017D01B" BuildableName="ExplorerUITests.xctest" BlueprintName="ExplorerUITests" ReferencedContainer="container:Explorer.xcodeproj"/>
+      </BuildActionEntry>
+    </BuildActionEntries>
+  </BuildAction>
+  <TestAction buildConfiguration="Debug" shouldUseLaunchSchemeArgsEnv="YES"
+      systemAttachmentLifetime="keepNever" userAttachmentLifetime="keepNever"
+      preferredScreenCaptureFormat="screenshots" codeCoverageEnabled="NO">
+    <Testables>
+      <TestableReference skipped="NO" parallelizable="NO">
+        <BuildableReference BuildableIdentifier="primary" BlueprintIdentifier="1AE9B6AB30DBC7EB0017D01B" BuildableName="ExplorerUITests.xctest" BlueprintName="ExplorerUITests" ReferencedContainer="container:Explorer.xcodeproj"/>
+      </TestableReference>
+    </Testables>
+  </TestAction>
+</Scheme>

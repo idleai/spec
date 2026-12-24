@@ -1,0 +1,10 @@
+product: Taskboard
+role: member
+feature: assignments
+flow: browse
+allow:
+  tab: ['*']
+  button: [Show completed]
+observe:
+  heading: ['*']
+  status: ['*']

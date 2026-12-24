@@ -1,0 +1,14 @@
+product: Taskboard
+role: member
+feature: assignments
+flow: search
+goal: Search my assignments for the supplied keyword.
+expect: {role: status, label: One matching assignment}
+allow:
+  tab: [Assigned to me]
+  searchbox: [Search assignments]
+observe:
+  heading: ['*']
+  status: ['*']
+inputs:
+  Search assignments: example

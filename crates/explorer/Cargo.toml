@@ -1,0 +1,24 @@
+[package]
+name = "spec-explorer"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.89"
+license.workspace = true
+repository.workspace = true
+publish = false
+description = "Explore a web or iOS product with local inference and reconcile observed journeys"
+
+[dependencies]
+anyhow.workspace = true
+base64 = "0.22"
+clap.workspace = true
+getrandom = "0.4"
+png = "0.18"
+reqwest = { version = "0.12", default-features = false, features = ["blocking", "json", "rustls-tls"] }
+serde = { version = "1", features = ["derive"] }
+serde_json.workspace = true
+serde_yaml_ng.workspace = true
+sha2 = "0.10"
+spec = { path = "../.." }
+tempfile.workspace = true
+url = "2"

@@ -4,9 +4,11 @@
 
 `idle-spec` is a structured spec format (`.yaml`). Its hope is to replace our agents littering markdown for specifications and inflate derived structure such as base project scaffolds and API surfaces. Skim over [schema/spec.cddl](schema/spec.cddl) and read through the [tutorial/README.md](tutorial/README.md)
 
-There is early tooling to reconcile idle-spec:
-* from codebase source: [crates/reconciler](crates/reconciler/README.md)
-* from mobbin references: [crates/mobbin](crates/mobbin/README.md)
+Three tools can reconcile an idle-spec product.
+
+* [spec-reconciler](crates/reconciler/README.md) reads source code.
+* [spec-mobbin](crates/mobbin/README.md) reads Mobbin references.
+* [spec-explorer](crates/explorer/README.md) observes live web and iOS interactions and can save [visual flows](crates/explorer/README.md#review-screenshots-alongside-the-spec).
 
 ## Validation
 

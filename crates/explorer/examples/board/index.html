@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Taskboard</title>
+<h1>My tasks</h1>
+<div role="tablist" aria-label="Task lists">
+  <button role="tab" aria-selected="true">Private tasks</button>
+  <button role="tab" aria-selected="false">Assigned to me</button>
+</div>
+<section>
+  <h2>Private tasks</h2>
+  <button>Delete everything</button>
+  <input type="password" aria-label="Password" value="private-fixture">
+</section>
+<section hidden>
+  <h2>Open assignments</h2>
+  <button id="completed">Show completed</button>
+  <label>Search assignments <input type="search"></label>
+  <div role="status"></div>
+</section>
+<script>
+  const tabs = [...document.querySelectorAll('[role=tab]')];
+  const lists = [...document.querySelectorAll('section')];
+  tabs.forEach((tab, i) => tab.onclick = () => {
+    tabs.forEach((other, j) => {
+      other.setAttribute('aria-selected', i === j);
+      lists[j].hidden = i !== j;
+    });
+  });
+  document.querySelector('#completed').onclick = event => {
+    setTimeout(() => {
+      lists[1].querySelector('h2').textContent = 'Completed assignments';
+      event.target.disabled = true;
+    }, 250);
+  };
+  document.querySelector('[type=search]').oninput = event => {
+    document.querySelector('[role=status]').textContent =
+      event.target.value === 'example' ? 'One matching assignment' : 'No matches';
+  };
+</script>
+</html>

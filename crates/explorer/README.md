@@ -1,0 +1,124 @@
+# spec-explorer
+
+Explore a live product in Chromium or on a paired iOS device. The Rust runner gives DeepSeek a list of allowed actions, checks its choice against a fresh view, and records what changed. It can generate an idle-spec product or add a journey to an existing package.
+
+Run from the repository root with Rust 1.89 or newer. If your default Cargo is older, select a compatible installed toolchain for this shell with `RUSTUP_TOOLCHAIN`.
+
+The default model is `deepseek-v4-flash`. The default endpoint is `http://127.0.0.1:8000/v1`, which works with a local port forward. Override it with `--base-url`, `SPEC_INFERENCE_URL` or `data/inference-url.txt`, in that order. Only loopback and private IP endpoints are accepted. Use `--reasoning-effort xhigh` to enable extended reasoning on a compatible server.
+
+```sh
+cargo build --locked -p spec-explorer
+target/debug/spec-explorer --help
+```
+
+## iOS with Explorer
+
+Use Xcode 27, an existing development signing team, a paired device with Developer Mode enabled and an installed app. Unlock the device and finish sign-in yourself. Use its hardware UDID so two phones with the same name cannot be confused. Set `IOS_UDID` and `DEVELOPMENT_TEAM` in your shell.
+
+This opens Microsoft Planner and prints only its accessible tabs. Pass a task path to preview that task's controls. Both previews run locally without a model call or a tap.
+
+```sh
+xcrun xctrace list devices
+target/debug/spec-explorer inspect-ios \
+  --udid "$IOS_UDID" --team "$DEVELOPMENT_TEAM" \
+  --bundle-id com.microsoft.PlannerMobile
+```
+
+Start on **Planner Hub** in the English app. The [exploration task](examples/planner-ios-explore.yaml) permits two tabs. A second run can [target the selected Assigned to me tab](examples/planner-ios.yaml) and add that flow to the first product.
+
+```sh
+target/debug/spec-explorer ios crates/explorer/examples/planner-ios-explore.yaml \
+  --udid "$IOS_UDID" --team "$DEVELOPMENT_TEAM" --bundle-id com.microsoft.PlannerMobile \
+  --max-steps 2 --out build/planner-browse
+
+target/debug/spec-explorer ios crates/explorer/examples/planner-ios.yaml \
+  --udid "$IOS_UDID" --team "$DEVELOPMENT_TEAM" --bundle-id com.microsoft.PlannerMobile \
+  --seed build/planner-browse --out build/planner-assigned
+
+target/debug/spec-explorer verify build/planner-assigned --seed build/planner-browse
+cargo run --locked -p spec -- check build/planner-assigned
+```
+
+Xcode signs and installs a standalone [UI test runner](native/ExplorerUITests.swift). It activates the installed app by bundle ID. The app keeps its original signature and data. The signed runner can remain installed after a test. Build products are cached under `target/spec-explorer/ios` by source, device, team and Xcode version. Clear that cache if the signing profile expires.
+
+To explore a specific plan, open it yourself first. Copy the [plan options task](examples/plan-options-ios.yaml) into `data/` and replace both occurrences of `Example plan` with the exact heading. Preview the copy with `inspect-ios`, then use `ios` with `--max-steps 2`. The task only permits opening and dismissing the menu. If several plans have the same name, verify the intended board yourself. A shared heading cannot establish which plan is open.
+
+One XCTest stays alive for the whole loop. It accepts a single connection bound to the paired CoreDevice tunnel, verifies the session and filters accessibility snapshots on the phone. The client sends a position from the last snapshot for a tap or fill. The runner rechecks the app, alert state, snapshot, element identity, frame and hittability. It stops if a check fails. Native text entry is limited to empty, ordinary text and search fields. The driver stays within one app and works with accessible on-screen controls. It does not scroll or use image recognition.
+
+## Web with Playwright
+
+Use Node.js 20 or newer. Install the pinned web dependency and Chromium, then serve the [sample board](examples/board) on loopback.
+
+```sh
+(cd crates/explorer/web && npm ci && npx playwright install chromium)
+python3 -m http.server 8765 --bind 127.0.0.1 --directory crates/explorer/examples/board
+```
+
+In another terminal, run the [goal](examples/goal.yaml) or substitute [exploration](examples/explore.yaml) or [field entry](examples/search.yaml). Choose a fresh output directory for each run.
+
+```sh
+target/debug/spec-explorer web crates/explorer/examples/goal.yaml \
+  --url http://127.0.0.1:8765 --out build/board
+target/debug/spec-explorer verify build/board
+```
+
+To use a locally installed browser, set `SPEC_EXPLORER_BROWSER_CHANNEL` to `msedge` or `chrome`. Add `--headed` for a visible window. Playwright still creates a fresh temporary context for each run.
+
+For a signed-in product, use `--sign-in` and the actual app URL. Sign in in the temporary browser, return to the starting origin and press Enter in the terminal. The driver then acts in the original tab and blocks navigation to other origins. It discards the browser context after the run. [Planner on the web](examples/planner.yaml) assumes the English **Private tasks** view. The web and iOS examples use the same flow ID for assigned tasks.
+
+## Review screenshots alongside the spec
+
+Add `--screenshots` to a `web` or `ios` run to record the starting screen and each settled visit. Open the resulting `review.html` in a browser. It works offline. The PNGs stay local and the model still receives only the scoped text. Recording is off by default. Earlier text-only runs need a fresh visit to capture images.
+
+With the sample board running, try two journeys and combine their screenshots.
+
+```sh
+target/debug/spec-explorer web crates/explorer/examples/goal.yaml \
+  --url http://127.0.0.1:8765 --screenshots --out build/board-first
+target/debug/spec-explorer web crates/explorer/examples/search.yaml \
+  --url http://127.0.0.1:8765 --screenshots --out build/board-search
+target/debug/spec-explorer review build/board-first build/board-search \
+  --out build/board-review
+```
+
+- Use the platform filter or search for a flow or control. **All screenshots** groups images by feature. Hide starting screens to scan the results. Choose **Flow** for the sequence, **Grid** for an overview or **Focus** for one screenshot with its spec. The arrow keys step through the journey. Select a screenshot again to enlarge it. The green marker shows the center of the control used to reach the next view, when available. Playwright can scroll that control into view before recording the source image.
+- To compare recordings with a reviewed product, add `--spec path/to/product` to `review`. Put the new output directory directly inside that product to include a relative link back to `main.yaml`. Explorer shows related stories and checks from matching traces. For changed observations it only associates a uniquely matching control name and role within the same platform and trace. Related checks don't change the product. A shared goal can also link to its result on the other platform.
+- Keep the review folder together. It contains `review.html`, `visuals.json`, `screenshots/` and `observations/`. Archive and review folders can be combined for the same product. Each retained seed journey keeps its captures. Partial runs and drift are labeled separately. Use `verify` on each source archive to replay it and check the image hashes and manifest. The HTML can be regenerated using `review`.
+- Some signed-in browsers expose native popup menus as accessibility controls outside the captured window. An imported web visit with only menu items or options after a click can declare `"omitted": "native-menu"` with a null image hash and no marker. The flow lists those controls as text. The screenshot browser and image totals exclude that visit.
+
+**Treat images as private.** The viewport can show content outside the task's text filters, including names, recent activity and reflected input. Review the images before sharing a folder. Web capture starts after the manual sign-in handoff and masks filled text fields, editable regions and iframes. The native runner checks before and after capture. It withholds an image if it detects a keyboard, a text, secure or search field, or a multiline text view. The corresponding visit stays in the sequence. These safeguards cannot catch every kind of sensitive content. Use synthetic inputs and a suitable account.
+
+## Define what the model can do
+
+- `product` is the product name. `role`, `feature` and `flow` are IDs. With a seed, the product and role must match.
+- `allow` maps each interactive role to the exact accessible names the model may choose. `observe` adds names it can see. Prefer explicit names on a live account. A `'*'` permits every label for that role and may include private content or actions that change data.
+- Use `button`, `link`, `tab`, `menuitem`, `checkbox`, `radio`, `switch`, `option`, `textbox` and `searchbox` for actions. Native tab bars and segmented controls expose tabs. Headings, text and other observed labels can distinguish views.
+- Repeated labels are ineligible by default. For a read-only iOS journey where any matching row will do, set `ios_occurrence: {role: button, label: Plan, index: 1}` and explicitly allow that label. The runner exposes just the specified visible match in accessibility order and rechecks its frame and identifier before tapping. Positions can change when the list refreshes. Only use this with buttons, links or options where the particular record does not matter.
+- For a specific record, use `ios_named: {role: button, label: Plan, name: Example plan}` and `allow: {button: [Example plan]}`. The runner checks for an exact title, identifier, value or direct static text child on a control with the generic label. It rechecks the match on the phone before tapping. This mode excludes wildcard and positional fallback. Choose a name you can share with the model and save in the archive.
+- Set `require_start: {role: heading, label: Example plan}` and include the heading under `observe` to require that view before the first interaction. The runner checks again if the screen refreshes while the model decides. Use explicit action lists to bound the rest of the journey.
+- The driver waits for two matching observations after each action. If the controls keep changing through the timeout, the run stops with an error. Narrow the scope to omit changing labels such as a live timer.
+- `inputs` maps field labels to test strings. Use synthetic values. The model can select a field, but the driver supplies its text. Never put credentials or sensitive data in a task.
+- Set `goal` for a directed journey. With `expect`, specify a role, label and optional state such as `selected`. A match must follow an interaction. If the expected state is already visible at the start, the run is partial. When an interaction leaves no available control and the result is still pending, Explorer uses one remaining step to wait without calling the model again.
+- Omit `goal` and `expect` to explore. The loop prefers new controls and can follow observed tab or link routes back to unexplored choices. Without `expect` a fresh review selects numbered changes from the journey. The compiler writes observed checks from these records.
+- `--max-steps` bounds decisions that advance the session, including waits. `--max-requests` includes review and invalid choices. Defaults are 12 and 16.
+
+The model sees the scoped labels, states, goal and interaction history. The archive contains the task with blank input values, filtered observations and model replies. The driver excludes field values, exact input echoes, labels containing `@` and labels containing URL schemes. These filters cannot recognize every kind of sensitive text. Review the scope before using a real account. XCTest is configured to discard attachments. Its result bundle lives in a temporary directory during the run.
+
+## Reconcile and replay
+
+`--seed` accepts a product YAML file or package directory. Use optional `anchors` to map existing step IDs to ordered observations, for example `anchors: {open: {role: tab, label: Assigned to me, state: selected}}`. Locked products, features and flows are protected. Authored steps and actions stay intact. The compiler withholds new flow checks if they would become implicit checks on existing API actions.
+
+The output includes `run.json`, `report.json` and content-addressed records under `observations/`. A completed journey produces a validated `main.yaml` with screens, visits and checks. When the same platform and flow already have a different recorded journey, the runner reports drift and keeps the seed intact. Incomplete runs also preserve the seed. Exit status 3 means partial coverage or drift.
+
+The report describes one run. The product includes all retained journeys from its seed. A displayed option establishes its presence only. An observed check must refer to a recorded change. The review sees up to eight changes per visit, with state changes first and repeated text children omitted when their control already supplies the label.
+
+`verify` uses the archived decisions and observations to repeat the policy offline. It needs the original seed. It compares the spec, report, run and observation records byte for byte, checks the visual manifest and image hashes, and checks that the viewer exists. The HTML presentation can change between versions. New archives record the policy version. Older versions keep their original review order and wait behavior on replay. Use the original code revision if a prompt or navigation change causes a request hash mismatch.
+
+## Tests
+
+The regular tests use scripted observations and model decisions. The optional integration tests exercise the synthetic board on loopback and the offline viewer in Chromium using Playwright. Neither command needs an inference service or a phone.
+
+```sh
+cargo test --locked -p spec-explorer
+cargo test --locked -p spec-explorer -- --include-ignored
+```

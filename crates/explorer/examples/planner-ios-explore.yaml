@@ -1,0 +1,8 @@
+product: Microsoft Planner
+role: member
+feature: tasks
+flow: browse-planner
+allow:
+  tab: [Planner Hub, Assigned to me]
+observe:
+  heading: [Planner Hub, Assigned to me]

@@ -10,7 +10,7 @@ publish = false
 description = "Validate YAML product specifications"
 
 [workspace]
-members = ["crates/mobbin", "crates/reconciler"]
+members = ["crates/explorer", "crates/mobbin", "crates/reconciler"]
 
 [workspace.package]
 license = "MIT"
