@@ -1,0 +1,208 @@
+mod driver;
+mod explore;
+mod model;
+mod package;
+mod task;
+#[cfg(test)]
+mod tests;
+mod visual;
+
+use anyhow::{Context, Result, ensure};
+use clap::{Args, Parser};
+use driver::Driver;
+use model::{Effort, Inference};
+use serde_json::Value;
+use spec::Spec;
+use std::{
+    fs,
+    path::{Path, PathBuf},
+    process::ExitCode,
+};
+
+#[derive(Parser)]
+#[command(version, about)]
+enum Cli {
+    /// Open a fresh Chromium context and explore one origin.
+    Web {
+        #[command(flatten)]
+        run: Run,
+        #[arg(long)]
+        url: String,
+        /// Show the browser during the run.
+        #[arg(long)]
+        headed: bool,
+        /// Pause for manual login in the temporary browser before inspecting any UI.
+        #[arg(long)]
+        sign_in: bool,
+    },
+    /// Drive an installed app with Explorer on a paired iPhone or iPad.
+    Ios {
+        #[command(flatten)]
+        run: Run,
+        #[command(flatten)]
+        device: driver::Device,
+    },
+    /// Print the app's tabs or a task's scoped controls once, without inference or actions.
+    InspectIos {
+        #[command(flatten)]
+        device: driver::Device,
+        /// Limit the preview to the labels in this task. Defaults to tabs.
+        task: Option<PathBuf>,
+    },
+    /// Replay the saved observations and decisions without a driver or network.
+    Verify {
+        out: PathBuf,
+        /// The same input product used for reconciliation.
+        #[arg(long)]
+        seed: Option<PathBuf>,
+    },
+    /// Combine recorded visual journeys in a new offline review folder.
+    Review {
+        /// Run or review folders containing visuals.json.
+        #[arg(required = true)]
+        archives: Vec<PathBuf>,
+        /// A reviewed product to show alongside the captures.
+        #[arg(long)]
+        spec: Option<PathBuf>,
+        /// New folder for review.html and its local images and records.
+        #[arg(long)]
+        out: PathBuf,
+    },
+}
+
+#[derive(Args)]
+struct Run {
+    /// YAML task with product, goal and permitted controls.
+    task: PathBuf,
+    /// Reconcile a product entry or package directory.
+    #[arg(long)]
+    seed: Option<PathBuf>,
+    /// New directory for the run archive, report and compiled product.
+    #[arg(long)]
+    out: PathBuf,
+    /// Save local viewport images and an offline flow viewer. Images can contain private content.
+    #[arg(long)]
+    screenshots: bool,
+    /// Local OpenAI-compatible base URL, including /v1.
+    #[arg(long)]
+    base_url: Option<String>,
+    #[arg(long, default_value = "deepseek-v4-flash")]
+    model: String,
+    #[arg(long, value_enum, default_value = "disabled")]
+    reasoning_effort: Effort,
+    /// Maximum number of actions, including waits.
+    #[arg(long, default_value_t = 12, value_parser = clap::value_parser!(u8).range(1..=64))]
+    max_steps: u8,
+    /// Maximum calls including the final review.
+    #[arg(long, default_value_t = 16, value_parser = clap::value_parser!(u8).range(1..=128))]
+    max_requests: u8,
+}
+
+fn seed(path: Option<&Path>) -> Result<Option<Value>> {
+    path.map(|p| {
+        let entry = if p.is_dir() {
+            p.join("main.yaml")
+        } else {
+            p.into()
+        };
+        Ok(Spec::load(&entry)?.state().clone())
+    })
+    .transpose()
+}
+
+fn read_task(path: &Path) -> Result<task::Task> {
+    serde_json::from_value(spec::read_yaml(path)?).context("Invalid task")
+}
+
+impl Run {
+    fn execute(
+        self,
+        platform: task::Platform,
+        open: impl FnOnce(&task::Task) -> Result<Box<dyn Driver>>,
+    ) -> Result<u8> {
+        ensure!(
+            !self.out.try_exists()?,
+            "Choose a new output directory to preserve previous runs"
+        );
+        let mut task = read_task(&self.task)?;
+        let seed = seed(self.seed.as_deref())?;
+        task.check(platform, seed.as_ref())?;
+        let settings = explore::Settings {
+            policy: explore::Policy::V2,
+            platform,
+            model: self.model,
+            effort: self.reasoning_effort,
+            max_steps: self.max_steps,
+            max_requests: self.max_requests,
+        };
+        settings.check()?;
+        let mut inference = Inference::new(self.base_url)?;
+        let inputs = task.take_inputs();
+        let mut driver = open(&task)?;
+        let mut live = driver::Live::new(&mut *driver, inputs);
+        if self.screenshots {
+            live.record();
+        }
+        let mut run = explore::run(task, settings, &mut inference, &mut live)?;
+        run.screenshots = live.frames(&run.visits)?;
+        driver.finish()?;
+        drop(driver);
+        package::publish(&self.out, seed.as_ref(), self.seed.as_deref(), &run, false)
+    }
+}
+
+fn main() -> Result<ExitCode> {
+    let status = match Cli::parse() {
+        Cli::Web {
+            run,
+            url,
+            headed,
+            sign_in,
+        } => {
+            let screenshots = run.screenshots;
+            run.execute(task::Platform::Web, |task| {
+                Ok(Box::new(driver::Web::open(
+                    &url,
+                    headed,
+                    sign_in,
+                    task,
+                    screenshots,
+                )?))
+            })?
+        }
+        Cli::Ios { run, device } => run.execute(task::Platform::Ios, |task| {
+            Ok(Box::new(driver::Ios::open(&device, Some(task))?))
+        })?,
+        Cli::InspectIos { device, task } => {
+            let mut task = task.as_deref().map(read_task).transpose()?;
+            if let Some(task) = &task {
+                task.check_scope()?;
+            }
+            let mut driver = driver::Ios::open(&device, task.as_ref())?;
+            let nodes = if let Some(task) = &mut task {
+                let mut live = driver::Live::new(&mut driver, task.take_inputs());
+                explore::Surface::start(&mut live, task)?
+            } else {
+                driver.observe()?
+            };
+            driver.finish()?;
+            println!("{}", serde_json::to_string_pretty(&nodes)?);
+            0
+        }
+        Cli::Verify { out, seed: source } => {
+            let saved = serde_json::from_slice(&fs::read(out.join("run.json"))?)?;
+            let seed = seed(source.as_deref())?;
+            let run = explore::verify(saved, seed.as_ref())?;
+            package::publish(&out, seed.as_ref(), source.as_deref(), &run, true)?
+        }
+        Cli::Review {
+            archives,
+            spec,
+            out,
+        } => {
+            visual::combine(&archives, spec.as_deref(), &out)?;
+            0
+        }
+    };
+    Ok(ExitCode::from(status))
+}

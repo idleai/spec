@@ -1,0 +1,11 @@
+product: Microsoft Planner
+role: member
+feature: board
+flow: plan-options
+require_start: {role: heading, label: Example plan}
+goal: Inspect the options for the open plan and dismiss the menu.
+allow:
+  button: [Plan options, Dismiss]
+observe:
+  heading: [Example plan]
+  option: [Group By, Copy link to plan, Plan settings, Members, Leave plan]

@@ -1,0 +1,50 @@
+{
+  "default-configuration": "Release",
+  "configurations": [
+    "Debug",
+    "Release",
+  ],
+  "localizations": {
+    "development": "en",
+    "supported": [
+      "Base",
+    ],
+  },
+  "files": [
+    {
+      "kind": "group",
+      "name": "Products",
+      "children": [
+        { "path": "<PRODUCTS>/ExplorerUITests.xctest", "id": "1AE9B6AC30DBC7EB0017D01B", "type": "wrapper.cfbundle", "index": false },
+      ],
+    },
+    { "path": "ExplorerUITests.swift", "target-membership": [ "ExplorerUITests/compile-sources" ] },
+    { "path": "Channel.swift", "target-membership": [ "ExplorerUITests/compile-sources" ] },
+  ],
+  "targets": [
+    {
+      "name": "ExplorerUITests",
+      "id": "1AE9B6AB30DBC7EB0017D01B",
+      "product": "Products/ExplorerUITests.xctest",
+      "product-type": "bundle.ui-testing",
+      "build-phases": [
+        "compile-sources",
+        "frameworks",
+      ],
+      "build-settings": {
+        "CODE_SIGN_STYLE": "Automatic",
+        "GENERATE_INFOPLIST_FILE": "YES",
+        "PRODUCT_BUNDLE_IDENTIFIER": "dev.idle.spec.ExplorerUITests",
+        "PRODUCT_NAME": "$(TARGET_NAME)",
+        "TARGETED_DEVICE_FAMILY": "1,2",
+      },
+    },
+  ],
+  "build-settings": {
+    "ALWAYS_SEARCH_USER_PATHS": "NO",
+    "IPHONEOS_DEPLOYMENT_TARGET": "18.0",
+    "SDKROOT": "iphoneos",
+    "SWIFT_OPTIMIZATION_LEVEL[config=Debug]": "-Onone",
+    "SWIFT_VERSION": "6.0",
+  },
+}

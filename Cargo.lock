@@ -1806,6 +1806,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "spec-explorer"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "base64 0.22.1",
+ "clap",
+ "getrandom 0.4.4",
+ "png",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "serde_yaml_ng",
+ "sha2",
+ "spec",
+ "tempfile",
+ "url",
+]
+
+[[package]]
 name = "spec-mobbin"
 version = "0.1.0"
 dependencies = [

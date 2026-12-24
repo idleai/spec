@@ -19,6 +19,7 @@ jobs:
         with:
           persist-credentials: false
       - run: cargo test --locked
+      - run: cargo test --locked -p spec-explorer
 
   examples:
     name: Validate examples
