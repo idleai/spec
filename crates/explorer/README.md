@@ -158,3 +158,20 @@ The default planner remains inference.
 It accepts exactly one eligible click/fill choice and fails closed on ambiguity.
 Normal action/request budgets and observation-based completion still apply.
 Archives record `single-choice`, zero token counts and exact request hashes; `verify` replays them offline with the existing tamper checks.
+
+## Modular web output
+
+Use `--split-web` to preserve a simple web package as three files in a fresh output directory:
+
+```sh
+target/debug/spec-explorer web task.yaml --url http://127.0.0.1:8765/ \
+  --seed /path/to/product/main.yaml --split-web --out /tmp/new-modular-run
+target/debug/spec-explorer verify /tmp/new-modular-run \
+  --seed /path/to/product/main.yaml --split-web
+```
+
+The seed must use sibling `model: {file: model.yaml}` and `platforms.web.file: web.yaml`, with web as its only platform. Inline/file hybrids, alternative filenames, nested references and symlinked seed files are rejected. The output must be outside the seed directory and cannot follow symlinks. Verification also rejects symlinks anywhere inside the archive. Keep the original seed unchanged for replay; both commands require `--split-web`. Existing output and verification remain inline unless selected explicitly.
+
+The generated `main.yaml`, `model.yaml` and `web.yaml` must resolve to exactly the reconciled product state, including authored checks, types and platform metadata. The seed is never edited. Existing content-addressed observations are retained. When reconciliation has no product, none of the three product files is emitted. An incomplete seeded journey retains the original seed product, following the existing publication policy. Generated observations still need human review before adoption into an authored package.
+
+Split reports add `artifact_format: split-web-v1` and `artifact_sha256` for the three files. Their `package_sha256` hashes files in fixed order `main.yaml`, `model.yaml`, `web.yaml`: for each file concatenate its filename length as an unsigned 64-bit big-endian integer, filename UTF-8 bytes, file byte length in the same integer format, and exact file bytes. Inline reports retain the original hash of `main.yaml` bytes. Offline verification checks every generated file and the report byte for byte; changing any file, the seed or the selected output mode fails verification.

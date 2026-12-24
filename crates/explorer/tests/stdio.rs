@@ -106,7 +106,11 @@ impl Drop for Fixture {
 
 #[test]
 fn parent_owned_protocol_click_and_offline_verify() {
-    let mut fixture = Fixture::new(&[], true);
+    run_protocol(&[], &[]);
+}
+
+fn run_protocol(extra: &[&str], verify_args: &[&str]) -> Fixture {
+    let mut fixture = Fixture::new(extra, true);
     let open = fixture.request();
     assert_eq!(open["op"], "open");
     assert_eq!(open["headed"], false);
@@ -150,6 +154,51 @@ fn parent_owned_protocol_click_and_offline_verify() {
     let result = Command::new(env!("CARGO_BIN_EXE_spec-explorer"))
         .arg("verify")
         .arg(fixture.temp.path().join("out"))
+        .args(verify_args)
+        .output()
+        .unwrap();
+    assert!(
+        result.status.success(),
+        "{}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+    fixture
+}
+
+#[test]
+fn modular_seed_split_output_and_bare_entry_verify() {
+    let seed_fixture = run_protocol(&[], &[]);
+    let source = seed_fixture.temp.path().join("out");
+    let entry = source.join("main.yaml");
+    let mut product: Value = serde_yaml_ng::from_str(&fs::read_to_string(&entry).unwrap()).unwrap();
+    let web = product["platforms"]["web"]["document"].take();
+    product["platforms"]["web"]
+        .as_object_mut()
+        .unwrap()
+        .remove("document");
+    product["platforms"]["web"]["file"] = json!("web.yaml");
+    product["model"] = json!({"file":"model.yaml"});
+    fs::write(&entry, serde_yaml_ng::to_string(&product).unwrap()).unwrap();
+    fs::write(
+        source.join("web.yaml"),
+        serde_yaml_ng::to_string(&web).unwrap(),
+    )
+    .unwrap();
+    fs::write(source.join("model.yaml"), "types: {}\n").unwrap();
+    let source_text = source.to_str().unwrap();
+    let split = run_protocol(
+        &["--seed", source_text, "--split-web"],
+        &["--seed", source_text, "--split-web"],
+    );
+    let out = split.temp.path().join("out");
+    for name in ["main.yaml", "model.yaml", "web.yaml"] {
+        assert!(out.join(name).is_file());
+    }
+    let result = Command::new(env!("CARGO_BIN_EXE_spec-explorer"))
+        .current_dir(&source)
+        .arg("verify")
+        .arg(&out)
+        .args(["--seed", "main.yaml", "--split-web"])
         .output()
         .unwrap();
     assert!(
@@ -183,6 +232,7 @@ fn malformed_failed_eof_and_oversize_replies_fail_closed() {
 #[test]
 fn incompatible_options_and_open_ended_tasks_fail_before_driver() {
     for extra in [
+        vec!["--split-web"],
         vec!["--headed"],
         vec!["--sign-in"],
         vec!["--base-url", "http://127.0.0.1:1/v1"],

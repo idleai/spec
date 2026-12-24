@@ -2,6 +2,7 @@ mod driver;
 mod explore;
 mod model;
 mod package;
+mod split;
 mod task;
 #[cfg(test)]
 mod tests;
@@ -39,6 +40,9 @@ enum Cli {
         driver_stdio: bool,
         #[arg(long, value_enum, default_value = "inference")]
         planner: Planner,
+        /// Emit main.yaml, model.yaml and web.yaml for a simple modular seed.
+        #[arg(long)]
+        split_web: bool,
     },
     /// Drive an installed app with Explorer on a paired iPhone or iPad.
     Ios {
@@ -60,6 +64,9 @@ enum Cli {
         /// The same input product used for reconciliation.
         #[arg(long)]
         seed: Option<PathBuf>,
+        /// Verify the modular output selected when recording.
+        #[arg(long)]
+        split_web: bool,
     },
     /// Combine recorded visual journeys in a new offline review folder.
     Review {
@@ -145,12 +152,16 @@ impl Run {
         platform: task::Platform,
         planner: Planner,
         protocol: bool,
+        split_web: bool,
         open: impl FnOnce(&task::Task) -> Result<Box<dyn Driver>>,
     ) -> Result<u8> {
         ensure!(
             !self.out.try_exists()?,
             "Choose a new output directory to preserve previous runs"
         );
+        if split_web {
+            split::validate(self.seed.as_deref(), &self.out, false)?;
+        }
         let mut task = read_task(&self.task)?;
         let seed = seed(self.seed.as_deref())?;
         task.check(platform, seed.as_ref())?;
@@ -200,6 +211,7 @@ impl Run {
             &run,
             false,
             protocol,
+            split_web,
         )
     }
 }
@@ -213,26 +225,35 @@ fn main() -> Result<ExitCode> {
             sign_in,
             driver_stdio,
             planner,
+            split_web,
         } => {
             let screenshots = run.screenshots;
-            run.execute(task::Platform::Web, planner, driver_stdio, |task| {
-                if driver_stdio {
-                    return Ok(Box::new(driver::Web::stdio(&url, task, screenshots)?));
-                }
-                Ok(Box::new(driver::Web::open(
-                    &url,
-                    headed,
-                    sign_in,
-                    task,
-                    screenshots,
-                )?))
-            })?
+            run.execute(
+                task::Platform::Web,
+                planner,
+                driver_stdio,
+                split_web,
+                |task| {
+                    if driver_stdio {
+                        return Ok(Box::new(driver::Web::stdio(&url, task, screenshots)?));
+                    }
+                    Ok(Box::new(driver::Web::open(
+                        &url,
+                        headed,
+                        sign_in,
+                        task,
+                        screenshots,
+                    )?))
+                },
+            )?
         }
-        Cli::Ios { run, device } => {
-            run.execute(task::Platform::Ios, Planner::Inference, false, |task| {
-                Ok(Box::new(driver::Ios::open(&device, Some(task))?))
-            })?
-        }
+        Cli::Ios { run, device } => run.execute(
+            task::Platform::Ios,
+            Planner::Inference,
+            false,
+            false,
+            |task| Ok(Box::new(driver::Ios::open(&device, Some(task))?)),
+        )?,
         Cli::InspectIos { device, task } => {
             let mut task = task.as_deref().map(read_task).transpose()?;
             if let Some(task) = &task {
@@ -249,11 +270,26 @@ fn main() -> Result<ExitCode> {
             println!("{}", serde_json::to_string_pretty(&nodes)?);
             0
         }
-        Cli::Verify { out, seed: source } => {
+        Cli::Verify {
+            out,
+            seed: source,
+            split_web,
+        } => {
+            if split_web {
+                split::validate(source.as_deref(), &out, true)?;
+            }
             let saved = serde_json::from_slice(&fs::read(out.join("run.json"))?)?;
             let seed = seed(source.as_deref())?;
             let run = explore::verify(saved, seed.as_ref())?;
-            package::publish(&out, seed.as_ref(), source.as_deref(), &run, true)?
+            package::publish_output(
+                &out,
+                seed.as_ref(),
+                source.as_deref(),
+                &run,
+                true,
+                false,
+                split_web,
+            )?
         }
         Cli::Review {
             archives,
