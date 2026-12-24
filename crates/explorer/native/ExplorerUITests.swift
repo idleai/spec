@@ -124,7 +124,8 @@ private struct Explorer {
         func visit(_ item: any XCUIElementSnapshot, tabs: Bool, navigation: Bool) throws {
             let type = item.elementType
             if type == .alert { throw Failure.alert }
-            if forCapture, [.secureTextField, .keyboard, .searchField, .textField].contains(type),
+            let field = [.secureTextField, .searchField, .textField, .textView].contains(type)
+            if forCapture, field || type == .keyboard,
                !item.frame.isEmpty, item.frame.intersects(root.frame) {
                 throw Failure.editing
             }
@@ -152,6 +153,8 @@ private struct Explorer {
                     guard result.count <= 128 else { throw Failure.tooMany }
                 }
             }
+            // A field's static text children can contain the current edit.
+            if field { return }
             for child in item.children {
                 try visit(child, tabs: tabs || [.tabBar, .tabGroup, .segmentedControl].contains(type),
                           navigation: navigation || type == .navigationBar)
@@ -175,24 +178,25 @@ private struct Explorer {
     // A missing points list means this visit was withheld. No attachment is
     // added to the XCTest result. The app image stays on the paired channel.
     func screenshot() throws -> (Response, Data?) {
-        let items: [Control]
         do {
-            items = try snapshot(forCapture: true)
+            let items = try snapshot(forCapture: true)
+            let bounds = app.frame
+            guard !bounds.isEmpty else { throw Failure.snapshot }
+            let points: [[Int]?] = items.map { item in
+                let center = CGPoint(x: item.frame.midX, y: item.frame.midY)
+                guard bounds.contains(center), scope.includes(item.node, in: scope.allow) else { return nil }
+                return [Int(((center.x - bounds.minX) / bounds.width * 10000).rounded()),
+                        Int(((center.y - bounds.minY) / bounds.height * 10000).rounded())]
+            }
+            try foreground()
+            let data = app.screenshot().pngRepresentation
+            // An editor can appear while the image is being taken even when
+            // it falls outside the task's observation filters.
+            _ = try snapshot(forCapture: true)
+            return (Response(points: points), data)
         } catch Failure.editing {
             return (Response(), nil)
         }
-        let bounds = app.frame
-        guard !bounds.isEmpty else { throw Failure.snapshot }
-        let points: [[Int]?] = items.map { item in
-            let center = CGPoint(x: item.frame.midX, y: item.frame.midY)
-            guard bounds.contains(center), scope.includes(item.node, in: scope.allow) else { return nil }
-            return [Int(((center.x - bounds.minX) / bounds.width * 10000).rounded()),
-                    Int(((center.y - bounds.minY) / bounds.height * 10000).rounded())]
-        }
-        try foreground()
-        let data = app.screenshot().pngRepresentation
-        try foreground()
-        return (Response(points: points), data)
     }
 
     mutating func handle(_ command: Command) throws -> Response {
