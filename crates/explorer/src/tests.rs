@@ -2343,6 +2343,14 @@ fn check_task_and_web_budget_defaults_match_and_ios_preparation_stays_inference(
 #[test]
 fn check_task_and_web_resolve_the_same_local_seed_without_consuming_inputs() -> Result<()> {
     let (_temp, path) = portable_task_files()?;
+    let expected_inputs = std::collections::BTreeMap::from([(
+        "Query".to_owned(),
+        "Synthetic input retained through preparation".to_owned(),
+    )]);
+    let mut input_task: Value = serde_yaml_ng::from_str(&fs::read_to_string(&path)?)?;
+    input_task["allow"]["textbox"] = json!(["Query"]);
+    input_task["inputs"] = json!(expected_inputs);
+    fs::write(&path, serde_yaml_ng::to_string(&input_task)?)?;
     let seed_folder = path.parent().unwrap().join("seed");
     fs::create_dir(&seed_folder)?;
     let entry = seed_folder.join("main.yaml");
@@ -2375,6 +2383,8 @@ fn check_task_and_web_resolve_the_same_local_seed_without_consuming_inputs() -> 
     let live = web
         .preparation(Platform::Web, Planner::Inference)
         .prepare()?;
+    assert_eq!(checked.task.inputs, expected_inputs);
+    assert_eq!(live.task.inputs, expected_inputs);
     assert!(checked.seed.is_some());
     assert_eq!(checked.seed, live.seed);
     assert_eq!(json!(checked.task), json!(live.task));

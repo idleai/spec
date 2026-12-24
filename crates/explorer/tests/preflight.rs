@@ -175,13 +175,76 @@ fn preflight_ordered_strict_grammar_scope_budgets_and_fresh_reads() {
             "1",
         ],
     );
-    let mut two: Value = serde_json::from_slice(&valid).unwrap();
-    let item = two[0].clone();
-    two.as_array_mut().unwrap().push(item);
-    fs::write(&sidecar, serde_json::to_vec(&two).unwrap()).unwrap();
-    fixture.invalid(&["--planner", "ordered", "--max-steps", "1"]);
-    fs::write(&sidecar, &valid).unwrap();
     fixture.valid("ordered", &["--planner", "ordered"]);
+}
+
+#[test]
+fn preflight_ordered_valid_distinct_plan_checks_each_budget_independently() {
+    let fixture = Fixture::new();
+    fixture.goal();
+    let mut task: Value =
+        serde_yaml_ng::from_str(&fs::read_to_string(&fixture.task).unwrap()).unwrap();
+    task["allow"]["button"] = json!(["Continue"]);
+    task["observe"]["heading"] = json!(["List", "Panel"]);
+    fixture.write(task);
+    let plan = json!([
+        {"action":{"role":"link","label":PRIVATE},"after":{"role":"heading","label":"List"}},
+        {"action":{"role":"button","label":"Continue"},"after":{"role":"heading","label":"Panel"}}
+    ]);
+    fs::write(
+        fixture.task.with_extension("plan.json"),
+        serde_json::to_vec(&plan).unwrap(),
+    )
+    .unwrap();
+    fixture.valid("ordered", &["--planner", "ordered"]);
+    fixture.valid(
+        "ordered",
+        &[
+            "--planner",
+            "ordered",
+            "--max-steps",
+            "2",
+            "--max-requests",
+            "2",
+        ],
+    );
+    fixture.invalid(&[
+        "--planner",
+        "ordered",
+        "--max-steps",
+        "1",
+        "--max-requests",
+        "2",
+    ]);
+    fixture.invalid(&[
+        "--planner",
+        "ordered",
+        "--max-steps",
+        "2",
+        "--max-requests",
+        "1",
+    ]);
+}
+
+#[test]
+fn preflight_ordered_duplicate_action_rejection_is_independent_of_budgets() {
+    let fixture = Fixture::new();
+    fixture.goal();
+    fixture.plan();
+    fixture.valid("ordered", &["--planner", "ordered"]);
+    let sidecar = fixture.task.with_extension("plan.json");
+    let mut repeated: Value = serde_json::from_slice(&fs::read(&sidecar).unwrap()).unwrap();
+    let action = repeated[0].clone();
+    repeated.as_array_mut().unwrap().push(action);
+    fs::write(&sidecar, serde_json::to_vec(&repeated).unwrap()).unwrap();
+    fixture.invalid(&[
+        "--planner",
+        "ordered",
+        "--max-steps",
+        "2",
+        "--max-requests",
+        "2",
+    ]);
 }
 
 #[test]
