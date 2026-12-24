@@ -2254,3 +2254,130 @@ fn portable_unreadable_sibling_cannot_affect_nonordered_modes() -> Result<()> {
     fs::set_permissions(&sidecar, fs::Permissions::from_mode(0o600))?;
     Ok(())
 }
+
+#[test]
+fn check_task_and_web_share_identical_prepared_inputs_and_settings() -> Result<()> {
+    let (_temp, path) = portable_task_files()?;
+    for planner in [
+        Planner::Inference,
+        Planner::SingleChoice,
+        Planner::Ordered,
+        Planner::Discover,
+    ] {
+        if matches!(planner, Planner::Discover) {
+            fs::write(&path, serde_yaml_ng::to_string(&discovery_task())?)?;
+        }
+        let check = CheckTask {
+            task: path.clone(),
+            seed: None,
+            planner,
+            max_steps: 64,
+            max_requests: 128,
+        };
+        let web = Run {
+            task: path.clone(),
+            seed: None,
+            out: PathBuf::from("unused-output"),
+            screenshots: true,
+            base_url: None,
+            model: None,
+            reasoning_effort: None,
+            max_steps: 64,
+            max_requests: 128,
+        };
+        let checked = check.preparation().prepare()?;
+        let live = web.preparation(Platform::Web, planner).prepare()?;
+        assert_eq!(json!(checked.task), json!(live.task));
+        assert_eq!(json!(checked.settings), json!(live.settings));
+        assert_eq!(checked.seed, live.seed);
+        if matches!(planner, Planner::Discover) {
+            assert_eq!(
+                (checked.settings.max_steps, checked.settings.max_requests),
+                (8, 10)
+            );
+        }
+        if matches!(planner, Planner::Inference) {
+            assert_eq!(checked.settings.model, "deepseek-v4-flash");
+            assert_eq!(checked.settings.policy, explore::Policy::V3);
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn check_task_and_web_budget_defaults_match_and_ios_preparation_stays_inference() -> Result<()> {
+    let (_temp, path) = portable_task_files()?;
+    let Cli::CheckTask(check) =
+        Cli::try_parse_from(["spec-explorer", "check-task", path.to_str().unwrap()])?
+    else {
+        panic!("Expected check-task")
+    };
+    let Cli::Web { run, planner, .. } = Cli::try_parse_from([
+        "spec-explorer",
+        "web",
+        path.to_str().unwrap(),
+        "--url",
+        "http://127.0.0.1/",
+        "--out",
+        "unused",
+    ])?
+    else {
+        panic!("Expected web")
+    };
+    let checked = check.preparation().prepare()?;
+    let live = run.preparation(Platform::Web, planner).prepare()?;
+    assert_eq!(json!(checked.settings), json!(live.settings));
+    assert_eq!(
+        (checked.settings.max_steps, checked.settings.max_requests),
+        (12, 16)
+    );
+    let ios = run
+        .preparation(Platform::Ios, Planner::Inference)
+        .prepare()?;
+    assert_eq!(ios.settings.platform.id(), "ios");
+    assert_eq!(ios.settings.model, live.settings.model);
+    assert_eq!(json!(ios.task), json!(live.task));
+    Ok(())
+}
+
+#[test]
+fn check_task_and_web_resolve_the_same_local_seed_without_consuming_inputs() -> Result<()> {
+    let (_temp, path) = portable_task_files()?;
+    let seed_folder = path.parent().unwrap().join("seed");
+    fs::create_dir(&seed_folder)?;
+    let entry = seed_folder.join("main.yaml");
+    fs::write(
+        &entry,
+        serde_yaml_ng::to_string(&json!({"format":spec::PRODUCT_FORMAT,
+        "product":{"name":"Taskboard","purpose":"Track work.","roles":{"member":"Member"}},
+        "features":{"tasks":{"goal":"Track tasks.","flows":{"existing":{"as":"member","story":"Inspect tasks.",
+            "checks":{"shown":"Tasks are visible."}}}}},"model":{"types":{}}}))?,
+    )?;
+    let check = CheckTask {
+        task: path.clone(),
+        seed: Some(seed_folder),
+        planner: Planner::Inference,
+        max_steps: 12,
+        max_requests: 16,
+    };
+    let web = Run {
+        task: path,
+        seed: Some(entry),
+        out: PathBuf::from("unused-output"),
+        screenshots: false,
+        base_url: None,
+        model: None,
+        reasoning_effort: None,
+        max_steps: 12,
+        max_requests: 16,
+    };
+    let checked = check.preparation().prepare()?;
+    let live = web
+        .preparation(Platform::Web, Planner::Inference)
+        .prepare()?;
+    assert!(checked.seed.is_some());
+    assert_eq!(checked.seed, live.seed);
+    assert_eq!(json!(checked.task), json!(live.task));
+    assert_eq!(json!(checked.settings), json!(live.settings));
+    Ok(())
+}

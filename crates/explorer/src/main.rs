@@ -24,6 +24,8 @@ use std::{
 #[derive(Parser)]
 #[command(version, about)]
 enum Cli {
+    /// Validate a web task offline without a model, driver or archive.
+    CheckTask(CheckTask),
     /// Open a fresh Chromium context and explore one origin.
     Web {
         #[command(flatten)]
@@ -91,6 +93,64 @@ enum Planner {
     Discover,
 }
 
+impl Planner {
+    fn id(self) -> &'static str {
+        match self {
+            Self::Inference => "inference",
+            Self::SingleChoice => "single-choice",
+            Self::Ordered => "ordered",
+            Self::Discover => "discover",
+        }
+    }
+}
+
+#[derive(Args)]
+struct CheckTask {
+    task: PathBuf,
+    #[arg(long)]
+    seed: Option<PathBuf>,
+    #[arg(long, value_enum, default_value = "inference")]
+    planner: Planner,
+    #[arg(long, default_value_t = 12, value_parser = clap::value_parser!(u8).range(1..=64))]
+    max_steps: u8,
+    #[arg(long, default_value_t = 16, value_parser = clap::value_parser!(u8).range(1..=128))]
+    max_requests: u8,
+}
+
+struct Preparation<'a> {
+    task: &'a Path,
+    seed: Option<&'a Path>,
+    platform: task::Platform,
+    planner: Planner,
+    max_steps: u8,
+    max_requests: u8,
+    base_url: Option<&'a str>,
+    model: Option<&'a str>,
+    reasoning_effort: Option<Effort>,
+}
+
+struct Prepared {
+    task: task::Task,
+    seed: Option<Value>,
+    settings: explore::Settings,
+}
+
+impl CheckTask {
+    fn preparation(&self) -> Preparation<'_> {
+        Preparation {
+            task: &self.task,
+            seed: self.seed.as_deref(),
+            platform: task::Platform::Web,
+            planner: self.planner,
+            max_steps: self.max_steps,
+            max_requests: self.max_requests,
+            base_url: None,
+            model: None,
+            reasoning_effort: None,
+        }
+    }
+}
+
 enum PlannerModel {
     Inference(Inference),
     SingleChoice(model::SingleChoice),
@@ -156,36 +216,22 @@ fn read_task(path: &Path) -> Result<task::Task> {
     serde_json::from_value(value).context("Invalid task")
 }
 
-impl Run {
-    fn execute(
-        self,
-        platform: task::Platform,
-        planner: Planner,
-        protocol: bool,
-        split_web: bool,
-        open: impl FnOnce(&task::Task) -> Result<Box<dyn Driver>>,
-    ) -> Result<u8> {
-        ensure!(
-            !self.out.try_exists()?,
-            "Choose a new output directory to preserve previous runs"
-        );
-        if split_web {
-            split::validate(self.seed.as_deref(), &self.out, false)?;
+impl Preparation<'_> {
+    fn prepare(self) -> Result<Prepared> {
+        let mut task = read_task(self.task)?;
+        if matches!(self.planner, Planner::Ordered) {
+            task.plan = Some(task_file::ordered_plan(self.task)?);
         }
-        let mut task = read_task(&self.task)?;
-        if matches!(planner, Planner::Ordered) {
-            task.plan = Some(task_file::ordered_plan(&self.task)?);
-        }
-        let seed = seed(self.seed.as_deref())?;
-        task.check(platform, seed.as_ref())?;
-        let ordered = matches!(planner, Planner::Ordered);
-        let discover = matches!(planner, Planner::Discover);
+        let seed = seed(self.seed)?;
+        task.check(self.platform, seed.as_ref())?;
+        let ordered = matches!(self.planner, Planner::Ordered);
+        let discover = matches!(self.planner, Planner::Discover);
         ensure!(
             ordered == task.plan.is_some(),
             "Only ordered planner accepts and requires a plan"
         );
         let local = matches!(
-            planner,
+            self.planner,
             Planner::SingleChoice | Planner::Ordered | Planner::Discover
         );
         if local {
@@ -206,7 +252,7 @@ impl Run {
             } else {
                 explore::Policy::CURRENT
             },
-            platform,
+            platform: self.platform,
             model: if discover {
                 "discover".into()
             } else if ordered {
@@ -214,7 +260,7 @@ impl Run {
             } else if local {
                 "single-choice".into()
             } else {
-                self.model.unwrap_or_else(|| "deepseek-v4-flash".into())
+                self.model.unwrap_or("deepseek-v4-flash").to_owned()
             },
             effort: self.reasoning_effort.unwrap_or(Effort::Disabled),
             max_steps: if discover {
@@ -229,6 +275,54 @@ impl Run {
             },
         };
         settings.check_task(&task)?;
+        Ok(Prepared {
+            task,
+            seed,
+            settings,
+        })
+    }
+}
+
+impl Run {
+    fn preparation(&self, platform: task::Platform, planner: Planner) -> Preparation<'_> {
+        Preparation {
+            task: &self.task,
+            seed: self.seed.as_deref(),
+            platform,
+            planner,
+            max_steps: self.max_steps,
+            max_requests: self.max_requests,
+            base_url: self.base_url.as_deref(),
+            model: self.model.as_deref(),
+            reasoning_effort: self.reasoning_effort,
+        }
+    }
+
+    fn execute(
+        self,
+        platform: task::Platform,
+        planner: Planner,
+        protocol: bool,
+        split_web: bool,
+        open: impl FnOnce(&task::Task) -> Result<Box<dyn Driver>>,
+    ) -> Result<u8> {
+        ensure!(
+            !self.out.try_exists()?,
+            "Choose a new output directory to preserve previous runs"
+        );
+        if split_web {
+            split::validate(self.seed.as_deref(), &self.out, false)?;
+        }
+        let Prepared {
+            mut task,
+            seed,
+            settings,
+        } = self.preparation(platform, planner).prepare()?;
+        let discover = matches!(planner, Planner::Discover);
+        let local = matches!(
+            planner,
+            Planner::SingleChoice | Planner::Ordered | Planner::Discover
+        );
         let mut inference = if discover {
             PlannerModel::Discover(model::Discover)
         } else if local {
@@ -260,6 +354,14 @@ impl Run {
 
 fn main() -> Result<ExitCode> {
     let status = match Cli::parse() {
+        Cli::CheckTask(check) => {
+            check
+                .preparation()
+                .prepare()
+                .map_err(|_| anyhow::anyhow!("Task validation failed"))?;
+            println!("Task valid: platform=web planner={}", check.planner.id());
+            0
+        }
         Cli::Web {
             run,
             url,

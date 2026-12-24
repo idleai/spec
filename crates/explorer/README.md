@@ -11,6 +11,34 @@ cargo build --locked -p spec-explorer
 target/debug/spec-explorer --help
 ```
 
+## Offline task preflight
+
+Validate a web task before starting a live run:
+
+```sh
+target/debug/spec-explorer check-task nested/board.yaml --planner ordered
+target/debug/spec-explorer check-task nested/board.yaml --planner ordered --seed build/board
+target/debug/spec-explorer check-task crates/explorer/examples/explore.yaml
+```
+
+`check-task` shares live web's parser, scope, seed, planner and budget validation.
+The default planner is `inference`; a sibling plan never selects ordered mode automatically.
+Only explicit `--planner ordered` reads `nested/board.plan.json`.
+Use `--planner single-choice` for a goal task or `--planner discover` for an exact-link exploratory task.
+Default budgets are 12 steps and 16 requests; discover applies the same 8/10 cap as live execution.
+Use `--max-steps` (1..64) and `--max-requests` (1..128) for smaller or larger configured bounds as supported by the planner.
+
+A valid task returns exit 0 with `Task valid: platform=web planner=ordered` (or the selected planner).
+Invalid task/seed/plan combinations return nonzero with the fixed diagnostic `Task validation failed`.
+Task contents, labels and input values are not printed.
+The command reads local task, optional seed and ordered sibling files without constructing a model or driver or creating an archive.
+It requires no URL, output path, endpoint, credentials, browser or iOS setup; live-only options are rejected.
+
+Preflight checks static eligibility, including seed ownership and locks, rather than model availability or runtime control visibility and uniqueness.
+It does not validate URLs, split-web export, output freshness, actual navigation, mutations or journey completion.
+Files are read afresh; success does not lock them for a later run.
+Published-parser compatibility remains a separate schema receipt, and `verify` remains the offline check of a captured archive with its original seed.
+
 ## iOS with Explorer
 
 Use Xcode 27, an existing development signing team, a paired device with Developer Mode enabled and an installed app. Unlock the device and finish sign-in yourself. Use its hardware UDID so two phones with the same name cannot be confused. Set `IOS_UDID` and `DEVELOPMENT_TEAM` in your shell.
