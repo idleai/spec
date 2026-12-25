@@ -52,6 +52,11 @@ impl Workspace {
         self.version.as_deref()
     }
 
+    /// The module's own description, if the module exists and declares a purpose.
+    pub fn module_purpose(&self, id: &str) -> Option<&str> {
+        self.modules.get(id)?.get("purpose")?.as_str()
+    }
+
     pub fn load(path: &Path) -> Result<Self> {
         Self::resolve(read_entry(path)?, parent(path))
     }
@@ -71,11 +76,8 @@ impl Workspace {
                 .and_then(|()| MODULE.validate(&module).map_err(|e| validation_error(&e)))
                 .with_context(|| format!("module {id} in {file}"))?;
             ensure!(
-                module
-                    .obj()
-                    .keys()
-                    .any(|k| !matches!(k.as_str(), "format" | "version")),
-                "Empty module {id} in {file}"
+                module.has("features") || module.has("apis") || module.has("model"),
+                "Empty module {id} in {file}: expected features, apis or model"
             );
             modules.insert(id.clone(), module);
         }

@@ -354,6 +354,8 @@ A [workspace](workspaces/kubernetes/workspace.yaml) groups products that live in
 | `products.<id>.modules` | An optional ordered list of distinct module IDs used by this product |
 | `format: idle-spec/0.1.1/module` | A file containing one or more of `features`, `apis` and inline `model` |
 
+An optional top-level `purpose` in a module file explains what the module contributes. Use nonblank text, which can span several lines. For example, the [labels module](workspaces/kubernetes/modules/labels.yaml) describes why kubectl and the API server share a parser. In Rust, `Workspace::module_purpose(id)` returns this text. Each compiled product keeps its own `product.purpose`.
+
 A module can serve many products. The product supplies its roles, product checks, local features and platforms. Its own model and platform files stay relative to its directory. Workspace references stay inside the manifest directory, including after resolving symbolic links.
 
 The compiler adds the selected declarations to each product before checking references. A flow can call a shared flow with `use` or a shared action with `perform`. Actions can inherit shared [action templates](#action-templates) through `extends` and `with`. Each product sees only its selected modules. Modules form a flat list. There are no implicit imports, nested products or calls across product boundaries.

@@ -273,10 +273,12 @@ member = {
 }
 
 ; A module contributes declarations to each product that selects it.
+; Its optional purpose explains what those products share.
 ; The compiler checks references in the context of each assembled product.
 module = {
   format: "idle-spec/0.1.1/module",
   ? version: single-line,
+  ? purpose: plain-text,
   ? features: {+ id => feature},
   ? apis: api-groups,
   ? model: model
