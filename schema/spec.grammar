@@ -194,7 +194,8 @@ products                → "products:" "{" member-entries "}"
 member                  → "{" "file:" plain-text member-modules? "}"
 member-modules          → "modules:" ids
 
-module                  → "{" "format:" "idle-spec/0.1.1/module" version? features? apis? model-field? "}"
+module                  → "{" "format:" "idle-spec/0.1.1/module" version? purpose? features? apis? model-field? "}"
+purpose                 → "purpose:" plain-text
 model-field             → "model:" model
 
 model-source            → model

@@ -59,6 +59,53 @@ fn write(dir: &Path, file: &str, data: Value) -> Result<()> {
 }
 
 #[test]
+fn module_purpose_is_optional_and_stays_with_the_module() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    fs::copy(
+        "tests/fixtures/reading-list/main.yaml",
+        dir.path().join("main.yaml"),
+    )?;
+    let load = |module: Value| {
+        write(dir.path(), "titles.yaml", module)?;
+        Workspace::resolve(
+            json!({
+                "format":spec::WORKSPACE_FORMAT,
+                "modules":{"titles":{"file":"titles.yaml"}},
+                "products":{"reader":{"file":"main.yaml","modules":["titles"]}}
+            }),
+            dir.path(),
+        )
+    };
+    let mut module = json!({
+        "format":spec::MODULE_FORMAT, "model":{"types":{"Title":{"type":"string"}}}
+    });
+    let original = load(module.clone())?;
+    assert_eq!(original.module_purpose("titles"), None);
+
+    let purpose = "Keep article titles consistent.\nUse the same text on every device.";
+    module["purpose"] = json!(purpose);
+    let described = load(module.clone())?;
+    assert_eq!(described.module_purpose("titles"), Some(purpose));
+    assert_eq!(described.module_purpose("missing"), None);
+    assert_eq!(
+        described.product("reader")?.state(),
+        original.product("reader")?.state()
+    );
+
+    for invalid in [json!(""), json!(" \n\t"), json!(42), Value::Null] {
+        module["purpose"] = invalid;
+        let err = load(module.clone())
+            .err()
+            .expect("invalid purpose accepted");
+        assert!(format!("{err:#}").contains("/purpose"), "{err:#}");
+    }
+    let metadata = json!({"format":spec::MODULE_FORMAT,"version":"1","purpose":purpose});
+    let err = load(metadata).err().expect("empty module accepted");
+    assert!(format!("{err:#}").contains("Empty module titles"));
+    Ok(())
+}
+
+#[test]
 fn module_operations_resolve_in_each_product_and_keep_the_products_version() -> Result<()> {
     let dir = tempfile::tempdir()?;
     let module = json!({

@@ -1359,6 +1359,9 @@
         "version": {
           "$ref": "#/$defs/single-line"
         },
+        "purpose": {
+          "$ref": "#/$defs/plain-text"
+        },
         "features": {
           "type": "object",
           "propertyNames": {
