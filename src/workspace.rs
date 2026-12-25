@@ -1,4 +1,6 @@
 //! Workspace membership is explicit. Only selected declarations enter a product's indexes.
+mod references;
+
 use crate::{
     Fields, MODULE_FORMAT, Object, PRODUCT_FORMAT, Spec, WORKSPACE_FORMAT, check_template_location,
     grammar, local_path, parent, read_entry, validation_error,
@@ -119,9 +121,12 @@ impl Workspace {
             .with_context(|| format!("Unknown workspace product {id}"))?;
         let build = || {
             let mut root = Spec::parts(read_entry(&member.path)?, parent(&member.path))?;
+            let mut targets = references::Targets::default();
             for name in &member.modules {
                 merge(&mut root, &self.modules[name]).with_context(|| format!("module {name}"))?;
+                targets.include(name, &self.modules[name]);
             }
+            targets.resolve(&mut root)?;
             Spec::compile(root)
         };
         build().with_context(|| format!("product {id} in {}", member.path.display()))

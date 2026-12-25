@@ -53,8 +53,8 @@ feature = {
 ; Declare flows here, reuse existing flows by ID, or link to related work.
 ; e.g. score-updates declares publish-score and reuses show-score.
 feature-body = (
-  flows: {+ id => flow}, ? uses: ids, ? links: [+ link] //
-  uses: ids, ? links: [+ link] //
+  flows: {+ id => flow}, ? uses: [+ target-ref], ? links: [+ link] //
+  uses: [+ target-ref], ? links: [+ link] //
   links: [+ link]
 )
 
@@ -108,8 +108,8 @@ structured-step = {
 
 ; Explicitly required inputs must be bound at every call.
 instruction = (
-  perform: id, ? inputs: arguments, ? expect: expectation, ? intent: plain-text //
-  use: id, ? inputs: arguments, ? expect: expectation, ? intent: plain-text //
+  perform: target-ref, ? inputs: arguments, ? expect: expectation, ? intent: plain-text //
+  use: target-ref, ? inputs: arguments, ? expect: expectation, ? intent: plain-text //
   intent: plain-text
 )
 parameters = {* id => parameter}
@@ -221,7 +221,7 @@ operation = {
   operation-target,
   http: http
 }
-operation-target = (? perform: id // use: id)
+operation-target = (? perform: target-ref // use: target-ref)
 http = {
   method: http-method,
   path: http-path,
@@ -388,7 +388,7 @@ trace = {
     entry-visit,
     * visit
   ],
-  ? implements: {* id => anchors},
+  ? implements: {* target-ref => anchors},
   ? release: id,
   ? source_id: id,
   ? source_url: url,
@@ -486,7 +486,7 @@ evidence = {
 ; e.g. {action: listLive, inputs: {competition: selectedCompetition}}
 binding = {
   ? links: [+ link],
-  action: id,
+  action: target-ref,
   ? control: id,
   ? inputs: {* id => id}
 }
@@ -494,6 +494,9 @@ binding = {
 ; Scalar and collection rules. ID arrays have distinct elements.
 ids = [+ id]
 id = tstr .regexp "[a-zA-Z0-9_][a-zA-Z0-9_.-]*"
+; A flow or action reference may name the selected module that declares it.
+; e.g. parse-label-selector or labels@parse-label-selector
+target-ref = tstr .regexp "([a-zA-Z0-9_][a-zA-Z0-9_.-]*@)?[a-zA-Z0-9_][a-zA-Z0-9_.-]*"
 platform-id = tstr .regexp "[a-z][a-z0-9]*(-[a-z0-9]+)*"
 screen-id = tstr .regexp "[a-z0-9]+(-[a-z0-9]+)*"
 type-name = tstr .regexp "[a-zA-Z0-9_][a-zA-Z0-9_.-]*(\\[\\])?"

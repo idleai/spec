@@ -24,12 +24,13 @@ feature                 → "{" review "goal:" plain-text feature-body platform-
 platform-ids            → platform-id platform-ids?
 platform-list           → "platforms:" "[" platform-ids "]"
 
-feature-body            → flows uses? link-list?
-feature-body            → "uses:" ids link-list?
+feature-body            → flows use-list? link-list?
+feature-body            → use-list link-list?
 feature-body            → link-list
 flow-entries            → id ":" flow flow-entries?
 flows                   → "flows:" "{" flow-entries "}"
-uses                    → "uses:" ids
+target-refs             → target-ref target-refs?
+use-list                → "uses:" "[" target-refs "]"
 
 flow                    → "{" review link-list? "as:" id "story:" plain-text inputs? exports errors? api? when? flow-service? platform-list? flow-body actions? "}"
 inputs                  → "inputs:" parameters
@@ -56,8 +57,8 @@ step-body               → plain-text | structured-step
 structured-step         → "{" link-list? as? when? instruction "}"
 as                      → "as:" id
 
-instruction             → "perform:" id instruction-inputs? expect? intent?
-instruction             → "use:" id instruction-inputs? expect? intent?
+instruction             → "perform:" target-ref instruction-inputs? expect? intent?
+instruction             → "use:" target-ref instruction-inputs? expect? intent?
 instruction             → "intent:" plain-text
 instruction-inputs      → "inputs:" arguments
 expect                  → "expect:" expectation
@@ -147,8 +148,8 @@ operations              → "operations:" "{" operation-entries "}"
 
 operation               → "{" operation-target "http:" http "}"
 operation-target        → perform?
-operation-target        → "use:" id
-perform                 → "perform:" id
+operation-target        → "use:" target-ref
+perform                 → "perform:" target-ref
 
 http                    → "{" "method:" http-method "path:" http-path http-parameters? body? responses "}"
 http-input-entries      → id ":" http-input http-input-entries?
@@ -258,7 +259,7 @@ releases                → "releases:" "{" releases-entries? "}"
 trace                   → "{" link-list? "title:" plain-text visit-list implements? release? source-id? source-url? evidence-notes? "}"
 visits                  → visit visits?
 visit-list              → "visits:" "[" entry-visit visits? "]"
-anchor-entries          → id ":" anchors anchor-entries?
+anchor-entries          → target-ref ":" anchors anchor-entries?
 implements              → "implements:" "{" anchor-entries? "}"
 release                 → "release:" id
 source-id               → "source_id:" id
@@ -302,13 +303,14 @@ control-action          → "action:" plain-text
 
 inspection              → "{" link-list? "ref:" id "given:" plain-text "probe:" plain-text "expect:" plain-text "}"
 evidence                → "{" "url:" url "release:" id "checked:" date "}"
-binding                 → "{" link-list? "action:" id binding-control? binding-inputs? "}"
+binding                 → "{" link-list? "action:" target-ref binding-control? binding-inputs? "}"
 binding-control         → "control:" id
 id-pairs                → id ":" id id-pairs?
 binding-inputs          → "inputs:" "{" id-pairs? "}"
 
 ids                     → "[" id-items "]"
 id                      → /[a-zA-Z0-9_][a-zA-Z0-9_.-]*/
+target-ref              → /([a-zA-Z0-9_][a-zA-Z0-9_.-]*@)?[a-zA-Z0-9_][a-zA-Z0-9_.-]*/
 platform-id             → /[a-z][a-z0-9]*(-[a-z0-9]+)*/
 screen-id               → /[a-z0-9]+(-[a-z0-9]+)*/
 type-name               → /[a-zA-Z0-9_][a-zA-Z0-9_.-]*(\[\])?/

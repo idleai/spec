@@ -121,7 +121,12 @@
           "minProperties": 1
         },
         "uses": {
-          "$ref": "#/$defs/ids"
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/target-ref"
+          },
+          "minItems": 1,
+          "uniqueItems": true
         },
         "links": {
           "type": "array",
@@ -333,7 +338,7 @@
           "$ref": "#/$defs/plain-text"
         },
         "perform": {
-          "$ref": "#/$defs/id"
+          "$ref": "#/$defs/target-ref"
         },
         "inputs": {
           "$ref": "#/$defs/arguments"
@@ -345,7 +350,7 @@
           "$ref": "#/$defs/plain-text"
         },
         "use": {
-          "$ref": "#/$defs/id"
+          "$ref": "#/$defs/target-ref"
         }
       },
       "additionalProperties": false,
@@ -982,10 +987,10 @@
       ],
       "properties": {
         "perform": {
-          "$ref": "#/$defs/id"
+          "$ref": "#/$defs/target-ref"
         },
         "use": {
-          "$ref": "#/$defs/id"
+          "$ref": "#/$defs/target-ref"
         },
         "http": {
           "$ref": "#/$defs/http"
@@ -1724,7 +1729,7 @@
         "implements": {
           "type": "object",
           "propertyNames": {
-            "$ref": "#/$defs/id"
+            "$ref": "#/$defs/target-ref"
           },
           "additionalProperties": {
             "$ref": "#/$defs/anchors"
@@ -2044,7 +2049,7 @@
           "minItems": 1
         },
         "action": {
-          "$ref": "#/$defs/id"
+          "$ref": "#/$defs/target-ref"
         },
         "control": {
           "$ref": "#/$defs/id"
@@ -2072,6 +2077,10 @@
     "id": {
       "type": "string",
       "pattern": "^(?:[a-zA-Z0-9_][a-zA-Z0-9_.-]*)$"
+    },
+    "target-ref": {
+      "type": "string",
+      "pattern": "^(?:([a-zA-Z0-9_][a-zA-Z0-9_.-]*@)?[a-zA-Z0-9_][a-zA-Z0-9_.-]*)$"
     },
     "platform-id": {
       "type": "string",
