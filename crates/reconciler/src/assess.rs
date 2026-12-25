@@ -1,6 +1,6 @@
 //! Offline behavioral evidence. No code discovery, inference or test execution.
 use anyhow::{Result, ensure};
-use serde::Deserialize;
+use serde::{Deserialize, Deserializer};
 use serde_json::{Value, json};
 use spec::Spec;
 use std::{
@@ -24,6 +24,8 @@ struct Case {
     group: String,
     // Unmapped requirements must remain in the denominator.
     binding: Option<Binding>,
+    #[serde(default, deserialize_with = "present_rule")]
+    rule: Option<Rule>,
 }
 
 #[derive(Deserialize)]
@@ -60,11 +62,199 @@ struct Observations {
 }
 
 #[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Observation {
-    id: String,
-    actual: Value,
-    evidence: String,
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+enum Rule {
+    AllRequired { members: Vec<String> },
+}
+
+fn present_rule<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<Rule>, D::Error> {
+    Rule::deserialize(deserializer).map(Some)
+}
+
+// Value's default missing-field behavior must not turn missing actual into observed null.
+fn required_actual<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Value, D::Error> {
+    Value::deserialize(deserializer)
+}
+
+#[derive(Deserialize)]
+#[serde(untagged, deny_unknown_fields)]
+enum Observation {
+    Scalar {
+        id: String,
+        #[serde(deserialize_with = "required_actual")]
+        actual: Value,
+        evidence: String,
+    },
+    Members {
+        id: String,
+        members: Vec<Member>,
+    },
+}
+
+#[derive(Deserialize)]
+#[serde(untagged, deny_unknown_fields)]
+enum Member {
+    Observed {
+        id: String,
+        #[serde(deserialize_with = "required_actual")]
+        actual: Value,
+        evidence: String,
+    },
+    Unavailable {
+        id: String,
+        unavailable: String,
+        evidence: String,
+    },
+}
+
+impl Observation {
+    fn id(&self) -> &str {
+        match self {
+            Self::Scalar { id, .. } | Self::Members { id, .. } => id,
+        }
+    }
+
+    fn validate(&self, case: &Case) -> Result<()> {
+        match (&case.rule, self) {
+            (None, Self::Scalar { evidence, .. }) => {
+                ensure!(
+                    !evidence.trim().is_empty(),
+                    "missing evidence for {}",
+                    case.id
+                );
+            }
+            (Some(Rule::AllRequired { members }), Self::Members { members: rows, .. }) => {
+                let mut remaining: BTreeSet<_> = members.iter().collect();
+                for row in rows {
+                    let (id, evidence) = match row {
+                        Member::Observed { id, evidence, .. } => (id, evidence),
+                        Member::Unavailable {
+                            id,
+                            unavailable,
+                            evidence,
+                        } => {
+                            ensure!(!unavailable.trim().is_empty(), "blank unavailable reason");
+                            (id, evidence)
+                        }
+                    };
+                    ensure!(
+                        remaining.remove(id),
+                        "unknown or duplicate member {} for {}",
+                        id,
+                        case.id
+                    );
+                    ensure!(
+                        !evidence.trim().is_empty(),
+                        "missing evidence for {} member {}",
+                        case.id,
+                        id
+                    );
+                }
+            }
+            _ => anyhow::bail!("wrong observation mode for {}", case.id),
+        }
+        Ok(())
+    }
+}
+
+fn validate_inventory(scope: &Inventory) -> Result<BTreeMap<&str, &Case>> {
+    let mut cases = BTreeMap::new();
+    for case in &scope.cases {
+        ensure!(
+            !case.id.trim().is_empty()
+                && !case.group.trim().is_empty()
+                && cases.insert(case.id.as_str(), case).is_none(),
+            "blank or duplicate case {}",
+            case.id
+        );
+        if let Some(Rule::AllRequired { members }) = &case.rule {
+            ensure!(!members.is_empty(), "empty membership for {}", case.id);
+            let mut seen = BTreeSet::new();
+            for id in members {
+                ensure!(
+                    !id.is_empty()
+                        && id.trim() == id
+                        && !id.chars().any(char::is_control)
+                        && seen.insert(id),
+                    "invalid or duplicate member {} for {}",
+                    id,
+                    case.id
+                );
+            }
+        }
+    }
+    Ok(cases)
+}
+
+fn assess_members(
+    case: &Case,
+    members: &[String],
+    observation: Option<&Observation>,
+    diagnostics: &mut BTreeMap<(String, String, &'static str), Value>,
+) -> (&'static str, Vec<Value>) {
+    let supplied: BTreeMap<_, _> = match observation {
+        Some(Observation::Members { members, .. }) => members
+            .iter()
+            .map(|member| {
+                let (Member::Observed { id, .. } | Member::Unavailable { id, .. }) = member;
+                (id, member)
+            })
+            .collect(),
+        _ => BTreeMap::new(),
+    };
+    let wanted = case.binding.as_ref().map(|binding| match &binding.target {
+        Target::Check { expected, .. } | Target::Result { expected, .. } => expected,
+    });
+    let mut failed = false;
+    let mut gap = false;
+    let mut rows = Vec::new();
+    for id in members.iter().collect::<BTreeSet<_>>() {
+        let mut row = json!({"id":id,"status":"unobserved","evidence":null});
+        let missing = match supplied.get(id) {
+            Some(Member::Observed {
+                actual, evidence, ..
+            }) => {
+                row["actual"] = actual.clone();
+                row["evidence"] = json!(evidence);
+                let status = match wanted {
+                    Some(value) if actual == value => "passed",
+                    Some(_) => "failed",
+                    None => "unmapped",
+                };
+                failed |= status == "failed";
+                row["status"] = json!(status);
+                None
+            }
+            Some(Member::Unavailable {
+                unavailable,
+                evidence,
+                ..
+            }) => {
+                row["unavailable"] = json!(unavailable);
+                row["evidence"] = json!(evidence);
+                Some(("unavailable_member", json!(unavailable)))
+            }
+            None => Some(("missing_member", Value::Null)),
+        };
+        if let Some((code, reason)) = missing {
+            gap = true;
+            diagnostics.insert(
+                (case.id.clone(), id.clone(), code),
+                json!({"case":case.id,"member":id,"code":code,"reason":reason}),
+            );
+        }
+        rows.push(row);
+    }
+    (
+        if failed {
+            "failed"
+        } else if gap {
+            "unobserved"
+        } else {
+            "passed"
+        },
+        rows,
+    )
 }
 
 fn expected<'a>(binding: &'a Binding, flow: &Value) -> Result<Option<(bool, &'a Value)>> {
@@ -113,6 +303,7 @@ fn assess(spec: &Spec, bytes: &[u8], batch: Option<Observations>) -> Result<Valu
         !scope.revision.trim().is_empty() && !scope.cases.is_empty(),
         "empty inventory or revision"
     );
+    let cases = validate_inventory(&scope)?;
     let mut results = BTreeMap::new();
     if let Some(batch) = batch {
         ensure!(
@@ -120,29 +311,26 @@ fn assess(spec: &Spec, bytes: &[u8], batch: Option<Observations>) -> Result<Valu
             "stale evidence"
         );
         for row in batch.results {
+            let case = cases
+                .get(row.id())
+                .ok_or_else(|| anyhow::anyhow!("unknown observation {}", row.id()))?;
+            row.validate(case)?;
             ensure!(
-                !row.evidence.trim().is_empty(),
-                "missing evidence for {}",
-                row.id
-            );
-            ensure!(
-                results.insert(row.id.clone(), row).is_none(),
+                results.insert(row.id().to_owned(), row).is_none(),
                 "duplicate observation"
             );
         }
     }
     let flows = &spec.view()["flows"];
-    let mut ids = BTreeSet::new();
+    let mut diagnostics = BTreeMap::new();
     let mut groups = BTreeMap::<String, BTreeMap<&str, usize>>::new();
     let mut counts = BTreeMap::<&str, usize>::new();
     let mut rows = vec![];
     for case in &scope.cases {
-        ensure!(
-            !case.id.trim().is_empty() && !case.group.trim().is_empty() && ids.insert(&case.id),
-            "blank or duplicate case {}",
-            case.id
-        );
         let observation = results.remove(&case.id);
+        let member_result = case.rule.as_ref().map(|Rule::AllRequired { members }| {
+            assess_members(case, members, observation.as_ref(), &mut diagnostics)
+        });
         let status = if let Some(binding) = &case.binding {
             ensure!(
                 !binding.flow.trim().is_empty(),
@@ -150,12 +338,13 @@ fn assess(spec: &Spec, bytes: &[u8], batch: Option<Observations>) -> Result<Valu
                 case.id
             );
             let flow = &flows[&binding.flow];
-            match expected(binding, flow)? {
-                None => "missing",
-                Some((false, _)) => "changed",
-                Some((true, value)) => match &observation {
+            match (expected(binding, flow)?, member_result.as_ref()) {
+                (None, _) => "missing",
+                (Some((false, _)), _) => "changed",
+                (Some((true, _)), Some((status, _))) => *status,
+                (Some((true, value)), None) => match &observation {
                     None => "unobserved",
-                    Some(row) if &row.actual == value => "passed",
+                    Some(Observation::Scalar { actual, .. }) if actual == value => "passed",
                     Some(_) => "failed",
                 },
             }
@@ -172,26 +361,29 @@ fn assess(spec: &Spec, bytes: &[u8], batch: Option<Observations>) -> Result<Valu
             Target::Check { name, .. } => Some(name),
             Target::Result { .. } => None,
         });
-        rows.push(
-            json!({"id":case.id,"group":case.group,"status":status,"check":check,
-                         "evidence":observation.map(|r| r.evidence)}),
-        );
+        let evidence = match &observation {
+            Some(Observation::Scalar { evidence, .. }) => Some(evidence),
+            _ => None,
+        };
+        let mut row = json!({"id":case.id,"group":case.group,"status":status,"check":check,"evidence":evidence});
+        if let Some((_, members)) = member_result {
+            row["members"] = json!(members);
+        }
+        rows.push(row);
     }
-    ensure!(
-        results.is_empty(),
-        "unknown observations: {:?}",
-        results.keys()
-    );
+
     let total = rows.len();
     let passed = counts.get("passed").copied().unwrap_or_default();
     let matched = passed
         + counts.get("failed").copied().unwrap_or_default()
         + counts.get("unobserved").copied().unwrap_or_default();
-    Ok(
-        json!({"product":scope.product,"revision":scope.revision,"inventory_sha256":digest,
+    let mut report = json!({"product":scope.product,"revision":scope.revision,"inventory_sha256":digest,
         "total":total,"expectations_matched":matched,"observations_passed":passed,
-        "counts":counts,"groups":groups,"cases":rows}),
-    )
+        "counts":counts,"groups":groups,"cases":rows});
+    if scope.cases.iter().any(|case| case.rule.is_some()) {
+        report["diagnostics"] = json!(diagnostics.into_values().collect::<Vec<_>>());
+    }
+    Ok(report)
 }
 
 pub fn run(
@@ -252,7 +444,7 @@ cases:
         Observations {
             revision: "fixture".into(),
             inventory_sha256: crate::model::digest(REDIS),
-            results: vec![Observation {
+            results: vec![Observation::Scalar {
                 id: "write".into(),
                 actual,
                 evidence: "mock reply".into(),
@@ -283,7 +475,10 @@ cases:
         stale.revision = "old".into();
         assert!(assess(&spec, REDIS, Some(stale)).is_err());
         let mut unexpected = batch(json!("OK"));
-        unexpected.results[0].id = "foreign".into();
+        let Observation::Scalar { id, .. } = &mut unexpected.results[0] else {
+            unreachable!()
+        };
+        *id = "foreign".into();
         assert!(assess(&spec, REDIS, Some(unexpected)).is_err());
         let mut duplicate = batch(json!("OK"));
         duplicate.results.extend(batch(json!("OK")).results);
@@ -335,7 +530,10 @@ cases:
         expected: {status: canceled}
 "#;
         let mut observations = batch(json!({"status":"canceled"}));
-        observations.results[0].id = "cancellation".into();
+        let Observation::Scalar { id, .. } = &mut observations.results[0] else {
+            unreachable!()
+        };
+        *id = "cancellation".into();
         observations.revision = "prototype-1".into();
         observations.inventory_sha256 = crate::model::digest(scope);
         assert_eq!(
