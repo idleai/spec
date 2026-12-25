@@ -13,7 +13,7 @@ features:
         story: Run kubectl top pod with a valid label selector and an available Metrics API.
         inputs: {selector: SelectorText}
         steps:
-          - select: {use: parse-label-selector, inputs: {text: {input: selector}}}
+          - select: {use: labels@parse-label-selector, inputs: {text: {input: selector}}}
           - read: Request pod metrics using the parsed selector.
         links:
           - code: https://github.com/kubernetes/kubernetes/blob/0e29604183f53c11154cbe6d48b7a4ab79f06fd4/staging/src/k8s.io/kubectl/pkg/cmd/top/top_pod.go#L235-L243
@@ -22,7 +22,7 @@ features:
         story: Run kubectl top pod with a malformed label selector.
         inputs: {selector: SelectorText}
         steps:
-          - select: {perform: parseLabels, inputs: {text: {input: selector}}, expect: {error: invalid}}
+          - select: {perform: labels@parseLabels, inputs: {text: {input: selector}}, expect: {error: invalid}}
         checks:
           parse-failure:
             expect: Return the error before contacting the discovery or metrics service.

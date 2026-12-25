@@ -91,7 +91,9 @@ fn render(rules: &Rules, shape: &Shape) -> Result<Value> {
                 } else {
                     result["items"] = value;
                     cardinality(&mut result, count, prefix.len(), "Items");
-                    if prefix.is_empty() && matches!(item, Shape::Name("id" | "platform-id")) {
+                    if prefix.is_empty()
+                        && matches!(item, Shape::Name("id" | "platform-id" | "target-ref"))
+                    {
                         result["uniqueItems"] = json!(true);
                     }
                 }
