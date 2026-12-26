@@ -2,8 +2,9 @@
 mod references;
 
 use crate::{
-    Fields, MODULE_FORMAT, Object, PRODUCT_FORMAT, Spec, WORKSPACE_FORMAT, check_template_location,
-    grammar, local_path, parent, read_entry, validation_error,
+    Fields, MODULE_FORMATS, Object, PRODUCT_FORMAT, PRODUCT_FORMATS, Spec, WORKSPACE_FORMAT,
+    WORKSPACE_FORMATS, check_template_location, grammar, local_path, parent, read_entry,
+    validation_error,
 };
 use anyhow::{Context, Result, bail, ensure};
 use serde_json::{Value, json};
@@ -21,10 +22,14 @@ pub enum Entry {
 impl Entry {
     pub fn load(path: &Path) -> Result<Self> {
         let root = read_entry(path)?;
-        match root["format"].as_str() {
-            Some(WORKSPACE_FORMAT) => Ok(Self::Workspace(Workspace::resolve(root, parent(path))?)),
-            Some(PRODUCT_FORMAT) => Ok(Self::Product(Box::new(Spec::resolve(root, parent(path))?))),
-            Some(MODULE_FORMAT) => {
+        match root["format"].text() {
+            f if WORKSPACE_FORMATS.contains(&f) => {
+                Ok(Self::Workspace(Workspace::resolve(root, parent(path))?))
+            }
+            f if PRODUCT_FORMATS.contains(&f) => {
+                Ok(Self::Product(Box::new(Spec::resolve(root, parent(path))?)))
+            }
+            f if MODULE_FORMATS.contains(&f) => {
                 bail!("Check this module through its {WORKSPACE_FORMAT} manifest")
             }
             _ => bail!("/format: expected {PRODUCT_FORMAT} or {WORKSPACE_FORMAT}"),
@@ -76,8 +81,11 @@ impl Workspace {
                 .and_then(|()| MODULE.validate(&module).map_err(|e| validation_error(&e)))
                 .with_context(|| format!("module {id} in {file}"))?;
             ensure!(
-                module.has("features") || module.has("apis") || module.has("model"),
-                "Empty module {id} in {file}: expected features, apis or model"
+                module.has("features")
+                    || module.has("apis")
+                    || module.has("cli")
+                    || module.has("model"),
+                "Empty module {id} in {file}: expected features, apis, cli or model"
             );
             modules.insert(id.clone(), module);
         }
@@ -146,7 +154,7 @@ fn declarations(target: &mut Value, source: &Value, group: &str) -> Result<()> {
 }
 
 fn merge(root: &mut Value, module: &Value) -> Result<()> {
-    for group in ["features", "apis"] {
+    for group in ["features", "apis", "cli"] {
         declarations(root, module, group)?;
     }
     let Some(model) = module.get("model") else {

@@ -1,10 +1,12 @@
 //! Compile an ordered product specification. File resolution is local to the package.
 mod action_templates;
 mod api;
+mod cli;
 mod domain;
 mod graph;
 mod project;
 mod review;
+mod schemas;
 mod signature;
 mod surface;
 mod workspace;
@@ -25,10 +27,8 @@ pub use surface::screen as validate_screen_references;
 pub use workspace::{Entry, Workspace};
 type Object = Map<String, Value>;
 
-/// Versioned `format` values from the product, workspace and module rules in spec.cddl.
-pub const PRODUCT_FORMAT: &str = env!("IDLE_SPEC_PRODUCT_FORMAT");
-pub const WORKSPACE_FORMAT: &str = env!("IDLE_SPEC_WORKSPACE_FORMAT");
-pub const MODULE_FORMAT: &str = env!("IDLE_SPEC_MODULE_FORMAT");
+// The product, workspace and module rules in spec.cddl supply the accepted headers.
+include!(concat!(env!("OUT_DIR"), "/formats.rs"));
 
 /// The portable document and its derived indexes. All references are checked at construction.
 pub struct Spec {
@@ -114,7 +114,8 @@ impl Spec {
         // Keep the large screen documents once until someone requests an export.
         // take() leaves the original key in place for ordered serialization.
         view["platforms"] = root["platforms"].take();
-        domain::validate(&mut view, &actions, graph.callees_first()?)?;
+        let types = domain::validate(&mut view, &actions, graph.callees_first()?)?;
+        cli::index(&root, &mut view, &mut actions, types)?;
         api::index(&root, &mut view, &mut actions)?;
         Ok(Self {
             source: root,
@@ -220,6 +221,46 @@ fn validator(schema: &Value) -> Result<jsonschema::Validator> {
 }
 
 fn validation_error(err: &jsonschema::ValidationError<'_>) -> anyhow::Error {
+    // A recursive command tree wraps a bad leaf in one anyOf error per ancestor.
+    // Follow the authored branch so the diagnostic still names the offending field.
+    if err.instance_path().as_str().starts_with("/cli/")
+        && let jsonschema::error::ValidationErrorKind::AnyOf { context } = err.kind()
+    {
+        let value = err.instance();
+        let branch = match err.schema_path().as_str() {
+            "/$defs/cli-node/anyOf" => {
+                if ["commands", "perform", "use"]
+                    .iter()
+                    .filter(|key| value.has(key))
+                    .count()
+                    != 1
+                {
+                    return anyhow::anyhow!(
+                        "{}: expected exactly one of commands, perform or use",
+                        err.instance_path()
+                    );
+                }
+                Some(!value.has("commands"))
+            }
+            "/$defs/cli-option/allOf/0/anyOf" => {
+                return anyhow::anyhow!(
+                    "{}: specify input or type, with required only on type",
+                    err.instance_path()
+                );
+            }
+            "/$defs/cli-error/anyOf" | "/$defs/cli-output/anyOf" | "/$defs/cli-arg/anyOf" => {
+                Some(value.is_object())
+            }
+            _ => None,
+        };
+        if let Some(second) = branch
+            && let Some(cause) = context
+                .get(usize::from(second))
+                .and_then(|errors| errors.first())
+        {
+            return validation_error(cause);
+        }
+    }
     anyhow::anyhow!(
         "{}: {}",
         err.instance_path(),

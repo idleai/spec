@@ -6,8 +6,9 @@ pub(super) use links::schema;
 use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet, hash_map::Entry};
 
-struct Types {
+pub(super) struct Types {
     root: Value,
+    validators: HashMap<Value, jsonschema::Validator>,
 }
 
 pub(super) const REFERENCES: [&str; 3] = ["$ref", "$dynamicRef", "$recursiveRef"];
@@ -87,11 +88,24 @@ impl Types {
         })?;
         jsonschema::draft202012::meta::validate(&root)
             .map_err(|err| anyhow::anyhow!("Invalid domain schema: {err}"))?;
-        Ok(Self { root })
+        Ok(Self {
+            root,
+            validators: HashMap::new(),
+        })
     }
 
-    fn check_type(&self, name: &str) -> Result<()> {
+    pub(crate) fn check_type(&self, name: &str) -> Result<()> {
         self.root["$defs"].knows(name.strip_suffix("[]").unwrap_or(name), "domain type")
+    }
+
+    pub(crate) fn literal(&mut self, ty: &Value, value: &Value) -> Result<()> {
+        if !self.validators.contains_key(ty) {
+            let doc = json!({"$defs":self.root["$defs"],"allOf":[schema(ty)]});
+            self.validators.insert(ty.clone(), validator(&doc)?);
+        }
+        self.validators[ty]
+            .validate(value)
+            .map_err(|e| validation_error(&e))
     }
 
     fn properties<'a>(&'a self, mut pending: Vec<&'a Value>, field: &str) -> Vec<&'a Value> {
@@ -201,8 +215,8 @@ pub(super) fn validate<'a>(
     view: &mut Value,
     actions: &Value,
     order: impl Iterator<Item = &'a str>,
-) -> Result<()> {
-    let types = Types::new(&view["types"])?;
+) -> Result<Types> {
+    let mut types = Types::new(&view["types"])?;
     for owner in actions.obj().values().chain(view["flows"].obj().values()) {
         for ty in crate::signature::types(owner) {
             types.check_type(ty.text())?;
@@ -217,5 +231,6 @@ pub(super) fn validate<'a>(
         }
     }
     types.calls(&view["flows"], actions)?;
-    types.storage(view, actions)
+    types.storage(view, actions)?;
+    Ok(types)
 }

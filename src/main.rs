@@ -9,7 +9,7 @@ use std::{
 
 #[derive(Parser)]
 #[command(version, about, disable_help_subcommand = true)]
-enum Cli {
+enum Command {
     /// Validate an entry or all workspace.yaml and main.yaml files under a directory.
     Check {
         path: PathBuf,
@@ -19,6 +19,8 @@ enum Cli {
     },
     /// Export the product's typed API surface and call sites as JSON.
     Api(Export),
+    /// Export command trees, resolved targets and referenced types as JSON.
+    Cli(Export),
     /// Export an OpenAPI 3.1 document as JSON.
     Openapi(Description),
     /// Export a Swagger 2.0 document as JSON.
@@ -179,10 +181,11 @@ fn describe(args: Description, render: fn(&Spec, &str) -> Result<serde_json::Val
 }
 
 fn main() -> Result<()> {
-    match Cli::parse() {
-        Cli::Check { path, product } => check_path(path, product),
-        Cli::Api(args) => export(args, Spec::api_surface),
-        Cli::Openapi(args) => describe(args, Spec::openapi),
-        Cli::Swagger(args) => describe(args, Spec::swagger),
+    match Command::parse() {
+        Command::Check { path, product } => check_path(path, product),
+        Command::Api(args) => export(args, Spec::api_surface),
+        Command::Cli(args) => export(args, Spec::cli_surface),
+        Command::Openapi(args) => describe(args, Spec::openapi),
+        Command::Swagger(args) => describe(args, Spec::swagger),
     }
 }

@@ -177,10 +177,10 @@ fn module_operations_resolve_in_each_product_and_keep_the_products_version() -> 
 }
 
 #[test]
-fn all_three_document_kinds_require_the_exact_format_version() -> Result<()> {
-    assert_eq!(spec::PRODUCT_FORMAT, "idle-spec/0.1.1/product");
-    assert_eq!(spec::WORKSPACE_FORMAT, "idle-spec/0.1.1/workspace");
-    assert_eq!(spec::MODULE_FORMAT, "idle-spec/0.1.1/module");
+fn all_three_document_kinds_accept_only_supported_headers() -> Result<()> {
+    assert_eq!(spec::PRODUCT_FORMAT, "idle-spec/0.1.2/product");
+    assert_eq!(spec::WORKSPACE_FORMAT, "idle-spec/0.1.2/workspace");
+    assert_eq!(spec::MODULE_FORMAT, "idle-spec/0.1.2/module");
 
     let tmp = tempfile::tempdir()?;
     let dir = tmp.path();
@@ -194,12 +194,15 @@ fn all_three_document_kinds_require_the_exact_format_version() -> Result<()> {
     write(dir, "main.yaml", product.clone())?;
     write(dir, "shared.yaml", module.clone())?;
     let ws = Workspace::resolve(manifest.clone(), dir)?;
-    assert_eq!(
-        ws.product("reader")?.state()["format"],
-        spec::PRODUCT_FORMAT
-    );
+    assert_eq!(ws.product("reader")?.state()["format"], product["format"]);
 
-    for prefix in ["spec", "idle-spec/0.1", "idle-spec/0.2", "idle-spec/0.1.0"] {
+    for prefix in [
+        "spec",
+        "idle-spec/0.1",
+        "idle-spec/0.2",
+        "idle-spec/0.1.0",
+        "idle-spec/0.1.3",
+    ] {
         let mut old = product.clone();
         old["format"] = json!(format!("{prefix}/product"));
         assert!(Spec::resolve(old, dir).is_err());

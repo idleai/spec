@@ -1,12 +1,8 @@
 //! Resolve local and shared HTTP operations after signatures and flow results are known.
 mod export;
 mod http;
-mod schemas;
 
-use crate::{
-    Fields, Spec,
-    signature::{error_check, input_type},
-};
+use crate::{Fields, Spec, signature};
 use anyhow::{Context, Result, ensure};
 use serde_json::{Value, json};
 
@@ -51,23 +47,6 @@ fn link_targets(apis: &Value, flows: &mut Value, actions: &mut Value) -> Result<
     Ok(())
 }
 
-fn signature(owner: &Value) -> Value {
-    let mut signature = json!({"inputs":{}, "errors":{}});
-    for (key, input) in owner["inputs"].obj() {
-        signature["inputs"][key] = json!({
-            "type":input_type(input), "required":input["required"] != false
-        });
-    }
-    if let Some(result) = owner.get("result") {
-        signature["result"] = result.clone();
-    }
-    // Two actions can agree on the response type and use different product checks.
-    for (code, error) in owner["errors"].obj() {
-        signature["errors"][code] = error["type"].clone();
-    }
-    signature
-}
-
 fn bind(
     declared: &Value,
     apis: &mut Value,
@@ -80,27 +59,8 @@ fn bind(
         return Ok(());
     }
     let name = action.unwrap_or(flow);
-    let mut site = json!({"feature":feature,"flow":flow});
-    if let Some(action) = action {
-        site["action"] = json!(action);
-    }
-    for key in ["as", "allow", "service"] {
-        if let Some(value) = owner.get(key) {
-            site[key] = value.clone();
-        }
-    }
-    if let Some(checks) = owner.get("checks") {
-        site["checks"] = if checks.is_array() {
-            checks.clone()
-        } else {
-            json!(checks.obj().keys().collect::<Vec<_>>())
-        };
-    }
-    for (code, error) in owner["errors"].obj() {
-        site["errors"][code] = json!(error_check(error));
-    }
-
-    let fields = signature(owner);
+    let site = signature::site(owner, feature, flow, action);
+    let fields = signature::exposed(owner);
     let mut links = Vec::new();
     for binding in bindings(owner) {
         let (group, id) = if let Some(reference) = binding["ref"].as_str() {

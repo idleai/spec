@@ -11,11 +11,12 @@
 ; Bring the product, its features and any model or platform files into one document.
 ; e.g. Daydesk’s main.yaml links model.yaml, web.yaml and ios.yaml.
 spec = {
-  format: "idle-spec/0.1.1/product",
+  format: "idle-spec/0.1.2/product" / "idle-spec/0.1.1/product",
   ? version: single-line,
   product: product,
   features: {+ id => feature},
   ? apis: api-groups,
+  ? cli: cli-programs,
   ? platforms: {* platform-id => platform-part},
   ? model: model-source
 }
@@ -239,6 +240,64 @@ http-input = {
 http-status = tstr .regexp "[1-5][0-9]{2}|default"
 http-response = {result: bool} / {error: id}
 
+; Each executable is a command or a group of subcommands. The group supplies
+; options to every descendant. Runnable commands expose one action or flow.
+cli-programs = {+ id => cli-node}
+cli-node = {
+  cli-header,
+  commands: cli-programs
+} / {
+  cli-header,
+  cli-target,
+  ? args: [+ cli-arg],
+  ? env: {+ cli-env-name => id},
+  ? stdin: {input: id, format: cli-encoding},
+  ? stdout: cli-output,
+  ? stderr: cli-output,
+  ? exits: cli-exits
+}
+cli-header = (
+  ? help: single-line,
+  ? links: [+ link],
+  ? aliases: ids,
+  ? options: {+ cli-option-name => cli-option}
+)
+cli-target = (perform: target-ref // use: target-ref)
+
+; Positionals are ordered. An option binds a target input or describes a
+; CLI setting such as --output. Environment fallbacks and defaults are local.
+cli-arg = id / {input: id, mode: "variadic" / "passthrough"}
+cli-option-name = tstr .regexp "--[a-zA-Z0-9][a-zA-Z0-9_-]*|-[a-zA-Z0-9]"
+cli-env-name = tstr .regexp "[a-zA-Z_][a-zA-Z0-9_]*"
+cli-switches = [+ cli-option-name]
+cli-value = (input: id // type: type-name, ? required: bool)
+cli-option = {
+  cli-value,
+  ? help: single-line,
+  ? aliases: cli-switches,
+  ? flag: bool,
+  ? repeat: "append" / "last",
+  ? env: cli-env-name,
+  ? default: any,
+  ? requires: cli-switches,
+  ? conflicts: cli-switches
+}
+
+; Several outcomes can share an exit status. A command may write a typed
+; error payload to stdout even when its exit status is nonzero.
+cli-encoding = "text" / "json" / "jsonl" / "bytes"
+cli-format = cli-encoding / "none"
+cli-output = cli-format / {by: cli-option-name, formats: {+ id => cli-format}}
+cli-code = 0..255
+cli-exits = {
+  ? success: cli-code,
+  ? usage: cli-code,
+  ? failure: cli-code,
+  ? interrupted: cli-code,
+  ? errors: {+ id => cli-error}
+}
+cli-error = cli-code / {code: cli-code, stdout: "payload" / "none"}
+
 ; Select one record by its key, or name each part of a composite key.
 target = input-ref / {keys: {+ id => input-ref}}
 change = {
@@ -262,7 +321,7 @@ effect = (
 ; A workspace assigns named modules to products. Paths start at the manifest.
 ; Products keep their own roles, checks, platforms and local IDs.
 workspace = {
-  format: "idle-spec/0.1.1/workspace",
+  format: "idle-spec/0.1.2/workspace" / "idle-spec/0.1.1/workspace",
   ? version: single-line,
   ? modules: {+ id => {file: plain-text}},
   products: {+ id => member}
@@ -276,11 +335,12 @@ member = {
 ; Its optional purpose explains what those products share.
 ; The compiler checks references in the context of each assembled product.
 module = {
-  format: "idle-spec/0.1.1/module",
+  format: "idle-spec/0.1.2/module" / "idle-spec/0.1.1/module",
   ? version: single-line,
   ? purpose: plain-text,
   ? features: {+ id => feature},
   ? apis: api-groups,
+  ? cli: cli-programs,
   ? model: model
 }
 

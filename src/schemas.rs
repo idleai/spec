@@ -1,5 +1,5 @@
-//! Export just the transitive closure of the API's domain types.
-use crate::{Fields, domain};
+//! Project domain types reachable from an HTTP or CLI interface.
+use crate::{Fields, Spec, domain};
 use anyhow::{Context, Result, ensure};
 use serde_json::{Value, json};
 use std::collections::HashSet;
@@ -28,6 +28,32 @@ impl<'a> Schemas<'a> {
 
     pub fn typed(&mut self, ty: &Value) -> Result<Value> {
         self.project(domain::schema(ty))
+    }
+
+    pub fn signature(&mut self, fields: &Value) -> Result<()> {
+        for input in fields["inputs"].obj().values() {
+            self.typed(&input["type"])?;
+        }
+        for ty in fields
+            .get("result")
+            .into_iter()
+            .chain(fields["errors"].obj().values())
+        {
+            if !ty.is_null() {
+                self.typed(ty)?;
+            }
+        }
+        Ok(())
+    }
+
+    pub fn surface(self, spec: &Spec, key: &str, index: &Value) -> Result<Value> {
+        let mut surface = json!({"product":spec.view()["product"]["name"]});
+        if let Some(version) = spec.version() {
+            surface["version"] = json!(version);
+        }
+        surface[key] = index.clone();
+        surface["$defs"] = self.definitions()?;
+        Ok(surface)
     }
 
     fn project(&mut self, mut schema: Value) -> Result<Value> {
@@ -65,10 +91,10 @@ impl<'a> Schemas<'a> {
             let source = self
                 .types
                 .get(&name)
-                .with_context(|| format!("Unknown API type {name}"))?;
+                .with_context(|| format!("Unknown domain type {name}"))?;
             let schema = self
                 .project(source.clone())
-                .with_context(|| format!("API type {name}"))?;
+                .with_context(|| format!("domain type {name}"))?;
             output[&name] = schema;
         }
         Ok(output)

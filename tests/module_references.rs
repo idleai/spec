@@ -193,3 +193,103 @@ fn qualifiers_cannot_hide_duplicate_references_or_change_declaration_ids() -> Re
     assert!(check(&parse_yaml(PRODUCT)?)?.contains("Duplicate flow in implements"));
     Ok(())
 }
+
+#[test]
+fn cli_only_modules_resolve_nested_targets_in_each_selected_product() -> Result<()> {
+    let temp = tempfile::tempdir()?;
+    let dir = temp.path();
+    let original = workspace(dir)?.product("library")?;
+    let terminal = r#"
+format: idle-spec/0.1.2/module
+cli:
+  books:
+    options:
+      --heading: {type: Title, default: other@keep}
+    commands:
+      library:
+        commands:
+          title: {use: book-core@read-title}
+          current: {perform: book-core@readTitle}
+          preview: {use: preview}
+"#;
+    let load = |module: &str| {
+        fs::write(dir.join("terminal.yaml"), module)?;
+        Workspace::resolve(
+            json!({
+                "format":spec::WORKSPACE_FORMAT,
+                "modules":{
+                    "book-core":{"file":"books.yaml"},
+                    "shelf":{"file":"shelf.yaml"},
+                    "other":{"file":"books.yaml"},
+                    "terminal":{"file":"terminal.yaml"}
+                },
+                "products":{
+                    "web":{"file":"main.yaml","modules":["shelf","book-core"]},
+                    "desktop":{"file":"main.yaml","modules":["terminal","shelf","book-core"]}
+                }
+            }),
+            dir,
+        )
+    };
+    let ws = load(terminal)?;
+    assert_eq!(ws.product("web")?.view(), original.view());
+    let product = ws.product("desktop")?;
+    let cli = &product.state()["cli"]["books"];
+    let commands = &cli["commands"]["library"]["commands"];
+    assert_eq!(commands["title"]["use"], "read-title");
+    assert_eq!(commands["current"]["perform"], "readTitle");
+    assert_eq!(cli["options"]["--heading"]["default"], "other@keep");
+    assert_eq!(
+        product.cli_surface()?,
+        Spec::resolve(product.state().clone(), dir)?.cli_surface()?
+    );
+    for (target, message) in [
+        ("other@readTitle", "not selected"),
+        ("shelf@readTitle", "does not declare action"),
+        ("book-core@read-title", "does not declare action"),
+    ] {
+        let err = load(&terminal.replace("book-core@readTitle", target))?
+            .product("desktop")
+            .err()
+            .expect("invalid command accepted");
+        let text = format!("{err:#}");
+        assert!(
+            text.contains("books library current") && text.contains(message),
+            "{text}"
+        );
+    }
+    let mut duplicate = parse_yaml(PRODUCT)?;
+    duplicate["cli"]["books"] = json!({"use":"confirm"});
+    fs::write(dir.join("main.yaml"), serde_json::to_vec(&duplicate)?)?;
+    let err = ws.product("desktop").err().expect("shadowed executable");
+    assert!(format!("{err:#}").contains("Duplicate cli.books"));
+    Ok(())
+}
+
+#[test]
+fn a_module_can_map_its_own_action_and_flow() -> Result<()> {
+    let temp = tempfile::tempdir()?;
+    let dir = temp.path();
+    workspace(dir)?;
+    let file = dir.join("books.yaml");
+    let mut books = parse_yaml(&fs::read_to_string(&file)?)?;
+    books["format"] = json!(spec::MODULE_FORMAT);
+    books["cli"] = json!({
+        "shelf": {"commands":{
+            "title":{"use":"read-title"},
+            "current":{"perform":"book-core@readTitle"}
+        }}
+    });
+    fs::write(file, serde_json::to_vec(&books)?)?;
+    let manifest = json!({
+        "format":spec::WORKSPACE_FORMAT,
+        "modules":{"book-core":{"file":"books.yaml"},"shelf":{"file":"shelf.yaml"}},
+        "products":{"library":{"file":"main.yaml","modules":["shelf","book-core"]}}
+    });
+    let spec = Workspace::resolve(manifest, dir)?.product("library")?;
+    let commands = &spec.cli()["shelf"]["commands"];
+    assert_eq!(commands["title"]["target"]["flow"], "read-title");
+    assert_eq!(commands["current"]["target"]["action"], "readTitle");
+    assert_eq!(commands["current"]["result"], "Title");
+    Ok(())
+}

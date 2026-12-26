@@ -1,6 +1,6 @@
 //! References describe values in a blueprint. They never read runtime data.
 use super::Types;
-use crate::{Fields, signature::input_type, validation_error, validator};
+use crate::{Fields, signature::input_type};
 use anyhow::{Context, Result, ensure};
 use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet};
@@ -38,7 +38,7 @@ fn call_result<'a>(step: &Value, flows: &'a Value, actions: &'a Value) -> Option
 }
 
 impl Types {
-    fn deref<'a>(&'a self, mut schema: &'a Value) -> Result<&'a Value> {
+    pub(crate) fn deref<'a>(&'a self, mut schema: &'a Value) -> Result<&'a Value> {
         let mut seen = HashSet::new();
         while let Some(pointer) = schema["$ref"].as_str() {
             ensure!(seen.insert(pointer), "Cyclic type alias {pointer}");
@@ -145,17 +145,7 @@ impl Types {
         Ok(false)
     }
 
-    pub(super) fn calls(&self, flows: &Value, actions: &Value) -> Result<()> {
-        let mut validators = HashMap::new();
-        let mut literal = |ty: &Value, value: &Value| -> Result<()> {
-            if !validators.contains_key(ty) {
-                let doc = json!({"$defs":self.root["$defs"],"allOf":[schema(ty)]});
-                validators.insert(ty.clone(), validator(&doc)?);
-            }
-            validators[ty]
-                .validate(value)
-                .map_err(|e| validation_error(&e))
-        };
+    pub(super) fn calls(&mut self, flows: &Value, actions: &Value) -> Result<()> {
         for (id, flow) in flows.obj() {
             let mut earlier = HashMap::new();
             for step in flow["steps"].items() {
@@ -174,7 +164,7 @@ impl Types {
                     dest.knows(arg, &format!("{label} argument"))?;
                     let ty = input_type(&dest[arg]);
                     if let Some(value) = binding.get("value") {
-                        literal(ty, value).with_context(|| {
+                        self.literal(ty, value).with_context(|| {
                             format!("{label}.{arg}: invalid argument for {}", ty.text())
                         })?;
                         continue;
@@ -211,7 +201,7 @@ impl Types {
                     let ty = callee
                         .get("result")
                         .with_context(|| format!("{label}: call has no exported result"))?;
-                    literal(ty, value).with_context(|| {
+                    self.literal(ty, value).with_context(|| {
                         format!(
                             "{label}: invalid expected result for {}",
                             ty.as_str().unwrap_or("named outputs")
@@ -224,7 +214,7 @@ impl Types {
                         let ty = callee["errors"][error]
                             .get("type")
                             .with_context(|| format!("{label}: {error} has no payload type"))?;
-                        literal(ty, value)
+                        self.literal(ty, value)
                             .with_context(|| format!("{label}: invalid payload for {error}"))?;
                     }
                 }

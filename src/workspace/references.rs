@@ -1,6 +1,6 @@
 //! Check module ownership before compiling a portable product with plain IDs.
 use crate::Fields;
-use anyhow::{Result, ensure};
+use anyhow::{Context, Result, ensure};
 use serde_json::Value;
 use std::collections::HashSet;
 
@@ -59,6 +59,17 @@ impl<'a> Targets<'a> {
         Ok(())
     }
 
+    fn commands(&self, nodes: &mut Value, prefix: &str) -> Result<()> {
+        for (name, node) in nodes.as_object_mut().unwrap() {
+            let path = format!("{prefix} {name}");
+            self.call(node).with_context(|| path.clone())?;
+            if let Some(children) = node.get_mut("commands") {
+                self.commands(children, &path)?;
+            }
+        }
+        Ok(())
+    }
+
     // Visit only reference fields. Literal inputs, notes and even step IDs can
     // contain words like "use" or "perform" without referring to a declaration.
     pub(super) fn resolve(&self, root: &mut Value) -> Result<()> {
@@ -82,6 +93,9 @@ impl<'a> Targets<'a> {
             for op in entries(api, "operations") {
                 self.call(op)?;
             }
+        }
+        if let Some(programs) = root.get_mut("cli") {
+            self.commands(programs, "cli")?;
         }
         for platform in entries(root, "platforms") {
             let doc = &mut platform["document"];
