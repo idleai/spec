@@ -40,10 +40,6 @@ pub fn validate(seed: Option<&Path>, out: &Path, verify: bool) -> Result<()> {
     }
     let raw = spec::read_yaml(&entry)?;
     ensure!(
-        raw["format"] == "idle-spec/0.1.1/product",
-        "Split output requires a product seed"
-    );
-    ensure!(
         raw["model"].as_object().is_some_and(|m| m.len() == 1)
             && raw["model"]["file"] == "model.yaml",
         "Split seed requires model: {{file: model.yaml}}"
@@ -66,6 +62,7 @@ pub fn validate(seed: Option<&Path>, out: &Path, verify: bool) -> Result<()> {
             .is_none(),
         "Nested web files are unsupported"
     );
+    spec::Spec::load(&entry).context("Split output requires a valid product seed")?;
     let absolute = if out.is_absolute() {
         out.into()
     } else {

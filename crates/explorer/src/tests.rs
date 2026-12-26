@@ -1206,6 +1206,7 @@ fn single_choice_respects_existing_step_and_request_budgets() -> Result<()> {
 fn modular_seed(directory: &Path) -> Result<Value> {
     package::publish(directory, None, None, &journey()?, false)?;
     let mut document = seed(Some(directory))?.unwrap();
+    assert_eq!(document["format"], spec::PRODUCT_FORMAT);
     document["model"] = json!({"types":{"TaskId":{"type":"string","minLength":1}}});
     document["platforms"]["web"]["view_format"] = json!("html");
     for (name, bytes) in split::files(&document)? {
@@ -1215,52 +1216,120 @@ fn modular_seed(directory: &Path) -> Result<Value> {
     Ok(document)
 }
 
+fn modular_seed_with_format(directory: &Path, format: &str) -> Result<Value> {
+    let mut document = modular_seed(directory)?;
+    document["format"] = json!(format);
+    let entry = directory.join("main.yaml");
+    let mut main = spec::read_yaml(&entry)?;
+    main["format"] = json!(format);
+    fs::write(&entry, serde_yaml_ng::to_string(&main)?)?;
+    assert_eq!(Spec::load(&entry)?.state(), &document);
+    Ok(document)
+}
+
 #[test]
 fn split_web_preserves_state_and_verifies_each_file_and_mode() -> Result<()> {
-    let root = tempfile::tempdir()?;
-    let source = root.path().join("seed");
-    let document = modular_seed(&source)?;
-    let run = journey()?;
-    let out = root.path().join("split");
-    package::publish_output(
-        &out,
-        Some(&document),
-        Some(&source),
-        &run,
-        false,
-        false,
-        true,
-    )?;
-    let replay = explore::verify(run, Some(&document))?;
-    let verify = || {
+    for format in ["idle-spec/0.1.1/product", "idle-spec/0.1.2/product"] {
+        let root = tempfile::tempdir()?;
+        let source = root.path().join("seed");
+        let document = modular_seed_with_format(&source, format)?;
+        let original_seed = split::NAMES
+            .iter()
+            .map(|name| fs::read(source.join(name)))
+            .collect::<std::io::Result<Vec<_>>>()?;
+        let run = journey()?;
+        let out = root.path().join("split");
         package::publish_output(
             &out,
             Some(&document),
             Some(&source),
-            &replay,
-            true,
+            &run,
+            false,
             false,
             true,
-        )
-    };
-    verify()?;
-    let resolved = Spec::load(&out.join("main.yaml"))?;
-    assert_eq!(resolved.state()["model"], document["model"]);
-    assert_eq!(resolved.state()["features"], document["features"]);
-    assert_eq!(resolved.state()["platforms"]["web"]["view_format"], "html");
-    assert_eq!(resolved.state()["model"]["types"]["TaskId"]["minLength"], 1);
-    let report: Value = serde_json::from_slice(&fs::read(out.join("report.json"))?)?;
-    assert_eq!(report["artifact_format"], "split-web-v1");
-    assert_eq!(report["artifact_sha256"].as_object().unwrap().len(), 3);
-    assert!(package::publish(&out, Some(&document), Some(&source), &replay, true).is_err());
-    for name in ["main.yaml", "model.yaml", "web.yaml", "report.json"] {
-        let path = out.join(name);
-        let original = fs::read(&path)?;
-        fs::write(&path, [original.as_slice(), b"\n"].concat())?;
-        assert!(verify().is_err(), "tampered {name}");
-        fs::write(&path, original)?;
+        )?;
+        let replay = explore::verify(run, Some(&document))?;
+        let verify = || {
+            package::publish_output(
+                &out,
+                Some(&document),
+                Some(&source),
+                &replay,
+                true,
+                false,
+                true,
+            )
+        };
+        verify()?;
+        let resolved = Spec::load(&out.join("main.yaml"))?;
+        assert_eq!(resolved.state()["format"], format);
+        assert_eq!(spec::read_yaml(&out.join("main.yaml"))?["format"], format);
+        assert_eq!(resolved.state()["model"], document["model"]);
+        assert_eq!(resolved.state()["features"], document["features"]);
+        assert_eq!(resolved.state()["platforms"]["web"]["view_format"], "html");
+        assert_eq!(resolved.state()["model"]["types"]["TaskId"]["minLength"], 1);
+        let report: Value = serde_json::from_slice(&fs::read(out.join("report.json"))?)?;
+        assert_eq!(report["artifact_format"], "split-web-v1");
+        assert_eq!(report["artifact_sha256"].as_object().unwrap().len(), 3);
+        assert!(package::publish(&out, Some(&document), Some(&source), &replay, true).is_err());
+        for name in ["main.yaml", "model.yaml", "web.yaml", "report.json"] {
+            let path = out.join(name);
+            let original = fs::read(&path)?;
+            fs::write(&path, [original.as_slice(), b"\n"].concat())?;
+            assert!(verify().is_err(), "tampered {name}");
+            fs::write(&path, original)?;
+        }
+        verify()?;
+        let entry = out.join("main.yaml");
+        let original = fs::read_to_string(&entry)?;
+        let other_format = if format == "idle-spec/0.1.1/product" {
+            "idle-spec/0.1.2/product"
+        } else {
+            "idle-spec/0.1.1/product"
+        };
+        let tampered = original.replacen(format, other_format, 1);
+        assert_ne!(tampered, original);
+        fs::write(&entry, tampered)?;
+        assert!(verify().is_err(), "tampered format");
+        fs::write(&entry, original)?;
+        verify()?;
+        for (name, bytes) in split::NAMES.iter().zip(original_seed) {
+            assert_eq!(fs::read(source.join(name))?, bytes, "seed changed: {name}");
+        }
     }
-    verify()?;
+    Ok(())
+}
+
+#[test]
+fn split_web_rejects_formats_not_accepted_by_core() -> Result<()> {
+    let root = tempfile::tempdir()?;
+    let source = root.path().join("seed");
+    modular_seed(&source)?;
+    let entry = source.join("main.yaml");
+    let original = spec::read_yaml(&entry)?;
+    let out = root.path().join("out");
+    for format in [
+        "idle-spec/9.9.9/product",
+        "idle-spec/0.1.2/workspace",
+        "idle-spec/0.1.2/module",
+    ] {
+        let mut invalid = original.clone();
+        invalid["format"] = json!(format);
+        fs::write(&entry, serde_yaml_ng::to_string(&invalid)?)?;
+        let core = Spec::load(&entry)
+            .err()
+            .context("Core accepted invalid format")?;
+        let error = split::validate(Some(&source), &out, false).unwrap_err();
+        assert_eq!(
+            error.to_string(),
+            "Split output requires a valid product seed"
+        );
+        assert_eq!(
+            error.root_cause().to_string(),
+            core.root_cause().to_string()
+        );
+        assert!(!out.exists());
+    }
     Ok(())
 }
 
@@ -1334,45 +1403,59 @@ fn split_web_rejects_symlinked_seed_and_artifact_files() -> Result<()> {
 
 #[test]
 fn split_web_partial_seed_retains_existing_product_without_observation_promotion() -> Result<()> {
-    let root = tempfile::tempdir()?;
-    let source = root.path().join("seed");
-    let document = modular_seed(&source)?;
-    let mut planner = Script::default();
-    planner.replies.push_back(json!({"action":"stop"}));
-    let run = explore::run(
-        task(),
-        settings(),
-        &mut planner,
-        &mut VecDeque::from([start()]),
-    )?;
-    assert!(run.selected.is_empty());
-    let out = root.path().join("partial");
-    assert_eq!(
-        package::publish_output(
-            &out,
-            Some(&document),
-            Some(&source),
-            &run,
-            false,
-            false,
-            true
-        )?,
-        3
-    );
-    assert_eq!(Spec::load(&out.join("main.yaml"))?.state(), &document);
-    let replay = explore::verify(run, Some(&document))?;
-    assert_eq!(
-        package::publish_output(
-            &out,
-            Some(&document),
-            Some(&source),
-            &replay,
-            true,
-            false,
-            true
-        )?,
-        3
-    );
+    for format in ["idle-spec/0.1.1/product", "idle-spec/0.1.2/product"] {
+        let root = tempfile::tempdir()?;
+        let source = root.path().join("seed");
+        let document = modular_seed_with_format(&source, format)?;
+        let original_seed = split::NAMES
+            .iter()
+            .map(|name| fs::read(source.join(name)))
+            .collect::<std::io::Result<Vec<_>>>()?;
+        let mut planner = Script::default();
+        planner.replies.push_back(json!({"action":"stop"}));
+        let run = explore::run(
+            task(),
+            settings(),
+            &mut planner,
+            &mut VecDeque::from([start()]),
+        )?;
+        assert!(run.selected.is_empty());
+        let out = root.path().join("partial");
+        assert_eq!(
+            package::publish_output(
+                &out,
+                Some(&document),
+                Some(&source),
+                &run,
+                false,
+                false,
+                true
+            )?,
+            3
+        );
+        assert_eq!(Spec::load(&out.join("main.yaml"))?.state(), &document);
+        assert_eq!(
+            Spec::load(&out.join("main.yaml"))?.state()["format"],
+            format
+        );
+        assert_eq!(spec::read_yaml(&out.join("main.yaml"))?["format"], format);
+        let replay = explore::verify(run, Some(&document))?;
+        assert_eq!(
+            package::publish_output(
+                &out,
+                Some(&document),
+                Some(&source),
+                &replay,
+                true,
+                false,
+                true
+            )?,
+            3
+        );
+        for (name, bytes) in split::NAMES.iter().zip(original_seed) {
+            assert_eq!(fs::read(source.join(name))?, bytes, "seed changed: {name}");
+        }
+    }
     Ok(())
 }
 
