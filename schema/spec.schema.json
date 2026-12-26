@@ -10,7 +10,10 @@
   ],
   "properties": {
     "format": {
-      "const": "idle-spec/0.1.1/product"
+      "enum": [
+        "idle-spec/0.1.2/product",
+        "idle-spec/0.1.1/product"
+      ]
     },
     "version": {
       "$ref": "#/$defs/single-line"
@@ -30,6 +33,9 @@
     },
     "apis": {
       "$ref": "#/$defs/api-groups"
+    },
+    "cli": {
+      "$ref": "#/$defs/cli-programs"
     },
     "platforms": {
       "type": "object",
@@ -1127,6 +1133,368 @@
         }
       ]
     },
+    "cli-programs": {
+      "type": "object",
+      "propertyNames": {
+        "$ref": "#/$defs/id"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/cli-node"
+      },
+      "minProperties": 1
+    },
+    "cli-node": {
+      "anyOf": [
+        {
+          "type": "object",
+          "required": [
+            "commands"
+          ],
+          "properties": {
+            "help": {
+              "$ref": "#/$defs/single-line"
+            },
+            "links": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/link"
+              },
+              "minItems": 1
+            },
+            "aliases": {
+              "$ref": "#/$defs/ids"
+            },
+            "options": {
+              "type": "object",
+              "propertyNames": {
+                "$ref": "#/$defs/cli-option-name"
+              },
+              "additionalProperties": {
+                "$ref": "#/$defs/cli-option"
+              },
+              "minProperties": 1
+            },
+            "commands": {
+              "$ref": "#/$defs/cli-programs"
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": [],
+          "properties": {
+            "help": {
+              "$ref": "#/$defs/single-line"
+            },
+            "links": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/link"
+              },
+              "minItems": 1
+            },
+            "aliases": {
+              "$ref": "#/$defs/ids"
+            },
+            "options": {
+              "type": "object",
+              "propertyNames": {
+                "$ref": "#/$defs/cli-option-name"
+              },
+              "additionalProperties": {
+                "$ref": "#/$defs/cli-option"
+              },
+              "minProperties": 1
+            },
+            "perform": {
+              "$ref": "#/$defs/target-ref"
+            },
+            "use": {
+              "$ref": "#/$defs/target-ref"
+            },
+            "args": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/cli-arg"
+              },
+              "minItems": 1
+            },
+            "env": {
+              "type": "object",
+              "propertyNames": {
+                "$ref": "#/$defs/cli-env-name"
+              },
+              "additionalProperties": {
+                "$ref": "#/$defs/id"
+              },
+              "minProperties": 1
+            },
+            "stdin": {
+              "type": "object",
+              "required": [
+                "input",
+                "format"
+              ],
+              "properties": {
+                "input": {
+                  "$ref": "#/$defs/id"
+                },
+                "format": {
+                  "$ref": "#/$defs/cli-encoding"
+                }
+              },
+              "additionalProperties": false
+            },
+            "stdout": {
+              "$ref": "#/$defs/cli-output"
+            },
+            "stderr": {
+              "$ref": "#/$defs/cli-output"
+            },
+            "exits": {
+              "$ref": "#/$defs/cli-exits"
+            }
+          },
+          "additionalProperties": false,
+          "allOf": [
+            {
+              "anyOf": [
+                {
+                  "required": [
+                    "perform"
+                  ],
+                  "properties": {
+                    "use": false
+                  }
+                },
+                {
+                  "required": [
+                    "use"
+                  ],
+                  "properties": {
+                    "perform": false
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "cli-arg": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/id"
+        },
+        {
+          "type": "object",
+          "required": [
+            "input",
+            "mode"
+          ],
+          "properties": {
+            "input": {
+              "$ref": "#/$defs/id"
+            },
+            "mode": {
+              "enum": [
+                "variadic",
+                "passthrough"
+              ]
+            }
+          },
+          "additionalProperties": false
+        }
+      ]
+    },
+    "cli-option-name": {
+      "type": "string",
+      "pattern": "^(?:--[a-zA-Z0-9][a-zA-Z0-9_-]*|-[a-zA-Z0-9])$"
+    },
+    "cli-env-name": {
+      "type": "string",
+      "pattern": "^(?:[a-zA-Z_][a-zA-Z0-9_]*)$"
+    },
+    "cli-switches": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/cli-option-name"
+      },
+      "minItems": 1
+    },
+    "cli-option": {
+      "type": "object",
+      "required": [],
+      "properties": {
+        "input": {
+          "$ref": "#/$defs/id"
+        },
+        "type": {
+          "$ref": "#/$defs/type-name"
+        },
+        "required": {
+          "type": "boolean"
+        },
+        "help": {
+          "$ref": "#/$defs/single-line"
+        },
+        "aliases": {
+          "$ref": "#/$defs/cli-switches"
+        },
+        "flag": {
+          "type": "boolean"
+        },
+        "repeat": {
+          "enum": [
+            "append",
+            "last"
+          ]
+        },
+        "env": {
+          "$ref": "#/$defs/cli-env-name"
+        },
+        "default": {},
+        "requires": {
+          "$ref": "#/$defs/cli-switches"
+        },
+        "conflicts": {
+          "$ref": "#/$defs/cli-switches"
+        }
+      },
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "anyOf": [
+            {
+              "required": [
+                "input"
+              ],
+              "properties": {
+                "type": false,
+                "required": false
+              }
+            },
+            {
+              "required": [
+                "type"
+              ],
+              "properties": {
+                "input": false
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "cli-encoding": {
+      "enum": [
+        "text",
+        "json",
+        "jsonl",
+        "bytes"
+      ]
+    },
+    "cli-format": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/cli-encoding"
+        },
+        {
+          "const": "none"
+        }
+      ]
+    },
+    "cli-output": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/cli-format"
+        },
+        {
+          "type": "object",
+          "required": [
+            "by",
+            "formats"
+          ],
+          "properties": {
+            "by": {
+              "$ref": "#/$defs/cli-option-name"
+            },
+            "formats": {
+              "type": "object",
+              "propertyNames": {
+                "$ref": "#/$defs/id"
+              },
+              "additionalProperties": {
+                "$ref": "#/$defs/cli-format"
+              },
+              "minProperties": 1
+            }
+          },
+          "additionalProperties": false
+        }
+      ]
+    },
+    "cli-code": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 255
+    },
+    "cli-exits": {
+      "type": "object",
+      "required": [],
+      "properties": {
+        "success": {
+          "$ref": "#/$defs/cli-code"
+        },
+        "usage": {
+          "$ref": "#/$defs/cli-code"
+        },
+        "failure": {
+          "$ref": "#/$defs/cli-code"
+        },
+        "interrupted": {
+          "$ref": "#/$defs/cli-code"
+        },
+        "errors": {
+          "type": "object",
+          "propertyNames": {
+            "$ref": "#/$defs/id"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/cli-error"
+          },
+          "minProperties": 1
+        }
+      },
+      "additionalProperties": false
+    },
+    "cli-error": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/cli-code"
+        },
+        {
+          "type": "object",
+          "required": [
+            "code",
+            "stdout"
+          ],
+          "properties": {
+            "code": {
+              "$ref": "#/$defs/cli-code"
+            },
+            "stdout": {
+              "enum": [
+                "payload",
+                "none"
+              ]
+            }
+          },
+          "additionalProperties": false
+        }
+      ]
+    },
     "target": {
       "anyOf": [
         {
@@ -1295,7 +1663,10 @@
       ],
       "properties": {
         "format": {
-          "const": "idle-spec/0.1.1/workspace"
+          "enum": [
+            "idle-spec/0.1.2/workspace",
+            "idle-spec/0.1.1/workspace"
+          ]
         },
         "version": {
           "$ref": "#/$defs/single-line"
@@ -1354,7 +1725,10 @@
       ],
       "properties": {
         "format": {
-          "const": "idle-spec/0.1.1/module"
+          "enum": [
+            "idle-spec/0.1.2/module",
+            "idle-spec/0.1.1/module"
+          ]
         },
         "version": {
           "$ref": "#/$defs/single-line"
@@ -1374,6 +1748,9 @@
         },
         "apis": {
           "$ref": "#/$defs/api-groups"
+        },
+        "cli": {
+          "$ref": "#/$defs/cli-programs"
         },
         "model": {
           "$ref": "#/$defs/model"

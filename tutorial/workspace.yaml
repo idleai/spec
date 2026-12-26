@@ -1,0 +1,5 @@
+format: idle-spec/0.1.2/workspace
+modules:
+  terminal: {file: cli.yaml}
+products:
+  matchday: {file: matchday/main.yaml, modules: [terminal]}

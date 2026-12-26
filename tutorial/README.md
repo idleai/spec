@@ -21,6 +21,7 @@ The European Clubs Cup, teams and match reports are fictional. You can write the
 | [Testing retries](#13-replay-the-correction-over-http) | A lost receipt, a stale write, two refreshes and a broken match link |
 | [Generating the API](#14-generate-the-api-descriptions) | A manual release label, the API surface, OpenAPI 3.1 and Swagger 2.0 |
 | [Linking designs](#16-link-designs-to-behavior) | A live canvas on a feature and saved screenshots on a check |
+| [Adding a terminal](#17-add-an-optional-terminal-interface) | Reuse a query, a flow and a write through one optional module |
 
 Run all commands from the repository root. Work in `my-matchday/` so you can compare your files with the finished [main.yaml](matchday/main.yaml), [model.yaml](matchday/model.yaml) and [web.yaml](matchday/web.yaml).
 
@@ -35,7 +36,7 @@ Ask Marta what she would look for first. “How long have they played, and who�
 The team has sketched the live scores on a shared canvas. Start the feature with Marta’s goal and a link to that sketch. Save this block as **`my-matchday/main.yaml`**.
 
 ```yaml
-format: idle-spec/0.1.1/product
+format: idle-spec/0.1.2/product
 version: "1.0.0"
 product:
   name: Matchday
@@ -149,7 +150,7 @@ The match page needs a way to ask for the current score. Match numbers can repea
 **Replace all of `my-matchday/main.yaml`** with the following. This is the only whole-file replacement. The 67th-minute example will return as a concrete call in section 5.
 
 ```yaml
-format: idle-spec/0.1.1/product
+format: idle-spec/0.1.2/product
 version: "1.0.0"
 product:
   name: Matchday
@@ -1027,7 +1028,7 @@ Publish this revision of the Matchday spec by changing the **top-level** `versio
 
 | Field | Value | What it versions |
 |---|---|---|
-| `format` | `idle-spec/0.1.1/product` | The grammar the compiler reads |
+| `format` | `idle-spec/0.1.2/product` | The grammar the compiler reads |
 | `version` | `"1.1.0"` | Your Matchday spec, including the new reconnect stories |
 | `apis.scores.version` | `"1.0.0"` | The HTTP API that clients use |
 | `score.revision` | `43` | One report about M17 in EC |
@@ -1115,3 +1116,18 @@ cargo run --locked -- check my-matchday
 Try changing the second URL to `v7/match-page.png`. This points to a screenshot under `my-matchday/v7/`. The compiler accepts the relative path and checks its syntax without opening the image. Restore the original URL to match the finished example.
 
 **Checkpoint** — 3 features, 11 flows, 4 actions. The screenshots show the intended behavior. Keep `basis: proposed` until someone verifies what the build displays after reconnecting. [Link syntax](../FORMAT.md#links)
+
+## 17. Add an optional terminal interface
+
+Suppose a fan wants to check the score with `matchday score M17 --output json`. The competition defaults to EC. The [terminal module](cli.yaml) sends the match and competition to the same `readScore` query as the web page. Only the terminal uses the output format.
+
+Compare the finished product alone with the [workspace](workspace.yaml) that selects this module.
+
+```sh
+cargo run --locked -- cli tutorial/matchday
+cargo run --locked -- cli tutorial --product matchday
+```
+
+The first description has an empty `cli` map. In the second, find `cli.matchday.commands.score`. Its `path` gives the two command names. Its `target` shows the role and checks inherited from the query. The `sync` command uses a whole flow, so its result includes the announcement as well as the score.
+
+Now look at `publish`. The feed supplies a score through stdin. Two errors share exit status 4, but only `revision_conflict` promises a typed problem on stdout. The [CLI rules](../FORMAT.md#command-line-interfaces) explain how these mappings are checked. Neither export runs a Matchday program.

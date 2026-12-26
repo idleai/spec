@@ -88,6 +88,7 @@ fn guide_yaml_matches_the_compiler_and_product_examples() -> Result<()> {
     let desk = read_yaml(Path::new(ENTRY))?;
     let main = read_yaml(Path::new("tutorial/matchday/main.yaml"))?;
     let web = read_yaml(Path::new("tutorial/matchday/web.yaml"))?;
+    let terminal = read_yaml(Path::new("tutorial/cli.yaml"))?;
     let compose = read_yaml(Path::new("examples/docker-compose/main.yaml"))?;
     let sources = [
         &desk["features"]["reserve"]["flows"]["book-desk"],
@@ -98,6 +99,7 @@ fn guide_yaml_matches_the_compiler_and_product_examples() -> Result<()> {
         &main,
         &desk,
         &web["flows"]["follow-match"],
+        &terminal["cli"]["matchday"]["commands"],
     ];
     for block in yaml_blocks(include_str!("../FORMAT.md")) {
         let excerpt = parse_yaml(&block)?;

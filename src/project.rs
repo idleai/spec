@@ -143,6 +143,9 @@ impl Spec {
         if !self.apis().obj().is_empty() {
             json_file(&shared, "apis.json", self.apis())?;
         }
+        if !self.cli().obj().is_empty() {
+            json_file(&shared, "cli.json", self.cli())?;
+        }
         json_file(
             &shared,
             "types.schema.json",

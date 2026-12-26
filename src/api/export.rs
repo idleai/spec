@@ -1,4 +1,4 @@
-use super::schemas::{Format, Schemas};
+use crate::schemas::{Format, Schemas};
 use crate::{Fields, Spec};
 use anyhow::{Context, Result, ensure};
 use serde_json::{Value, json};
@@ -9,27 +9,10 @@ impl Spec {
         let mut types = Schemas::new(&self.view["types"], Format::Surface);
         for api in self.apis().obj().values() {
             for op in api["operations"].obj().values() {
-                for input in op["inputs"].obj().values() {
-                    types.typed(&input["type"])?;
-                }
-                for ty in op
-                    .get("result")
-                    .into_iter()
-                    .chain(op["errors"].obj().values())
-                {
-                    if !ty.is_null() {
-                        types.typed(ty)?;
-                    }
-                }
+                types.signature(op)?;
             }
         }
-        let mut surface = json!({"product": self.view["product"]["name"]});
-        if let Some(version) = self.version() {
-            surface["version"] = json!(version);
-        }
-        surface["apis"] = self.apis().clone();
-        surface["$defs"] = types.definitions()?;
-        Ok(surface)
+        types.surface(self, "apis", self.apis())
     }
 
     /// Generate one OpenAPI 3.1 description.

@@ -1,0 +1,42 @@
+format: idle-spec/0.1.2/module
+purpose: Let fans read scores and the feed report updates from a terminal.
+
+cli:
+  matchday:
+    options:
+      --competition: {input: competition, aliases: [-c], env: MATCHDAY_COMPETITION, default: EC}
+      --output: {type: OutputFormat, aliases: [-o], default: human}
+    commands:
+      score:
+        help: Read the latest score for a match.
+        perform: readScore
+        args: [match]
+        stdout: {by: --output, formats: {human: text, json: json}}
+        stderr: text
+        exits:
+          success: 0
+          usage: 2
+          errors: {unknown_match: 3}
+      sync:
+        use: sync-match
+        args: [match]
+        options:
+          --after: {input: seen}
+        stdout: {by: --output, formats: {human: text, json: json}}
+      publish:
+        perform: publishScore
+        args: [match]
+        stdin: {input: score, format: json}
+        stdout: {by: --output, formats: {human: text, json: json}}
+        stderr: text
+        exits:
+          success: 0
+          usage: 2
+          errors:
+            unknown_match: 3
+            stale: 4
+            revision_conflict: {code: 4, stdout: payload}
+
+model:
+  types:
+    OutputFormat: {enum: [human, json]}

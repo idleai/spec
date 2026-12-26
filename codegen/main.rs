@@ -176,19 +176,26 @@ fn main() -> Result<()> {
         );
     }
     let json = schema::generate(&rules)?;
-    // Keep entry dispatch and package writers on the same formats as the validator.
+    // Accept every header in the schema. New package writers use the first one.
+    let mut formats = String::new();
     for (kind, record) in [
         ("PRODUCT", &json),
         ("WORKSPACE", &json["$defs"]["workspace"]),
         ("MODULE", &json["$defs"]["module"]),
     ] {
-        let format = record["properties"]["format"]["const"]
-            .as_str()
-            .with_context(|| format!("Expected a literal format for {kind}"))?;
-        println!("cargo:rustc-env=IDLE_SPEC_{kind}_FORMAT={format}");
+        let headers = record["properties"]["format"]["enum"]
+            .as_array()
+            .with_context(|| format!("Expected literal formats for {kind}"))?
+            .iter()
+            .map(|value| value.as_str().context("Expected a string header"))
+            .collect::<Result<Vec<_>>>()?;
+        formats += &format!(
+            "const {kind}_FORMATS: &[&str] = &{headers:?};\npub const {kind}_FORMAT: &str = {kind}_FORMATS[0];\n"
+        );
     }
     let grammar = swift::generate(&rules)?;
     let out = PathBuf::from(env::var_os("OUT_DIR").context("missing Cargo output directory")?);
+    fs::write(out.join("formats.rs"), formats)?;
     fs::write(
         out.join("spec.schema.json"),
         format!("{}\n", serde_json::to_string_pretty(&json)?),

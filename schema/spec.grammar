@@ -1,8 +1,10 @@
-spec                    → "{" "format:" "idle-spec/0.1.1/product" version? "product:" product features apis? platforms? spec-model? "}"
+spec                    → "{" "format:" spec-format version? "product:" product features apis? cli? platforms? spec-model? "}"
+spec-format             → "idle-spec/0.1.2/product" | "idle-spec/0.1.1/product"
 version                 → "version:" single-line
 feature-entries         → id ":" feature feature-entries?
 features                → "features:" "{" feature-entries "}"
 apis                    → "apis:" api-groups
+cli                     → "cli:" cli-programs
 platform-part-entries   → platform-id ":" platform-part platform-part-entries?
 platforms               → "platforms:" "{" platform-part-entries? "}"
 spec-model              → "model:" model-source
@@ -168,6 +170,72 @@ http-status             → /[1-5][0-9]{2}|default/
 http-response           → "{" "result:" boolean "}"
 http-response           → "{" "error:" id "}"
 
+cli-programs            → "{" cli-node-entries "}"
+cli-node-entries        → id ":" cli-node cli-node-entries?
+
+cli-node                → "{" cli-header "commands:" cli-programs "}"
+cli-node                → "{" cli-header cli-target arg-list? env? stdin? stdout? stderr? exits? "}"
+cli-args                → cli-arg cli-args?
+arg-list                → "args:" "[" cli-args "]"
+id-entries              → cli-env-name ":" id id-entries?
+env                     → "env:" "{" id-entries "}"
+stdin                   → "stdin:" "{" "input:" id "format:" cli-encoding "}"
+stdout                  → "stdout:" cli-output
+stderr                  → "stderr:" cli-output
+exits                   → "exits:" cli-exits
+
+cli-header              → help? link-list? aliases? options?
+help                    → "help:" single-line
+aliases                 → "aliases:" ids
+cli-option-entries      → cli-option-name ":" cli-option cli-option-entries?
+options                 → "options:" "{" cli-option-entries "}"
+
+cli-target              → "perform:" target-ref
+cli-target              → "use:" target-ref
+
+cli-arg                 → id
+cli-arg                 → "{" "input:" id "mode:" cli-arg-mode "}"
+cli-arg-mode            → "variadic" | "passthrough"
+
+cli-option-name         → /--[a-zA-Z0-9][a-zA-Z0-9_-]*|-[a-zA-Z0-9]/
+cli-env-name            → /[a-zA-Z_][a-zA-Z0-9_]*/
+cli-switches            → "[" cli-option-names "]"
+cli-option-names        → cli-option-name cli-option-names?
+
+cli-value               → "input:" id
+cli-value               → "type:" type-name required?
+required                → "required:" boolean
+
+cli-option              → "{" cli-value help? cli-option-aliases? flag? repeat? cli-option-env? default? requires? conflicts? "}"
+cli-option-aliases      → "aliases:" cli-switches
+flag                    → "flag:" boolean
+cli-option-repeat       → "append" | "last"
+repeat                  → "repeat:" cli-option-repeat
+cli-option-env          → "env:" cli-env-name
+default                 → "default:" value
+requires                → "requires:" cli-switches
+conflicts               → "conflicts:" cli-switches
+
+cli-encoding            → "text" | "json" | "jsonl" | "bytes"
+cli-format              → cli-encoding | "none"
+cli-output              → cli-format
+cli-output              → "{" "by:" cli-option-name formats "}"
+cli-format-entries      → id ":" cli-format cli-format-entries?
+formats                 → "formats:" "{" cli-format-entries "}"
+
+cli-code                → 0…255
+cli-exits               → "{" success? usage? cli-exits-failure? interrupted? cli-exits-errors? "}"
+success                 → "success:" cli-code
+usage                   → "usage:" cli-code
+cli-exits-failure       → "failure:" cli-code
+interrupted             → "interrupted:" cli-code
+cli-error-entries       → id ":" cli-error cli-error-entries?
+cli-exits-errors        → "errors:" "{" cli-error-entries "}"
+
+cli-error               → cli-code
+cli-error               → "{" "code:" cli-code "stdout:" cli-error-stdout "}"
+cli-error-stdout        → "payload" | "none"
+
 target                  → input-ref
 target                  → "{" keys "}"
 input-ref-entries       → id ":" input-ref input-ref-entries?
@@ -184,7 +252,8 @@ effect                  → "field:" id "add:" input-ref
 effect                  → "field:" id "remove:" input-ref
 field                   → "field:" id
 
-workspace               → "{" "format:" "idle-spec/0.1.1/workspace" version? modules? products "}"
+workspace               → "{" "format:" workspace-format version? modules? products "}"
+workspace-format        → "idle-spec/0.1.2/workspace" | "idle-spec/0.1.1/workspace"
 modules-item            → "{" "file:" plain-text "}"
 modules-item-entries    → id ":" modules-item modules-item-entries?
 modules                 → "modules:" "{" modules-item-entries "}"
@@ -194,7 +263,8 @@ products                → "products:" "{" member-entries "}"
 member                  → "{" "file:" plain-text member-modules? "}"
 member-modules          → "modules:" ids
 
-module                  → "{" "format:" "idle-spec/0.1.1/module" version? purpose? features? apis? model-field? "}"
+module                  → "{" "format:" module-format version? purpose? features? apis? cli? model-field? "}"
+module-format           → "idle-spec/0.1.2/module" | "idle-spec/0.1.1/module"
 purpose                 → "purpose:" plain-text
 model-field             → "model:" model
 
@@ -227,8 +297,8 @@ storage                 → "{" resource-list partition? key? storage-keys? rela
 resource-list           → "resources:" "[" id-items? "]"
 partition               → "partition:" plain-text
 key                     → "key:" id
-id-entries              → id ":" ids id-entries?
-storage-keys            → "keys:" "{" id-entries? "}"
+keys-id-entries         → id ":" ids keys-id-entries?
+storage-keys            → "keys:" "{" keys-id-entries? "}"
 relationships           → relationship relationships?
 relationship-list       → "relationships:" "[" relationships? "]"
 

@@ -10,9 +10,11 @@ The required top-level `format` identifies the grammar version and the kind of d
 
 | Document | Header | Example |
 |---|---|---|
-| Product or self-contained export | `format: idle-spec/0.1.1/product` | [Matchday](tutorial/matchday/main.yaml) |
-| Workspace manifest | `format: idle-spec/0.1.1/workspace` | [Five open-source products](examples/open-source.yaml) |
-| Shared module | `format: idle-spec/0.1.1/module` | [Kubernetes label selectors](workspaces/kubernetes/modules/labels.yaml) |
+| Product or self-contained export | `format: idle-spec/0.1.2/product` | [Matchday](tutorial/matchday/main.yaml) |
+| Workspace manifest | `format: idle-spec/0.1.2/workspace` | [Matchday workspace](tutorial/workspace.yaml) |
+| Shared module | `format: idle-spec/0.1.2/module` | [Matchday terminal](tutorial/cli.yaml) |
+
+The 0.1.2 compiler also accepts the three corresponding `idle-spec/0.1.1/…` headers. You can upgrade files independently. Portable exports keep the product's header. Use 0.1.2 for new files and upgrade your validator before adding `cli`.
 
 An optional top-level `version` is the author's release label for that spec. Use a nonblank, single-line string such as `"1.4.0-rc.2"` or `"2026.12"`. Quote numeric labels. The compiler preserves the exact string. Each product owns its version independently of the workspace, its modules and the optional integer `product.revision`.
 
@@ -22,11 +24,12 @@ Model and platform files inherit the product format. With `model: {file: model.y
 
 | In `main.yaml` | What to write |
 |---|---|
-| `format` | `idle-spec/0.1.1/product` |
+| `format` | `idle-spec/0.1.2/product` |
 | `version` | Optional release label for the spec. |
 | `product` | A `name`, a `purpose` and at least one role in `roles`. |
 | `features` | At least one feature. Each needs a `goal` and at least one of `flows`, `uses` or [`links`](#links). |
 | `apis` | Optional [shared HTTP operations and API versions](#api-operations). |
+| `cli` | Optional [command-line interfaces](#command-line-interfaces) keyed by executable name. |
 | `model` | Optional [types, action templates, storage, services, context, sources and notes](#shared-model), inline or in a file. |
 | `platforms` | Optional [screen and navigation mappings](#platform-mapping) for each platform. |
 
@@ -154,7 +157,7 @@ Use forward slashes and encode spaces as `%20`. A relative link needs a path. It
 
 The compiler checks link syntax offline without opening targets or verifying line numbers. It preserves paths as written when merging modules and exporting products. If you move a declaration, update its relative paths. The package boundary for `file` imports still applies.
 
-The product, feature, flow, structured step or check, action and change all accept `links`. On a platform you can link the platform itself, a trace, screen, region, control, inspection or binding.
+The product, feature, flow, structured step or check, action and change all accept `links`. So do CLI programs, groups and commands. On a platform you can link the platform itself, a trace, screen, region, control, inspection or binding.
 
 For reproducible coverage, use a `code` URL pinned to a Git commit and an inclusive line range. The reconciler skips relative links because they carry no revision. A check with `basis: documented` still needs a supporting entry in `model.sources` with an HTTP or HTTPS URL. [Coverage rules](crates/reconciler/README.md#count-product-and-workspace-links)
 
@@ -176,7 +179,7 @@ open:
 
 An action, flow or action template declares `inputs` as names and types. The declaration determines which callers must supply a value.
 
-| Declaration | `perform` or `use` step | Screen binding | HTTP request |
+| Declaration | `perform` or `use` step | Screen binding | HTTP request or CLI command |
 |---|---|---|---|
 | `match: MatchId` | May omit in a partial story | Required | Required |
 | `match: {type: MatchId, required: true}` | Required | Required | Required |
@@ -342,17 +345,76 @@ OpenAPI uses JSON Schema and local `#/components/schemas/` references. Swagger u
 
 In Rust, use `Spec::apis()` for the index, `Spec::api_surface()` for a standalone surface and `Spec::openapi(group)` or `Spec::swagger(group)` for a description. `Spec::state()` preserves the authored placement. `Spec::project()` writes the index to `shared/apis.json` when the product declares APIs.
 
+## Command-line interfaces
+
+Put `cli` on a product or module. Omit it entirely for a library or product with no terminal interface. Each key names one executable. A standalone tool can be as small as `cli: {report: {use: show-report}}` for a flow with no required inputs. You can describe a single path in a larger program and add more later.
+
+An executable or subcommand has exactly one of three fields. Use `commands` for a group of named subcommands, `perform` for an action or `use` for a flow. Groups can nest. Runnable commands keep their target's roles, checks, service, inputs, exported result and declared errors. Both queries and state-changing commands can appear in a CLI. No screen or extra role is required.
+
+In [Matchday's terminal module](tutorial/cli.yaml), `matchday score M17 --output json` calls the same query as the match page. The following entry lives under `cli.matchday.commands`. It inherits `--competition` and `--output` from the executable.
+
+```yaml
+score:
+  help: Read the latest score for a match.
+  perform: readScore
+  args: [match]
+  stdout: {by: --output, formats: {human: text, json: json}}
+  stderr: text
+  exits:
+    success: 0
+    usage: 2
+    errors: {unknown_match: 3}
+```
+
+### Arguments and options
+
+Bind each required target input exactly once. Optional inputs may be left out. Only `required: false` on a target input makes the binding optional. A default on a bound option can supply a required value when the caller omits the option.
+
+| Field | Meaning |
+|---|---|
+| `args: [source, destination]` | Positional input IDs, required before optional. |
+| `args: [{input: files, mode: variadic}]` | Collect the remaining values in an array. Only the last argument can do this. |
+| `args: [task, {input: argv, mode: passthrough}]` | Keep tokens after a literal `--` in a final string array. Otherwise `--` ends option parsing. |
+| `options` | Exact spellings such as `--competition` and `-c`. Each option has one `input` or one `type`. |
+| `--competition: {input: competition, aliases: [-c]}` | Derive the type from the target. A shared option needs a compatible input of the same type on every descendant. |
+| `--output: {type: OutputFormat, default: human}` | A terminal setting uses a named model type and supplies no target argument. Only this form accepts a local `required` flag. |
+| `--quiet: {input: quiet, flag: true, default: false}` | A switch supplies true when present. Use a boolean type. |
+| `repeat: append` or `repeat: last` | Collect values into an array or keep the last value. |
+| `env: {REPORT_NAME: name}` | On a runnable command, map an environment variable directly to an input. |
+| `stdin: {input: score, format: json}` | Map standard input to a single target parameter. |
+
+An option can declare an environment fallback such as `env: MATCHDAY_COMPETITION`. An explicit option wins over the environment, which wins over the typed `default`. A missing required value is a usage error. `requires` and `conflicts` list canonical option names and apply to explicitly supplied options after resolving aliases. Defaults do not trigger these rules.
+
+Use `help` and `aliases` on a program, group, command or option. Names and aliases must be distinct among siblings. An inherited option can appear before or after a child name. A descendant cannot shadow its spelling or aliases.
+
+### Streams and outcomes
+
+Input and output formats are `text`, `json`, `jsonl` and `bytes`. For `stdout` or `stderr`, use a format directly, `none` for silence, or a map with `by` and `formats`. The latter must map every value of the named option's string enum exactly once. JSON and JSONL on stdout need an exported result. Use checks for ordering, interruption or partial writes.
+
+The optional `exits` map accepts integer statuses from 0 through 255. Use `success`, `usage`, `failure` and `interrupted` for process outcomes. Under `errors`, name a target error and supply a status, or specify `{code: 4, stdout: payload}` to write its typed payload. Use `stdout: none` for silence on that error. Different outcomes can share a status. Omitting a stream or outcome leaves its behavior unspecified.
+
+### Validation and export
+
+```sh
+cargo run --locked -- check tutorial
+cargo run --locked -- cli tutorial --product matchday -o cli.json
+```
+
+`spec check` validates declarations offline. It never launches the described programs, expands shell expressions or reads the caller's environment or stdin. Use a [separate module](tutorial/workspace.yaml) to select the CLI independently of shared behavior. A module may contain just `format` and `cli`. Each executable has one owner per assembled product.
+
+`spec cli` exports the product name, optional version, command tree and reachable schemas in `$defs`. A runnable command includes its canonical `path`, effective options, resolved `target` and signature. In Rust, `Spec::cli()` returns the index and `Spec::cli_surface()` returns the standalone description. The indexed flow or action lists its command paths under `cli`. `Spec::state()` retains the source mappings without derived fields. With no declarations the export has an empty `cli` map, and `Spec::project()` omits `shared/cli.json`.
+
 ## Workspaces and modules
 
 A [workspace](workspaces/kubernetes/workspace.yaml) groups products that live in the same repository. Use it when multiple products share behavior or a model, or when a single product needs to split features across files. Standalone products can continue to use just `main.yaml`.
 
 | Declaration | Meaning |
 |---|---|
-| `format: idle-spec/0.1.1/workspace` | A manifest, conventionally `workspace.yaml` |
+| `format: idle-spec/0.1.2/workspace` | A manifest, conventionally `workspace.yaml` |
 | `modules.<id>.file` | A relative path to a reusable [module](workspaces/kubernetes/modules/labels.yaml) |
 | `products.<id>.file` | A relative path to a [product entry](workspaces/kubernetes/kubectl/main.yaml) |
 | `products.<id>.modules` | An optional ordered list of distinct module IDs used by this product |
-| `format: idle-spec/0.1.1/module` | A file containing one or more of `features`, `apis` and inline `model` |
+| `format: idle-spec/0.1.2/module` | A file containing one or more of `features`, `apis`, `cli` and inline `model` |
 
 An optional top-level `purpose` in a module file explains what the module contributes. Use nonblank text, which can span several lines. For example, the [labels module](workspaces/kubernetes/modules/labels.yaml) describes why kubectl and the API server share a parser. In Rust, `Workspace::module_purpose(id)` returns this text. Each compiled product keeps its own `product.purpose`.
 
@@ -362,7 +424,7 @@ The compiler adds the selected declarations to each product before checking refe
 
 To show which module declares a flow or action, write `module@id`. For example, [kubectl](workspaces/kubernetes/kubectl/main.yaml) writes `use: labels@parse-label-selector` and `perform: labels@parseLabels`. The [API server](workspaces/kubernetes/apiserver/main.yaml) calls the same declarations with `use: parse-label-selector` and `perform: parseLabels`. The prefix must match a module ID selected by the product, and that module must declare the named flow or action.
 
-Both forms work in steps, feature `uses` lists, API operation targets, platform `implements` keys and screen binding `action` fields. Keep declaration IDs and references to product-local flows and actions unqualified. The compiler resolves both spellings to the same ID in indexes and portable exports. Listing both spellings of one flow in a single `uses` or `implements` is a duplicate.
+Both forms work in steps, feature `uses` lists, API and CLI targets, platform `implements` keys and screen binding `action` fields. Keep declaration IDs and references to product-local flows and actions unqualified. The compiler resolves both spellings to the same ID in indexes and portable exports. Listing both spellings of one flow in a single `uses` or `implements` is a duplicate.
 
 IDs stay local to the resulting product. Two products may each declare a check named `parse-failure`. Two modules selected by the same product must have distinct names within each declaration group, including type names and top-level note keys. Shared storage resources, per-resource keys and relationships are combined. Conflicting global keys or partitions fail validation. Give each declaration one owner and use a dotted ID such as `labels.parse` if needed.
 

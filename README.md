@@ -1,6 +1,6 @@
 # spec
 
-[![Version 0.1.1](https://img.shields.io/badge/version-0.1.1-blue)](FORMAT.md#format-version) ![Preview](https://img.shields.io/badge/preview-red)
+[![Version 0.1.2](https://img.shields.io/badge/version-0.1.2-blue)](FORMAT.md#format-version) ![Preview](https://img.shields.io/badge/preview-red)
 
 `idle-spec` is a structured spec format (`.yaml`). Its hope is to replace our agents littering markdown for specifications and inflate derived structure such as base project scaffolds and API surfaces. Skim over [schema/spec.cddl](schema/spec.cddl) and read through the [tutorial/README.md](tutorial/README.md)
 
@@ -23,6 +23,17 @@ cargo run --locked -- check examples
 ```
 
 For a product with screens, follow the [Matchday web journey](tutorial/matchday/web.yaml) or check the [Daydesk web and iOS fixture](tests/fixtures/desk-booking/main.yaml) with `cargo run --locked -- check tests/fixtures/desk-booking`.
+
+### Command-line interfaces
+
+An optional [`cli` section](FORMAT.md#command-line-interfaces) in a product or module connects terminal commands to flows and actions. The [Matchday workspace](tutorial/workspace.yaml) adds a [terminal module](tutorial/cli.yaml) to the existing product. Check the bindings and export the command tree, input types and outcomes as JSON.
+
+```sh
+cargo run --locked -- check tutorial
+cargo run --locked -- cli tutorial --product matchday
+```
+
+Version 0.1.2 also reads 0.1.1 products, modules and workspaces. Existing documents need no migration.
 
 ### Examples
 
