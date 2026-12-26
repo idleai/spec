@@ -2,7 +2,9 @@ mod driver;
 mod explore;
 mod model;
 mod package;
+mod split;
 mod task;
+mod task_file;
 #[cfg(test)]
 mod tests;
 mod visual;
@@ -10,7 +12,7 @@ mod visual;
 use anyhow::{Context, Result, ensure};
 use clap::{Args, Parser};
 use driver::Driver;
-use model::{Effort, Inference};
+use model::{Effort, Inference, Model};
 use serde_json::Value;
 use spec::Spec;
 use std::{
@@ -22,6 +24,8 @@ use std::{
 #[derive(Parser)]
 #[command(version, about)]
 enum Cli {
+    /// Validate a web task offline without a model, driver or archive.
+    CheckTask(CheckTask),
     /// Open a fresh Chromium context and explore one origin.
     Web {
         #[command(flatten)]
@@ -34,6 +38,14 @@ enum Cli {
         /// Pause for manual login in the temporary browser before inspecting any UI.
         #[arg(long)]
         sign_in: bool,
+        /// Exchange driver JSON Lines with a parent-owned browser fixture.
+        #[arg(long, conflicts_with_all = ["sign_in", "headed"])]
+        driver_stdio: bool,
+        #[arg(long, value_enum, default_value = "inference")]
+        planner: Planner,
+        /// Emit main.yaml, model.yaml and web.yaml for a simple modular seed.
+        #[arg(long)]
+        split_web: bool,
     },
     /// Drive an installed app with Explorer on a paired iPhone or iPad.
     Ios {
@@ -55,6 +67,9 @@ enum Cli {
         /// The same input product used for reconciliation.
         #[arg(long)]
         seed: Option<PathBuf>,
+        /// Verify the modular output selected when recording.
+        #[arg(long)]
+        split_web: bool,
     },
     /// Combine recorded visual journeys in a new offline review folder.
     Review {
@@ -68,6 +83,88 @@ enum Cli {
         #[arg(long)]
         out: PathBuf,
     },
+}
+
+#[derive(Clone, Copy, clap::ValueEnum)]
+enum Planner {
+    Inference,
+    SingleChoice,
+    Ordered,
+    Discover,
+}
+
+impl Planner {
+    fn id(self) -> &'static str {
+        match self {
+            Self::Inference => "inference",
+            Self::SingleChoice => "single-choice",
+            Self::Ordered => "ordered",
+            Self::Discover => "discover",
+        }
+    }
+}
+
+#[derive(Args)]
+struct CheckTask {
+    task: PathBuf,
+    #[arg(long)]
+    seed: Option<PathBuf>,
+    #[arg(long, value_enum, default_value = "inference")]
+    planner: Planner,
+    #[arg(long, default_value_t = 12, value_parser = clap::value_parser!(u8).range(1..=64))]
+    max_steps: u8,
+    #[arg(long, default_value_t = 16, value_parser = clap::value_parser!(u8).range(1..=128))]
+    max_requests: u8,
+}
+
+struct Preparation<'a> {
+    task: &'a Path,
+    seed: Option<&'a Path>,
+    platform: task::Platform,
+    planner: Planner,
+    max_steps: u8,
+    max_requests: u8,
+    base_url: Option<&'a str>,
+    model: Option<&'a str>,
+    reasoning_effort: Option<Effort>,
+}
+
+struct Prepared {
+    task: task::Task,
+    seed: Option<Value>,
+    settings: explore::Settings,
+}
+
+impl CheckTask {
+    fn preparation(&self) -> Preparation<'_> {
+        Preparation {
+            task: &self.task,
+            seed: self.seed.as_deref(),
+            platform: task::Platform::Web,
+            planner: self.planner,
+            max_steps: self.max_steps,
+            max_requests: self.max_requests,
+            base_url: None,
+            model: None,
+            reasoning_effort: None,
+        }
+    }
+}
+
+enum PlannerModel {
+    Inference(Inference),
+    SingleChoice(model::SingleChoice),
+    Discover(model::Discover),
+}
+
+impl Model for PlannerModel {
+    fn complete(&mut self, request: &Value) -> Result<model::Answer> {
+        match self {
+            Self::Inference(model) => model.complete(request),
+            Self::SingleChoice(model) => model.complete(request),
+            Self::Discover(model) => model.complete(request),
+        }
+    }
 }
 
 #[derive(Args)]
@@ -86,10 +183,10 @@ struct Run {
     /// Local OpenAI-compatible base URL, including /v1.
     #[arg(long)]
     base_url: Option<String>,
-    #[arg(long, default_value = "deepseek-v4-flash")]
-    model: String,
-    #[arg(long, value_enum, default_value = "disabled")]
-    reasoning_effort: Effort,
+    #[arg(long)]
+    model: Option<String>,
+    #[arg(long, value_enum)]
+    reasoning_effort: Option<Effort>,
     /// Maximum number of actions, including waits.
     #[arg(long, default_value_t = 12, value_parser = clap::value_parser!(u8).range(1..=64))]
     max_steps: u8,
@@ -111,32 +208,128 @@ fn seed(path: Option<&Path>) -> Result<Option<Value>> {
 }
 
 fn read_task(path: &Path) -> Result<task::Task> {
-    serde_json::from_value(spec::read_yaml(path)?).context("Invalid task")
+    let value = spec::read_yaml(path)?;
+    ensure!(
+        value.get("plan").is_none(),
+        "Embedded plan is not supported in live task YAML; move it to the sibling .plan.json file and use --planner ordered"
+    );
+    serde_json::from_value(value).context("Invalid task")
+}
+
+impl Preparation<'_> {
+    fn prepare(self) -> Result<Prepared> {
+        let mut task = read_task(self.task)?;
+        if matches!(self.planner, Planner::Ordered) {
+            task.plan = Some(task_file::ordered_plan(self.task)?);
+        }
+        let seed = seed(self.seed)?;
+        task.check(self.platform, seed.as_ref())?;
+        let ordered = matches!(self.planner, Planner::Ordered);
+        let discover = matches!(self.planner, Planner::Discover);
+        ensure!(
+            ordered == task.plan.is_some(),
+            "Only ordered planner accepts and requires a plan"
+        );
+        let local = matches!(
+            self.planner,
+            Planner::SingleChoice | Planner::Ordered | Planner::Discover
+        );
+        if local {
+            ensure!(
+                self.base_url.is_none() && self.model.is_none() && self.reasoning_effort.is_none(),
+                "Local planners do not accept inference options"
+            );
+            ensure!(
+                discover || (task.goal.is_some() && task.expect.is_some()),
+                "Single-choice planner requires goal and expect"
+            );
+        }
+        let settings = explore::Settings {
+            policy: if discover {
+                explore::Policy::V5
+            } else if ordered {
+                explore::Policy::V4
+            } else {
+                explore::Policy::CURRENT
+            },
+            platform: self.platform,
+            model: if discover {
+                "discover".into()
+            } else if ordered {
+                "ordered".into()
+            } else if local {
+                "single-choice".into()
+            } else {
+                self.model.unwrap_or("deepseek-v4-flash").to_owned()
+            },
+            effort: self.reasoning_effort.unwrap_or(Effort::Disabled),
+            max_steps: if discover {
+                self.max_steps.min(8)
+            } else {
+                self.max_steps
+            },
+            max_requests: if discover {
+                self.max_requests.min(10)
+            } else {
+                self.max_requests
+            },
+        };
+        settings.check_task(&task)?;
+        Ok(Prepared {
+            task,
+            seed,
+            settings,
+        })
+    }
 }
 
 impl Run {
+    fn preparation(&self, platform: task::Platform, planner: Planner) -> Preparation<'_> {
+        Preparation {
+            task: &self.task,
+            seed: self.seed.as_deref(),
+            platform,
+            planner,
+            max_steps: self.max_steps,
+            max_requests: self.max_requests,
+            base_url: self.base_url.as_deref(),
+            model: self.model.as_deref(),
+            reasoning_effort: self.reasoning_effort,
+        }
+    }
+
     fn execute(
         self,
         platform: task::Platform,
+        planner: Planner,
+        protocol: bool,
+        split_web: bool,
         open: impl FnOnce(&task::Task) -> Result<Box<dyn Driver>>,
     ) -> Result<u8> {
         ensure!(
             !self.out.try_exists()?,
             "Choose a new output directory to preserve previous runs"
         );
-        let mut task = read_task(&self.task)?;
-        let seed = seed(self.seed.as_deref())?;
-        task.check(platform, seed.as_ref())?;
-        let settings = explore::Settings {
-            policy: explore::Policy::CURRENT,
-            platform,
-            model: self.model,
-            effort: self.reasoning_effort,
-            max_steps: self.max_steps,
-            max_requests: self.max_requests,
+        if split_web {
+            split::validate(self.seed.as_deref(), &self.out, false)?;
+        }
+        let Prepared {
+            mut task,
+            seed,
+            settings,
+        } = self.preparation(platform, planner).prepare()?;
+        let discover = matches!(planner, Planner::Discover);
+        let local = matches!(
+            planner,
+            Planner::SingleChoice | Planner::Ordered | Planner::Discover
+        );
+        let mut inference = if discover {
+            PlannerModel::Discover(model::Discover)
+        } else if local {
+            PlannerModel::SingleChoice(model::SingleChoice)
+        } else {
+            PlannerModel::Inference(Inference::new(self.base_url)?)
         };
-        settings.check()?;
-        let mut inference = Inference::new(self.base_url)?;
         let inputs = task.take_inputs();
         let mut driver = open(&task)?;
         let mut live = driver::Live::new(&mut *driver, inputs);
@@ -147,32 +340,64 @@ impl Run {
         run.screenshots = live.frames(&run.visits)?;
         driver.finish()?;
         drop(driver);
-        package::publish(&self.out, seed.as_ref(), self.seed.as_deref(), &run, false)
+        package::publish_output(
+            &self.out,
+            seed.as_ref(),
+            self.seed.as_deref(),
+            &run,
+            false,
+            protocol,
+            split_web,
+        )
     }
 }
 
 fn main() -> Result<ExitCode> {
     let status = match Cli::parse() {
+        Cli::CheckTask(check) => {
+            check
+                .preparation()
+                .prepare()
+                .map_err(|_| anyhow::anyhow!("Task validation failed"))?;
+            println!("Task valid: platform=web planner={}", check.planner.id());
+            0
+        }
         Cli::Web {
             run,
             url,
             headed,
             sign_in,
+            driver_stdio,
+            planner,
+            split_web,
         } => {
             let screenshots = run.screenshots;
-            run.execute(task::Platform::Web, |task| {
-                Ok(Box::new(driver::Web::open(
-                    &url,
-                    headed,
-                    sign_in,
-                    task,
-                    screenshots,
-                )?))
-            })?
+            run.execute(
+                task::Platform::Web,
+                planner,
+                driver_stdio,
+                split_web,
+                |task| {
+                    if driver_stdio {
+                        return Ok(Box::new(driver::Web::stdio(&url, task, screenshots)?));
+                    }
+                    Ok(Box::new(driver::Web::open(
+                        &url,
+                        headed,
+                        sign_in,
+                        task,
+                        screenshots,
+                    )?))
+                },
+            )?
         }
-        Cli::Ios { run, device } => run.execute(task::Platform::Ios, |task| {
-            Ok(Box::new(driver::Ios::open(&device, Some(task))?))
-        })?,
+        Cli::Ios { run, device } => run.execute(
+            task::Platform::Ios,
+            Planner::Inference,
+            false,
+            false,
+            |task| Ok(Box::new(driver::Ios::open(&device, Some(task))?)),
+        )?,
         Cli::InspectIos { device, task } => {
             let mut task = task.as_deref().map(read_task).transpose()?;
             if let Some(task) = &task {
@@ -189,11 +414,26 @@ fn main() -> Result<ExitCode> {
             println!("{}", serde_json::to_string_pretty(&nodes)?);
             0
         }
-        Cli::Verify { out, seed: source } => {
+        Cli::Verify {
+            out,
+            seed: source,
+            split_web,
+        } => {
+            if split_web {
+                split::validate(source.as_deref(), &out, true)?;
+            }
             let saved = serde_json::from_slice(&fs::read(out.join("run.json"))?)?;
             let seed = seed(source.as_deref())?;
             let run = explore::verify(saved, seed.as_ref())?;
-            package::publish(&out, seed.as_ref(), source.as_deref(), &run, true)?
+            package::publish_output(
+                &out,
+                seed.as_ref(),
+                source.as_deref(),
+                &run,
+                true,
+                false,
+                split_web,
+            )?
         }
         Cli::Review {
             archives,

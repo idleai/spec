@@ -11,6 +11,34 @@ cargo build --locked -p spec-explorer
 target/debug/spec-explorer --help
 ```
 
+## Offline task preflight
+
+Validate a web task before starting a live run:
+
+```sh
+target/debug/spec-explorer check-task nested/board.yaml --planner ordered
+target/debug/spec-explorer check-task nested/board.yaml --planner ordered --seed build/board
+target/debug/spec-explorer check-task crates/explorer/examples/explore.yaml
+```
+
+`check-task` shares live web's parser, scope, seed, planner and budget validation.
+The default planner is `inference`; a sibling plan never selects ordered mode automatically.
+Only explicit `--planner ordered` reads `nested/board.plan.json`.
+Use `--planner single-choice` for a goal task or `--planner discover` for an exact-link exploratory task.
+Default budgets are 12 steps and 16 requests; discover applies the same 8/10 cap as live execution.
+Use `--max-steps` (1..64) and `--max-requests` (1..128) for smaller or larger configured bounds as supported by the planner.
+
+A valid task returns exit 0 with `Task valid: platform=web planner=ordered` (or the selected planner).
+Invalid task/seed/plan combinations return nonzero with the fixed diagnostic `Task validation failed`.
+Task contents, labels and input values are not printed.
+The command reads local task, optional seed and ordered sibling files without constructing a model or driver or creating an archive.
+It requires no URL, output path, endpoint, credentials, browser or iOS setup; live-only options are rejected.
+
+Preflight checks static eligibility, including seed ownership and locks, rather than model availability or runtime control visibility and uniqueness.
+It does not validate URLs, split-web export, output freshness, actual navigation, mutations or journey completion.
+Files are read afresh; success does not lock them for a later run.
+Published-parser compatibility remains a separate schema receipt, and `verify` remains the offline check of a captured archive with its original seed.
+
 ## iOS with Explorer
 
 Use Xcode 27, an existing development signing team, a paired device with Developer Mode enabled and an installed app. Unlock the device and finish sign-in yourself. Use its hardware UDID so two phones with the same name cannot be confused. Set `IOS_UDID` and `DEVELOPMENT_TEAM` in your shell.
@@ -122,3 +150,151 @@ The regular tests use scripted observations and model decisions. The optional in
 cargo test --locked -p spec-explorer
 cargo test --locked -p spec-explorer -- --include-ignored
 ```
+
+## Parent-owned web fixtures
+
+A local fixture can retain ownership of its browser page and exchange the existing web driver protocol with Explorer over UTF-8 JSON Lines:
+
+```sh
+target/debug/spec-explorer web task.yaml --url http://127.0.0.1:8765/ \
+  --driver-stdio --planner single-choice --out /tmp/new-explorer-run
+```
+
+With `--driver-stdio`, stdout contains only requests and stdin accepts one reply per request.
+Flush each reply; package summaries and viewer paths go to stderr.
+The fixture must drain stderr concurrently, bound request size and run duration, and terminate/reap Explorer on timeout or protocol violation.
+The fixture owns browser cleanup; Explorer sends no browser-close operation.
+This option conflicts with `--headed` and `--sign-in` and retains credential-free HTTP(S) URL validation.
+Default Node/Playwright behavior is unchanged when the option is omitted.
+
+The request operations are `open`, `observe`, `perform`, `reveal`, and optional `screenshot`.
+An `open` request includes `url`, `headed:false`, `signIn:false`, task `allow` and `observe` scopes, and the requested `screenshots` flag.
+A successful reply is `{"ok":true}`; `observe` adds actual DOM-backed `nodes` containing `role`, `label`, and optional `states`.
+A `perform` request carries a `node` and null or string `input`; `reveal` carries a node and must only scroll.
+Screenshot replies retain the existing `picture` envelope with base64 `png` and `points`.
+Unsupported requests or rejected checks must return `{"ok":false}` without exception text or private page data.
+Responses must end in a newline and fit the existing bounded web response limits (4,000,001 bytes for nonimage messages).
+EOF, invalid JSON, oversized responses and failed replies terminate the run without browser fallback.
+
+The fixture is trusted local code and must independently enforce the agreed scope, origin, exact unique accessible names, freshness, visibility, enabled state, and field/input restrictions.
+Rust Live checks remain enabled as a second policy boundary.
+Use scoped safe test data and disable screenshots unless the fixture can return properly masked images.
+Archive replay proves internal consistency rather than independently proving the fixture's observations.
+
+The default planner remains inference.
+`--planner single-choice` requires both task `goal` and exact `expect`, rejects explicit `--base-url`, `--model`, and `--reasoning-effort`, and never constructs the inference client or reads its configuration.
+It accepts exactly one eligible click/fill choice and fails closed on ambiguity.
+Normal action/request budgets and observation-based completion still apply.
+Archives record `single-choice`, zero token counts and exact request hashes; `verify` replays them offline with the existing tamper checks.
+
+## Modular web output
+
+Use `--split-web` to preserve a simple web package as three files in a fresh output directory:
+
+```sh
+target/debug/spec-explorer web task.yaml --url http://127.0.0.1:8765/ \
+  --seed /path/to/product/main.yaml --split-web --out /tmp/new-modular-run
+target/debug/spec-explorer verify /tmp/new-modular-run \
+  --seed /path/to/product/main.yaml --split-web
+```
+
+The seed must use sibling `model: {file: model.yaml}` and `platforms.web.file: web.yaml`, with web as its only platform. Inline/file hybrids, alternative filenames, nested references and symlinked seed files are rejected. The output must be outside the seed directory and cannot follow symlinks. Verification also rejects symlinks anywhere inside the archive. Keep the original seed unchanged for replay; both commands require `--split-web`. Existing output and verification remain inline unless selected explicitly.
+
+The generated `main.yaml`, `model.yaml` and `web.yaml` must resolve to exactly the reconciled product state, including authored checks, types and platform metadata. The seed is never edited. Existing content-addressed observations are retained. When reconciliation has no product, none of the three product files is emitted. An incomplete seeded journey retains the original seed product, following the existing publication policy. Generated observations still need human review before adoption into an authored package.
+
+Split reports add `artifact_format: split-web-v1` and `artifact_sha256` for the three files. Their `package_sha256` hashes files in fixed order `main.yaml`, `model.yaml`, `web.yaml`: for each file concatenate its filename length as an unsigned 64-bit big-endian integer, filename UTF-8 bytes, file byte length in the same integer format, and exact file bytes. Inline reports retain the original hash of `main.yaml` bytes. Offline verification checks every generated file and the report byte for byte; changing any file, the seed or the selected output mode fails verification.
+
+### Ordered read-only journeys
+
+Use `web task.yaml --url http://127.0.0.1:8765/ --planner ordered --out archive` for a reviewed sequence without inference.
+The ordered planner supports `--driver-stdio` and `--split-web` with the same driver and seed contracts as single-choice.
+Do not pass inference options (`--base-url`, `--model`, or `--reasoning-effort`).
+
+```yaml
+product: Board
+role: member
+feature: tasks
+flow: inspect-panel
+goal: Open the panel through the list.
+expect: {role: dialog, label: Panel}
+allow:
+  link: [List]
+  button: [Open]
+observe:
+  heading: [List]
+  dialog: [Panel]
+```
+
+Save the reviewed sequence next to `task.yaml` as `task.plan.json`:
+
+```json
+[
+  {
+    "action": {"role": "link", "label": "List"},
+    "after": {"role": "heading", "label": "List"}
+  },
+  {
+    "action": {"role": "button", "label": "Open"},
+    "after": {"role": "dialog", "label": "Panel"}
+  }
+]
+```
+
+Only explicit `--planner ordered` reads the exact sibling derived with `with_extension("plan.json")`.
+For example, `nested/board.yaml` uses `nested/board.plan.json`.
+Other planners and `inspect-ios` ignore the sibling entirely, including malformed or unreadable files.
+All live task YAML rejects an embedded `plan` key, including null, with a migration diagnostic directing it to the sibling.
+The JSON must be a complete UTF-8 array of objects, with object actions/results, no duplicate or unknown fields, and at most 256 KiB.
+Missing or nonregular files, trailing content, comments and invalid plans fail before driver startup.
+The file is read once into the run; it grants no additional task scope.
+
+A plan contains 1..64 distinct exact button/link actions, each explicitly allowed, with an in-scope `after` condition.
+The last `after` must equal `expect`; `goal` and `expect` are required.
+Inputs, action state predicates, iOS aliases, wildcard scopes and unknown plan fields are rejected.
+The entire plan must fit both configured action and request budgets before the driver opens.
+The sibling only applies to ordered mode; its presence never selects that planner.
+
+Only the next action enters the decision menu; persistent earlier and future controls remain in the actual observation.
+The next control must be unique and enabled, and each click must be followed by exactly one matching result identity satisfying its condition.
+A missing result fails without retrying the click.
+Freshness-only visits do not complete steps.
+An initially visible terminal result stops without a click or acceptance, and an early result cannot match until every step completes with an attributed terminal fact.
+
+Ordered archives record policy `v4`, model `ordered`, disabled effort and zero inference tokens.
+Their request hashes include the plan and completed progress.
+Offline `verify` reconstructs progress and validates the sequence, intermediate evidence and deterministic replies.
+The full plan remains embedded in `run.json`; verify never needs the original YAML or sibling, and older V4 archives retain their hashes.
+Legacy tasks omit `plan` from serialization and keep the V1–V3 replay/request contracts; the default policy remains V3.
+
+### Bounded discovery
+
+Use `web goal.yaml --url http://127.0.0.1:8765/ --planner discover --out archive` for model-free exploration of an exact set of links.
+The filename can be `goal.yaml`, but the task must omit `goal`, `expect` and `plan`:
+
+```yaml
+product: Board
+role: member
+feature: routes
+flow: discovery
+allow:
+  link: [List, Activity]
+observe:
+  heading: [List, Activity]
+```
+
+Discovery rejects inference options, wildcard scopes, non-link actions, inputs and iOS aliases before opening the driver.
+It makes no inference connection and records policy `v5`, model `discover`, disabled effort and zero tokens.
+`--driver-stdio` and `--split-web` use the existing transport and publication contracts.
+Action/request budgets are capped at 8/10 respectively, including the reserved review request; smaller explicit limits remain effective.
+
+The first eligible item in the existing traversal menu wins ties in observed node order.
+The traversal prioritizes newly revealed controls, then untried controls and then known link edges leading back to untried choices.
+YAML authorization order does not set traversal order, and persistent controls remain visible in observations.
+Missing, disabled or ambiguous controls are never eligible.
+
+Review selects the first fact for each of up to eight distinct eligible observed outcomes (role, label and effect), preserving chronology and original fact numbers.
+Titles list distinct complete observed labels; labels that would exceed the short-title bound use a whole-word outcome-count summary instead.
+No changed facts means no publication candidate.
+A budget limit describes partial discovery, never a promise of route coverage or goal completion.
+Offline verify recomputes deterministic navigation and review answers as well as the usual request hashes and evidence.
+V1–V4 retain their request material and serialization, and default inference behavior remains V3.

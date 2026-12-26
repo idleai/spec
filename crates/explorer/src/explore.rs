@@ -19,6 +19,8 @@ pub enum Policy {
     // Keep a pending action eligible for one passive read when the
     // expected result has not appeared and there is no control left.
     V3,
+    V4,
+    V5,
 }
 
 impl Policy {
@@ -46,6 +48,54 @@ pub struct Settings {
 }
 
 impl Settings {
+    pub fn check_task(&self, task: &Task) -> Result<()> {
+        self.check()?;
+        if self.policy == Policy::V5 {
+            task.check_scope()?;
+            ensure!(
+                self.model == "discover" && matches!(self.effort, Effort::Disabled),
+                "V5 requires discover with disabled effort"
+            );
+            ensure!(
+                self.max_steps <= 8 && self.max_requests <= 10,
+                "Discovery budget exceeds 8 steps or 10 requests"
+            );
+            ensure!(
+                task.goal.is_none()
+                    && task.expect.is_none()
+                    && task.plan.is_none()
+                    && task.inputs.is_empty()
+                    && task.ios_occurrence.is_none()
+                    && task.ios_named.is_none(),
+                "Discover requires an exploratory task without inputs, plan or iOS aliases"
+            );
+            ensure!(
+                task.allow.keys().all(|role| role == "link")
+                    && task
+                        .allow
+                        .iter()
+                        .chain(&task.observe)
+                        .all(|(_, labels)| labels.iter().all(|label| !label.contains('*'))),
+                "Discover requires exact allowed links and observation scope"
+            );
+        } else if self.policy == Policy::V4 {
+            task.check_scope()?;
+            let plan = task.plan.as_ref().context("V4 requires an ordered plan")?;
+            ensure!(
+                self.model == "ordered" && matches!(self.effort, Effort::Disabled),
+                "V4 requires ordered planner with disabled effort"
+            );
+            ensure!(
+                plan.len() <= self.max_steps as usize && plan.len() <= self.max_requests as usize,
+                "Plan exceeds action or request budget"
+            );
+        } else {
+            ensure!(task.plan.is_none(), "Ordered plan requires V4");
+            ensure!(self.model != "discover", "Discover requires V5");
+        }
+        Ok(())
+    }
+
     pub fn check(&self) -> Result<()> {
         ensure!(short(&self.model), "Choose a nonempty model name");
         ensure!(
@@ -133,6 +183,20 @@ impl Run {
             "Replay request differs at call {}",
             self.answers.len() + 1
         );
+        if self.settings.policy == Policy::V4 {
+            let expected = model::SingleChoice.complete(&request)?;
+            ensure!(
+                json!(answer) == json!(expected),
+                "Ordered answer must be deterministic with zero tokens"
+            );
+        }
+        if self.settings.policy == Policy::V5 {
+            let expected = model::Discover.complete(&request)?;
+            ensure!(
+                json!(answer) == json!(expected),
+                "Discover answer must be deterministic with zero tokens"
+            );
+        }
         let reply = answer.reply.clone();
         self.answers.push(answer);
         Ok(reply)
@@ -261,6 +325,72 @@ impl Run {
             .collect()
     }
 
+    fn ordered_progress(&self) -> Result<usize> {
+        let plan = self.task.plan.as_ref().context("Missing ordered plan")?;
+        let mut progress = 0;
+        for pair in self.visits.windows(2) {
+            match pair[1].via {
+                Some(Decision::Click { target }) => {
+                    let step = plan.get(progress).context("Action after completed plan")?;
+                    let node = pair[0]
+                        .nodes
+                        .get(target.wrapping_sub(1))
+                        .context("Invalid ordered target")?;
+                    ensure!(
+                        node.role == step.action.role
+                            && node.label == step.action.label
+                            && self.task.permitted(node)
+                            && pair[0]
+                                .nodes
+                                .iter()
+                                .filter(|other| other.matches(node))
+                                .count()
+                                == 1,
+                        "Action violates ordered plan"
+                    );
+                    ensure!(
+                        pair[1]
+                            .nodes
+                            .iter()
+                            .filter(|node| node.role == step.after.role
+                                && node.label == step.after.label)
+                            .count()
+                            == 1
+                            && pair[1].nodes.iter().any(|node| step.after.matches(node)),
+                        "Ordered action result absent"
+                    );
+                    progress += 1;
+                }
+                None | Some(Decision::Wait) => {}
+                _ => anyhow::bail!("Ordered plan permits only clicks"),
+            }
+        }
+        Ok(progress)
+    }
+
+    fn ordered_choices(&self, progress: usize) -> Result<Vec<Decision>> {
+        let step = self
+            .task
+            .plan
+            .as_ref()
+            .unwrap()
+            .get(progress)
+            .context("Plan complete without attributed result")?;
+        let current = &self.visits.last().unwrap().nodes;
+        let targets: Vec<_> = current
+            .iter()
+            .enumerate()
+            .filter(|(_, node)| node.role == step.action.role && node.label == step.action.label)
+            .collect();
+        ensure!(
+            targets.len() == 1 && self.task.permitted(targets[0].1),
+            "Next ordered action must be unique, present and enabled"
+        );
+        Ok(vec![Decision::Click {
+            target: targets[0].0 + 1,
+        }])
+    }
+
     fn choices(&self) -> Vec<Decision> {
         let current = &self.visits.last().unwrap().nodes;
         let choices = self.untried(current);
@@ -353,7 +483,27 @@ impl Run {
                     "The required starting view is absent. No control was activated"
                 );
             }
+            if self.settings.policy == Policy::V4
+                && !self
+                    .visits
+                    .iter()
+                    .any(|visit| visit.via.and_then(Decision::target).is_some())
+                && self
+                    .task
+                    .expect
+                    .as_ref()
+                    .is_some_and(|test| current.iter().any(|node| test.matches(node)))
+            {
+                return Ok("already-visible");
+            }
+            let ordered_progress = if self.settings.policy == Policy::V4 {
+                Some(self.ordered_progress()?)
+            } else {
+                None
+            };
             if let Some(test) = &self.task.expect
+                && ordered_progress
+                    .is_none_or(|progress| progress == self.task.plan.as_ref().unwrap().len())
                 && let Some(i) = current.iter().position(|n| test.matches(n))
             {
                 if self.visits.len() == 1 {
@@ -377,7 +527,11 @@ impl Run {
             if self.visits.len() > self.settings.max_steps as usize {
                 return Ok("step-limit");
             }
-            let choices = self.choices();
+            let choices = if let Some(progress) = ordered_progress {
+                self.ordered_choices(progress)?
+            } else {
+                self.choices()
+            };
             if choices.is_empty()
                 && self.settings.policy.delayed_results()
                 && self.task.expect.is_some()
@@ -414,7 +568,7 @@ impl Run {
                     item
                 })
                 .collect();
-            let body = json!({
+            let mut body = json!({
                 "product":self.task.product,"role":self.task.role,"platform":self.settings.platform,
                 "mode":if self.task.goal.is_some() {"goal"} else {"explore"},
                 "goal":self.task.goal,"expect":self.task.expect,
@@ -422,10 +576,20 @@ impl Run {
                 "remaining_steps":self.settings.max_steps as usize+1-self.visits.len(),
                 "previous_choice_invalid":bad_choice,
             });
+            if let Some(progress) = ordered_progress {
+                body["plan"] = json!(self.task.plan);
+                body["completed_steps"] = json!(progress);
+            }
             let Reply::Decision(action) = self.ask(model, include_str!("navigate.txt"), body)?
             else {
                 anyhow::bail!("Expected one navigation decision")
             };
+            if self.settings.policy == Policy::V4 {
+                ensure!(
+                    choices.contains(&action),
+                    "Ordered planner must choose the next click"
+                );
+            }
             match action {
                 Decision::Stop => return Ok("stopped"),
                 Decision::Wait => {
@@ -454,6 +618,14 @@ impl Run {
         }
     }
 
+    fn eligible_facts(&self) -> Vec<&Fact> {
+        let mut facts: Vec<_> = (1..=self.visits.len())
+            .flat_map(|visit| self.highlights(visit))
+            .collect();
+        facts.sort_by_key(|fact| fact.number);
+        facts
+    }
+
     fn review(&mut self, model: &mut impl Model) -> Result<()> {
         if self.task.expect.is_some()
             || self.facts.is_empty()
@@ -464,8 +636,19 @@ impl Run {
         {
             return Ok(());
         }
-        let body = json!({"product":self.task.product,"role":self.task.role,
+        let mut body = json!({"product":self.task.product,"role":self.task.role,
             "goal":self.task.goal,"history":self.history(),"stop":self.stop});
+        if self.settings.policy == Policy::V5 {
+            body["eligible"] = json!(
+                self.eligible_facts()
+                    .iter()
+                    .map(|fact| {
+                        let node = &self.visits[fact.visit - 1].nodes[fact.node - 1];
+                        json!({"number":fact.number,"role":node.role,"label":node.label,"expect":fact.expect})
+                    })
+                    .collect::<Vec<_>>()
+            );
+        }
         let Reply::Review(review) = self.ask(model, include_str!("review.txt"), body)? else {
             anyhow::bail!("Expected a journey review")
         };
@@ -475,12 +658,9 @@ impl Run {
         let mut selected = review.facts;
         selected.sort_unstable();
         if selected.windows(2).any(|w| w[0] == w[1])
-            || selected.iter().any(|&n| {
-                !self
-                    .facts
-                    .get(n.wrapping_sub(1))
-                    .is_some_and(|f| self.highlights(f.visit).any(|item| item.number == n))
-            })
+            || selected
+                .iter()
+                .any(|n| !self.eligible_facts().iter().any(|fact| fact.number == *n))
         {
             return Ok(());
         }
@@ -496,7 +676,7 @@ pub fn run(
     model: &mut impl Model,
     surface: &mut impl Surface,
 ) -> Result<Run> {
-    settings.check()?;
+    settings.check_task(&task)?;
     ensure!(
         task.inputs.values().all(String::is_empty),
         "Field values must remain with the live driver"

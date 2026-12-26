@@ -35,6 +35,133 @@ pub trait Model {
     fn complete(&mut self, request: &Value) -> Result<Answer>;
 }
 
+/// Selects the sole offered action without inference or endpoint configuration.
+pub struct SingleChoice;
+
+impl Model for SingleChoice {
+    fn complete(&mut self, request: &Value) -> Result<Answer> {
+        let content = request["messages"][1]["content"]
+            .as_str()
+            .context("Expected navigation request")?;
+        let raw = content
+            .strip_suffix("\nReturn only JSON.")
+            .context("Expected navigation request suffix")?;
+        let body: Value = serde_json::from_str(raw).context("Invalid navigation request")?;
+        ensure!(
+            body["mode"] == "goal"
+                && body["goal"]
+                    .as_str()
+                    .is_some_and(|goal| !goal.trim().is_empty())
+                && body["expect"].is_object(),
+            "Single-choice requires a goal and exact expectation"
+        );
+        let choices = body["choices"].as_array().context("Missing choices")?;
+        ensure!(
+            choices.len() == 1,
+            "Single-choice requires exactly one offered action"
+        );
+        let choice = &choices[0];
+        let target = choice["target"]
+            .as_u64()
+            .and_then(|target| usize::try_from(target).ok())
+            .filter(|target| *target > 0)
+            .context("Expected a positive integer target")?;
+        let decision = match choice["action"].as_str() {
+            Some("click") => Decision::Click { target },
+            Some("fill") => Decision::Fill { target },
+            _ => anyhow::bail!("Single-choice requires an offered click or fill"),
+        };
+        Ok(Answer {
+            request_sha256: digest(&serde_json::to_vec(request)?),
+            reply: Reply::Decision(decision),
+            prompt_tokens: 0,
+            completion_tokens: 0,
+            reasoning_tokens: 0,
+        })
+    }
+}
+
+/// Deterministic bounded exploration using the existing traversal menu.
+pub struct Discover;
+
+impl Model for Discover {
+    fn complete(&mut self, request: &Value) -> Result<Answer> {
+        let content = request["messages"][1]["content"]
+            .as_str()
+            .context("Expected planner request")?;
+        let raw = content
+            .strip_suffix("\nReturn only JSON.")
+            .context("Expected planner request suffix")?;
+        let body: Value = serde_json::from_str(raw)?;
+        let reply = if let Some(choices) = body["choices"].as_array() {
+            ensure!(
+                body["mode"] == "explore" && body["goal"].is_null() && body["expect"].is_null(),
+                "Discover requires exploration"
+            );
+            let choice = choices
+                .first()
+                .context("Discover requires an eligible choice")?;
+            ensure!(
+                choice["action"] == "click" && choice["role"] == "link",
+                "Discover permits only links"
+            );
+            let target = choice["target"]
+                .as_u64()
+                .and_then(|target| usize::try_from(target).ok())
+                .filter(|target| *target > 0)
+                .context("Invalid discover target")?;
+            Reply::Decision(Decision::Click { target })
+        } else {
+            let eligible = body["eligible"]
+                .as_array()
+                .context("Missing eligible review facts")?;
+            let mut facts = Vec::new();
+            let mut labels = Vec::new();
+            let mut outcomes = Vec::new();
+            for fact in eligible {
+                let number = fact["number"]
+                    .as_u64()
+                    .and_then(|number| usize::try_from(number).ok())
+                    .filter(|number| *number > 0)
+                    .context("Invalid eligible fact")?;
+                let role = fact["role"].as_str().context("Missing fact role")?;
+                let label = fact["label"].as_str().context("Missing fact label")?;
+                let effect = fact["expect"].as_str().context("Missing fact effect")?;
+                let outcome = (role, label, effect);
+                if facts.contains(&number) || outcomes.contains(&outcome) {
+                    continue;
+                }
+                facts.push(number);
+                outcomes.push(outcome);
+                if !labels.contains(&label) {
+                    labels.push(label);
+                }
+                if facts.len() == 8 {
+                    break;
+                }
+            }
+            let title = format!("Observed {}.", labels.join(", "));
+            let story = if crate::task::short(&title) {
+                title
+            } else {
+                format!("Observed {} distinct outcomes.", facts.len())
+            };
+            Reply::Review(Review {
+                story,
+                reached: !facts.is_empty(),
+                facts,
+            })
+        };
+        Ok(Answer {
+            request_sha256: digest(&serde_json::to_vec(request)?),
+            reply,
+            prompt_tokens: 0,
+            completion_tokens: 0,
+            reasoning_tokens: 0,
+        })
+    }
+}
+
 pub fn digest(bytes: &[u8]) -> String {
     format!("{:x}", Sha256::digest(bytes))
 }

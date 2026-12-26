@@ -308,6 +308,7 @@ fn previous(seed: &Value, base: &Path, dest: &Path, verify: bool) -> Result<()> 
     Ok(())
 }
 
+#[cfg(test)]
 pub fn publish(
     out: &Path,
     seed: Option<&Value>,
@@ -315,12 +316,32 @@ pub fn publish(
     run: &Run,
     verify: bool,
 ) -> Result<u8> {
+    publish_output(out, seed, input, run, verify, false, false)
+}
+
+pub fn publish_output(
+    out: &Path,
+    seed: Option<&Value>,
+    input: Option<&Path>,
+    run: &Run,
+    verify: bool,
+    protocol: bool,
+    split_web: bool,
+) -> Result<u8> {
+    if split_web {
+        crate::split::validate(input, out, verify)?;
+    }
     let observations = json_bytes(&run.visits)?;
     let name = format!("obs-{}", digest(&observations));
     let (doc, status) = reconcile(run, seed, &name)?;
     let partial = matches!(status, "partial" | "drift");
     let archive = json_bytes(run)?;
     let yaml = doc.as_ref().map(serde_yaml_ng::to_string).transpose()?;
+    let split_files = if split_web {
+        doc.as_ref().map(crate::split::files).transpose()?
+    } else {
+        None
+    };
     let actions = run
         .visits
         .iter()
@@ -344,6 +365,14 @@ pub fn publish(
         "completion_tokens":run.answers.iter().map(|a|a.completion_tokens).sum::<u64>(),
         "reasoning_tokens":run.answers.iter().map(|a|a.reasoning_tokens).sum::<u64>()
     });
+    if split_web {
+        report["artifact_format"] = json!("split-web-v1");
+        if let Some(files) = &split_files {
+            let (hash, hashes) = crate::split::hashes(files);
+            report["package_sha256"] = json!(hash);
+            report["artifact_sha256"] = hashes;
+        }
+    }
     if !run.screenshots.is_empty() {
         report["screenshots"] = json!(run.screenshots.iter().filter(|f| f.saved()).count());
     }
@@ -390,33 +419,66 @@ pub fn publish(
     file(&dir.join("report.json"), &json_bytes(&report)?, verify)?;
     let entry = dir.join("main.yaml");
     if let Some(yaml) = yaml {
-        file(&entry, yaml.as_bytes(), verify)?;
+        if let Some(files) = &split_files {
+            for (name, data) in files {
+                file(&dir.join(name), data, verify)?;
+            }
+        } else {
+            file(&entry, yaml.as_bytes(), verify)?;
+        }
         ensure!(
             Some(Spec::load(&entry)?.state()) == doc.as_ref(),
             "Package changed on serialization"
         );
     } else {
-        ensure!(
-            !entry.try_exists()?,
-            "Unexpected product for an incomplete journey"
-        );
+        for name in if split_web {
+            &crate::split::NAMES[..]
+        } else {
+            &["main.yaml"][..]
+        } {
+            ensure!(
+                !dir.join(name).try_exists()?,
+                "Unexpected product for an incomplete journey"
+            );
+        }
     }
     if !verify {
         ensure!(!out.try_exists()?, "Output appeared during exploration");
         fs::rename(dir, out)?;
     }
-    println!(
+    let summary = format!(
         "{}{} | {} | {} | {} | {}",
         if verify { "verified " } else { "" },
         status,
         count(actions, "action"),
         count(views, "view"),
-        count(run.answers.len(), "model call"),
+        count(
+            run.answers.len(),
+            if run.settings.model == "single-choice"
+                || matches!(
+                    run.settings.policy,
+                    crate::explore::Policy::V4 | crate::explore::Policy::V5
+                )
+            {
+                "planner call"
+            } else {
+                "model call"
+            }
+        ),
         out.display()
     );
+    if protocol {
+        eprintln!("{summary}");
+    } else {
+        println!("{summary}");
+    }
     let viewer = out.join("review.html");
     if !verify && viewer.is_file() {
-        println!("Visual review  {}", viewer.display());
+        if protocol {
+            eprintln!("Visual review  {}", viewer.display());
+        } else {
+            println!("Visual review  {}", viewer.display());
+        }
     }
     Ok(if partial { 3 } else { 0 })
 }

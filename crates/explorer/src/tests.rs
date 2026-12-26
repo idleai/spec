@@ -1059,3 +1059,1418 @@ fn a_later_capture_keeps_its_actual_start_when_the_same_action_has_another_origi
     assert_eq!(fs::read(original.join("main.yaml"))?, yaml);
     Ok(())
 }
+
+fn single_choice_settings() -> Settings {
+    Settings {
+        model: "single-choice".into(),
+        effort: Effort::Disabled,
+        ..settings()
+    }
+}
+
+fn planner_request(choices: Value) -> Value {
+    model::request(
+        &single_choice_settings(),
+        "Navigate.",
+        json!({
+            "mode":"goal", "goal":"See assignments.",
+            "expect":{"role":"tab","label":"Assigned","state":"selected"},
+            "choices":choices
+        }),
+    )
+}
+
+#[test]
+fn single_choice_selects_exact_offered_click_or_fill_and_hashes_original_request() -> Result<()> {
+    for action in ["click", "fill"] {
+        let request = planner_request(json!([
+            {"action":action,"target":7,"role":"tab","label":"Assigned","occurrence":2}
+        ]));
+        let answer = model::SingleChoice.complete(&request)?;
+        assert_eq!(
+            answer.request_sha256,
+            digest(&serde_json::to_vec(&request)?)
+        );
+        let Reply::Decision(decision) = answer.reply else {
+            panic!("Expected decision")
+        };
+        assert_eq!(json!(decision), json!({"action":action,"target":7}));
+        assert_eq!(
+            (
+                answer.prompt_tokens,
+                answer.completion_tokens,
+                answer.reasoning_tokens
+            ),
+            (0, 0, 0)
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn single_choice_rejects_ambiguity_and_malformed_or_non_action_choices() {
+    for choices in [
+        json!([]),
+        json!([{"action":"click","target":1},{"action":"click","target":2}]),
+        json!([{"action":"stop"}]),
+        json!([{"action":"wait","target":1}]),
+        json!([{"action":"click","target":0}]),
+        json!([{"action":"click","target":-1}]),
+        json!([{"action":"fill","target":1.5}]),
+        json!([{"action":"click","target":"1"}]),
+        json!([{"action":"click"}]),
+        json!({"action":"click","target":1}),
+    ] {
+        assert!(
+            model::SingleChoice
+                .complete(&planner_request(choices))
+                .is_err()
+        );
+    }
+    for body in [
+        json!({"mode":"explore","choices":[{"action":"click","target":1}]}),
+        json!({"mode":"goal","goal":"Explore.","choices":[{"action":"click","target":1}]}),
+        json!({"mode":"goal","goal":" ","expect":{},"choices":[{"action":"click","target":1}]}),
+    ] {
+        let request = model::request(&single_choice_settings(), "Navigate.", body);
+        assert!(model::SingleChoice.complete(&request).is_err());
+    }
+    for content in [
+        "not-json\nReturn only JSON.",
+        "{}",
+        "{}\nReturn only JSON. trailing",
+    ] {
+        assert!(
+            model::SingleChoice
+                .complete(&json!({"messages":[{}, {"content":content}]}))
+                .is_err()
+        );
+    }
+    assert!(model::SingleChoice.complete(&json!({})).is_err());
+}
+
+#[test]
+fn single_choice_goal_replays_and_rejects_archive_tampering() -> Result<()> {
+    let saved = explore::run(
+        task(),
+        single_choice_settings(),
+        &mut model::SingleChoice,
+        &mut VecDeque::from([start(), assigned()]),
+    )?;
+    assert_eq!(saved.stop, "matched");
+    assert_eq!(saved.answers.len(), 1);
+    assert_eq!(saved.settings.model, "single-choice");
+    let replay = explore::verify(saved.clone(), None)?;
+    assert_eq!(json!(saved), json!(replay));
+    for field in ["decision", "observation", "hash", "product"] {
+        let mut changed = saved.clone();
+        match field {
+            "decision" => changed.answers[0].reply = Reply::Decision(Decision::Click { target: 1 }),
+            "observation" => changed.visits[1].nodes[1].states.clear(),
+            "hash" => changed.answers[0].request_sha256 = "0".repeat(64),
+            "product" => changed.task.product = "Altered product".into(),
+            _ => unreachable!(),
+        }
+        assert!(
+            explore::verify(changed, None).is_err(),
+            "Accepted tampered {field}"
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn single_choice_respects_existing_step_and_request_budgets() -> Result<()> {
+    let mut second = assigned();
+    second.nodes[1].states.clear();
+    second.nodes.retain(|node| node.label != "More");
+    for (max_steps, max_requests, expected) in [(1, 8, "step-limit"), (8, 1, "request-limit")] {
+        let cfg = Settings {
+            max_steps,
+            max_requests,
+            ..single_choice_settings()
+        };
+        let saved = explore::run(
+            task(),
+            cfg,
+            &mut model::SingleChoice,
+            &mut VecDeque::from([start(), second.clone()]),
+        )?;
+        assert_eq!(saved.stop, expected);
+        assert!(saved.selected.is_empty());
+        explore::verify(saved, None)?;
+    }
+    Ok(())
+}
+
+fn modular_seed(directory: &Path) -> Result<Value> {
+    package::publish(directory, None, None, &journey()?, false)?;
+    let mut document = seed(Some(directory))?.unwrap();
+    assert_eq!(document["format"], spec::PRODUCT_FORMAT);
+    document["model"] = json!({"types":{"TaskId":{"type":"string","minLength":1}}});
+    document["platforms"]["web"]["view_format"] = json!("html");
+    for (name, bytes) in split::files(&document)? {
+        fs::write(directory.join(name), bytes)?;
+    }
+    assert_eq!(Spec::load(&directory.join("main.yaml"))?.state(), &document);
+    Ok(document)
+}
+
+fn modular_seed_with_format(directory: &Path, format: &str) -> Result<Value> {
+    let mut document = modular_seed(directory)?;
+    document["format"] = json!(format);
+    let entry = directory.join("main.yaml");
+    let mut main = spec::read_yaml(&entry)?;
+    main["format"] = json!(format);
+    fs::write(&entry, serde_yaml_ng::to_string(&main)?)?;
+    assert_eq!(Spec::load(&entry)?.state(), &document);
+    Ok(document)
+}
+
+#[test]
+fn split_web_preserves_state_and_verifies_each_file_and_mode() -> Result<()> {
+    for format in ["idle-spec/0.1.1/product", "idle-spec/0.1.2/product"] {
+        let root = tempfile::tempdir()?;
+        let source = root.path().join("seed");
+        let document = modular_seed_with_format(&source, format)?;
+        let original_seed = split::NAMES
+            .iter()
+            .map(|name| fs::read(source.join(name)))
+            .collect::<std::io::Result<Vec<_>>>()?;
+        let run = journey()?;
+        let out = root.path().join("split");
+        package::publish_output(
+            &out,
+            Some(&document),
+            Some(&source),
+            &run,
+            false,
+            false,
+            true,
+        )?;
+        let replay = explore::verify(run, Some(&document))?;
+        let verify = || {
+            package::publish_output(
+                &out,
+                Some(&document),
+                Some(&source),
+                &replay,
+                true,
+                false,
+                true,
+            )
+        };
+        verify()?;
+        let resolved = Spec::load(&out.join("main.yaml"))?;
+        assert_eq!(resolved.state()["format"], format);
+        assert_eq!(spec::read_yaml(&out.join("main.yaml"))?["format"], format);
+        assert_eq!(resolved.state()["model"], document["model"]);
+        assert_eq!(resolved.state()["features"], document["features"]);
+        assert_eq!(resolved.state()["platforms"]["web"]["view_format"], "html");
+        assert_eq!(resolved.state()["model"]["types"]["TaskId"]["minLength"], 1);
+        let report: Value = serde_json::from_slice(&fs::read(out.join("report.json"))?)?;
+        assert_eq!(report["artifact_format"], "split-web-v1");
+        assert_eq!(report["artifact_sha256"].as_object().unwrap().len(), 3);
+        assert!(package::publish(&out, Some(&document), Some(&source), &replay, true).is_err());
+        for name in ["main.yaml", "model.yaml", "web.yaml", "report.json"] {
+            let path = out.join(name);
+            let original = fs::read(&path)?;
+            fs::write(&path, [original.as_slice(), b"\n"].concat())?;
+            assert!(verify().is_err(), "tampered {name}");
+            fs::write(&path, original)?;
+        }
+        verify()?;
+        let entry = out.join("main.yaml");
+        let original = fs::read_to_string(&entry)?;
+        let other_format = if format == "idle-spec/0.1.1/product" {
+            "idle-spec/0.1.2/product"
+        } else {
+            "idle-spec/0.1.1/product"
+        };
+        let tampered = original.replacen(format, other_format, 1);
+        assert_ne!(tampered, original);
+        fs::write(&entry, tampered)?;
+        assert!(verify().is_err(), "tampered format");
+        fs::write(&entry, original)?;
+        verify()?;
+        for (name, bytes) in split::NAMES.iter().zip(original_seed) {
+            assert_eq!(fs::read(source.join(name))?, bytes, "seed changed: {name}");
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn split_web_rejects_formats_not_accepted_by_core() -> Result<()> {
+    let root = tempfile::tempdir()?;
+    let source = root.path().join("seed");
+    modular_seed(&source)?;
+    let entry = source.join("main.yaml");
+    let original = spec::read_yaml(&entry)?;
+    let out = root.path().join("out");
+    for format in [
+        "idle-spec/9.9.9/product",
+        "idle-spec/0.1.2/workspace",
+        "idle-spec/0.1.2/module",
+    ] {
+        let mut invalid = original.clone();
+        invalid["format"] = json!(format);
+        fs::write(&entry, serde_yaml_ng::to_string(&invalid)?)?;
+        let core = Spec::load(&entry)
+            .err()
+            .context("Core accepted invalid format")?;
+        let error = split::validate(Some(&source), &out, false).unwrap_err();
+        assert_eq!(
+            error.to_string(),
+            "Split output requires a valid product seed"
+        );
+        assert_eq!(
+            error.root_cause().to_string(),
+            core.root_cause().to_string()
+        );
+        assert!(!out.exists());
+    }
+    Ok(())
+}
+
+#[test]
+fn split_web_rejects_unsafe_seed_shapes_and_destinations() -> Result<()> {
+    let root = tempfile::tempdir()?;
+    let source = root.path().join("seed");
+    modular_seed(&source)?;
+    let entry = source.join("main.yaml");
+    let original: Value = spec::read_yaml(&entry)?;
+    let out = root.path().join("out");
+    split::validate(Some(&source), &out, false)?;
+    assert!(split::validate(None, &out, false).is_err());
+    assert!(split::validate(Some(&source), &source.join("new"), false).is_err());
+    for change in ["absolute", "traversal", "hybrid", "multiple-platforms"] {
+        let mut invalid = original.clone();
+        match change {
+            "absolute" => invalid["model"]["file"] = json!("/tmp/model.yaml"),
+            "traversal" => invalid["platforms"]["web"]["file"] = json!("../web.yaml"),
+            "hybrid" => invalid["model"]["types"] = json!({}),
+            _ => invalid["platforms"]["ios"] = json!({}),
+        }
+        fs::write(&entry, serde_yaml_ng::to_string(&invalid)?)?;
+        assert!(
+            split::validate(Some(&source), &out, false).is_err(),
+            "{change}"
+        );
+    }
+    fs::write(&entry, serde_yaml_ng::to_string(&original)?)?;
+    for name in ["model.yaml", "web.yaml"] {
+        let path = source.join(name);
+        let bytes = fs::read(&path)?;
+        fs::write(&path, "file: nested.yaml\n")?;
+        assert!(
+            split::validate(Some(&source), &out, false).is_err(),
+            "nested {name}"
+        );
+        fs::write(&path, bytes)?;
+    }
+    Ok(())
+}
+
+#[cfg(unix)]
+#[test]
+fn split_web_rejects_symlinked_seed_and_artifact_files() -> Result<()> {
+    use std::os::unix::fs::symlink;
+    let root = tempfile::tempdir()?;
+    let source = root.path().join("seed");
+    let document = modular_seed(&source)?;
+    let out = root.path().join("split");
+    package::publish_output(
+        &out,
+        Some(&document),
+        Some(&source),
+        &journey()?,
+        false,
+        false,
+        true,
+    )?;
+    for (directory, verify) in [(&source, false), (&out, true)] {
+        let model = directory.join("model.yaml");
+        let real = directory.join("real-model.yaml");
+        fs::rename(&model, &real)?;
+        symlink(&real, &model)?;
+        assert!(split::validate(Some(&source), &out, verify).is_err());
+        fs::remove_file(&model)?;
+        fs::rename(&real, &model)?;
+    }
+    Ok(())
+}
+
+#[test]
+fn split_web_partial_seed_retains_existing_product_without_observation_promotion() -> Result<()> {
+    for format in ["idle-spec/0.1.1/product", "idle-spec/0.1.2/product"] {
+        let root = tempfile::tempdir()?;
+        let source = root.path().join("seed");
+        let document = modular_seed_with_format(&source, format)?;
+        let original_seed = split::NAMES
+            .iter()
+            .map(|name| fs::read(source.join(name)))
+            .collect::<std::io::Result<Vec<_>>>()?;
+        let mut planner = Script::default();
+        planner.replies.push_back(json!({"action":"stop"}));
+        let run = explore::run(
+            task(),
+            settings(),
+            &mut planner,
+            &mut VecDeque::from([start()]),
+        )?;
+        assert!(run.selected.is_empty());
+        let out = root.path().join("partial");
+        assert_eq!(
+            package::publish_output(
+                &out,
+                Some(&document),
+                Some(&source),
+                &run,
+                false,
+                false,
+                true
+            )?,
+            3
+        );
+        assert_eq!(Spec::load(&out.join("main.yaml"))?.state(), &document);
+        assert_eq!(
+            Spec::load(&out.join("main.yaml"))?.state()["format"],
+            format
+        );
+        assert_eq!(spec::read_yaml(&out.join("main.yaml"))?["format"], format);
+        let replay = explore::verify(run, Some(&document))?;
+        assert_eq!(
+            package::publish_output(
+                &out,
+                Some(&document),
+                Some(&source),
+                &replay,
+                true,
+                false,
+                true
+            )?,
+            3
+        );
+        for (name, bytes) in split::NAMES.iter().zip(original_seed) {
+            assert_eq!(fs::read(source.join(name))?, bytes, "seed changed: {name}");
+        }
+    }
+    Ok(())
+}
+
+fn ordered_task() -> Task {
+    serde_json::from_value(json!({
+        "product":"Taskboard","feature":"tasks","flow":"ordered","role":"member",
+        "goal":"Open the panel through the list.","expect":{"role":"dialog","label":"Panel"},
+        "allow":{"link":["List"],"button":["Open"]},
+        "observe":{"heading":["List"],"dialog":["Panel"]},
+        "plan":[
+            {"action":{"role":"link","label":"List"},"after":{"role":"heading","label":"List"}},
+            {"action":{"role":"button","label":"Open"},"after":{"role":"dialog","label":"Panel"}}
+        ]
+    }))
+    .unwrap()
+}
+
+fn ordered_settings() -> Settings {
+    Settings {
+        policy: explore::Policy::V4,
+        model: "ordered".into(),
+        ..settings()
+    }
+}
+
+fn ordered_visits() -> VecDeque<Visit> {
+    VecDeque::from([
+        visit(json!([{"role":"link","label":"List"}]), None),
+        visit(
+            json!([{"role":"link","label":"List"},{"role":"heading","label":"List"},{"role":"button","label":"Open"}]),
+            Some(1),
+        ),
+        visit(
+            json!([{"role":"link","label":"List"},{"role":"heading","label":"List"},{"role":"button","label":"Open"},{"role":"dialog","label":"Panel"}]),
+            Some(3),
+        ),
+    ])
+}
+
+#[test]
+fn ordered_persistent_controls_two_clicks_and_zero_inference_replay() -> Result<()> {
+    let run = explore::run(
+        ordered_task(),
+        ordered_settings(),
+        &mut model::SingleChoice,
+        &mut ordered_visits(),
+    )?;
+    assert_eq!(run.stop, "matched");
+    assert_eq!(run.visits.len(), 3);
+    assert_eq!(run.answers.len(), 2);
+    assert_eq!(run.selected.len(), 1);
+    assert_eq!(run.facts[run.selected[0] - 1].visit, 3);
+    assert!(
+        run.answers
+            .iter()
+            .all(|a| a.prompt_tokens + a.completion_tokens + a.reasoning_tokens == 0)
+    );
+    explore::verify(run.clone(), None)?;
+    let mut changed = run.clone();
+    changed.task.plan.as_mut().unwrap().swap(0, 1);
+    assert!(explore::verify(changed, None).is_err());
+    let mut changed = run.clone();
+    changed.visits[1].nodes.retain(|n| n.role != "heading");
+    assert!(explore::verify(changed, None).is_err());
+    let mut changed = run.clone();
+    changed.visits[2].via = Some(Decision::Click { target: 1 });
+    assert!(explore::verify(changed, None).is_err());
+    let mut changed = run.clone();
+    changed.selected = vec![1];
+    assert!(explore::verify(changed, None).is_err());
+    let mut changed = run;
+    changed.answers[0].prompt_tokens = 1;
+    assert!(explore::verify(changed, None).is_err());
+    Ok(())
+}
+
+#[test]
+fn ordered_missing_disabled_duplicate_or_wrong_next_control_fails() {
+    for nodes in [
+        json!([]),
+        json!([{"role":"link","label":"List","states":["disabled"]}]),
+        json!([{"role":"link","label":"List"},{"role":"link","label":"List"}]),
+        json!([{"role":"button","label":"Open"}]),
+    ] {
+        let mut visits = ordered_visits();
+        visits[0].nodes = serde_json::from_value(nodes).unwrap();
+        assert!(
+            explore::run(
+                ordered_task(),
+                ordered_settings(),
+                &mut model::SingleChoice,
+                &mut visits
+            )
+            .is_err()
+        );
+    }
+}
+
+#[test]
+fn ordered_noop_duplicate_result_and_failed_action_fail_without_retry() {
+    for variant in 0..4 {
+        let mut visits = ordered_visits();
+        match variant {
+            0 => visits[1].nodes = visits[0].nodes.clone(),
+            1 => {
+                let duplicate = visits[1].nodes[1].clone();
+                visits[1].nodes.push(duplicate);
+            }
+            2 => visits[1].via = Some(Decision::Fill { target: 1 }),
+            _ => {
+                let duplicate = visits[2].nodes[3].clone();
+                visits[2].nodes.push(duplicate);
+            }
+        }
+        assert!(
+            explore::run(
+                ordered_task(),
+                ordered_settings(),
+                &mut model::SingleChoice,
+                &mut visits
+            )
+            .is_err()
+        );
+    }
+}
+
+#[test]
+fn ordered_initial_terminal_is_rejected_before_click_and_early_terminal_cannot_match() -> Result<()>
+{
+    let mut visits = ordered_visits();
+    visits[0].nodes.push(Node {
+        role: "dialog".into(),
+        label: "Panel".into(),
+        states: vec![],
+    });
+    let run = explore::run(
+        ordered_task(),
+        ordered_settings(),
+        &mut model::SingleChoice,
+        &mut visits,
+    )?;
+    assert_eq!(run.stop, "already-visible");
+    assert!(run.answers.is_empty());
+    assert!(run.selected.is_empty());
+    let mut visits = ordered_visits();
+    visits[1].nodes.push(Node {
+        role: "dialog".into(),
+        label: "Panel".into(),
+        states: vec![],
+    });
+    let run = explore::run(
+        ordered_task(),
+        ordered_settings(),
+        &mut model::SingleChoice,
+        &mut visits,
+    )?;
+    assert_eq!(run.stop, "unattributed");
+    assert_eq!(run.answers.len(), 2);
+    assert!(run.selected.is_empty());
+    Ok(())
+}
+
+#[test]
+fn ordered_passive_freshness_visits_do_not_consume_steps() -> Result<()> {
+    let mut visits = ordered_visits();
+    let refreshed = Visit {
+        nodes: vec![visits[0].nodes[0].clone(), visits[1].nodes[2].clone()],
+        via: None,
+    };
+    visits.insert(1, refreshed);
+    let run = explore::run(
+        ordered_task(),
+        ordered_settings(),
+        &mut model::SingleChoice,
+        &mut visits,
+    )?;
+    assert_eq!(run.stop, "matched");
+    assert_eq!(run.answers.len(), 3);
+    explore::verify(run, None)?;
+    Ok(())
+}
+
+#[test]
+fn ordered_grammar_scope_and_budget_are_strict() -> Result<()> {
+    let valid = json!(ordered_task());
+    for variant in 0..11 {
+        let mut value = valid.clone();
+        match variant {
+            0 => value["plan"] = json!([]),
+            1 => value["plan"][0]["extra"] = json!(true),
+            2 => value["plan"][0]["action"]["states"] = json!([]),
+            3 => value["plan"][0]["action"]["role"] = json!("textbox"),
+            4 => value["plan"][0]["after"]["label"] = json!("Other"),
+            5 => value["plan"][1]["action"] = value["plan"][0]["action"].clone(),
+            6 => value["allow"]["link"] = json!(["*"]),
+            7 => value["plan"][1]["after"] = value["plan"][0]["after"].clone(),
+            8 => value["goal"] = Value::Null,
+            9 => {
+                value["allow"]["textbox"] = json!(["Query"]);
+                value["inputs"] = json!({"Query":""});
+            }
+            _ => value["plan"][0]["action"]["label"] = json!("Other"),
+        }
+        assert!(
+            serde_json::from_value::<Task>(value)
+                .and_then(|task| task.check_scope().map_err(serde::de::Error::custom))
+                .is_err(),
+            "variant {variant}"
+        );
+    }
+    for policy in [
+        explore::Policy::V1,
+        explore::Policy::V2,
+        explore::Policy::V3,
+    ] {
+        let legacy = Settings {
+            policy,
+            model: "ordered".into(),
+            ..settings()
+        };
+        legacy.check_task(&task())?;
+        assert!(legacy.check_task(&ordered_task()).is_err());
+    }
+    for limits in [(1, 8), (8, 1)] {
+        let config = Settings {
+            max_steps: limits.0,
+            max_requests: limits.1,
+            ..ordered_settings()
+        };
+        assert!(config.check_task(&ordered_task()).is_err());
+    }
+    let mut config = ordered_settings();
+    config.max_steps = 2;
+    config.max_requests = 2;
+    let run = explore::run(
+        ordered_task(),
+        config,
+        &mut model::SingleChoice,
+        &mut ordered_visits(),
+    )?;
+    assert_eq!(run.stop, "matched");
+    Ok(())
+}
+
+#[test]
+fn legacy_named_models_roundtrip_without_serialized_plan() -> Result<()> {
+    for policy in [
+        explore::Policy::V1,
+        explore::Policy::V2,
+        explore::Policy::V3,
+    ] {
+        let mut config = settings();
+        config.policy = policy;
+        config.model = "ordered".into();
+        let mut model = Script::default();
+        model
+            .replies
+            .push_back(json!({"action":"click","target":2}));
+        let run = explore::run(
+            task(),
+            config,
+            &mut model,
+            &mut VecDeque::from([start(), assigned()]),
+        )?;
+        assert!(json!(run.task).get("plan").is_none());
+        assert_eq!(run.stop, "matched");
+        explore::verify(serde_json::from_value(json!(run))?, None)?;
+    }
+    Ok(())
+}
+
+#[test]
+fn ordered_forbids_unplanned_fill_controls_even_without_values() {
+    let mut value = json!(ordered_task());
+    value["allow"]["textbox"] = json!(["Query"]);
+    assert!(
+        serde_json::from_value::<Task>(value)
+            .unwrap()
+            .check_scope()
+            .is_err()
+    );
+}
+
+#[test]
+fn ordered_refresh_terminal_before_first_click_is_not_accepted() -> Result<()> {
+    let mut visits = ordered_visits();
+    let mut refresh = visits[0].clone();
+    refresh.nodes.push(Node {
+        role: "dialog".into(),
+        label: "Panel".into(),
+        states: vec![],
+    });
+    visits.insert(1, refresh);
+    let run = explore::run(
+        ordered_task(),
+        ordered_settings(),
+        &mut model::SingleChoice,
+        &mut visits,
+    )?;
+    assert_eq!(run.stop, "already-visible");
+    assert!(run.visits.iter().all(|v| v.via.is_none()));
+    assert!(run.selected.is_empty());
+    explore::verify(run, None)?;
+    Ok(())
+}
+
+fn discovery_task() -> Task {
+    serde_json::from_value(
+        json!({"product":"Board","role":"member","feature":"routes","flow":"discovery",
+        "allow":{"link":["A","B","C","Back"]},"observe":{"heading":["A","B","C"]}}),
+    )
+    .unwrap()
+}
+
+fn discovery_settings() -> Settings {
+    Settings {
+        policy: explore::Policy::V5,
+        model: "discover".into(),
+        max_steps: 8,
+        max_requests: 10,
+        ..settings()
+    }
+}
+
+#[derive(Default)]
+struct Branches {
+    clicks: Vec<String>,
+}
+
+impl Branches {
+    fn nodes(destination: &str) -> Vec<Node> {
+        let raw = match destination {
+            "A" => {
+                json!([{"role":"link","label":"C"},{"role":"link","label":"Back"},{"role":"heading","label":"A"}])
+            }
+            "B" | "C" => {
+                json!([{"role":"link","label":"Back"},{"role":"heading","label":destination}])
+            }
+            _ => json!([{"role":"link","label":"A"},{"role":"link","label":"B"}]),
+        };
+        serde_json::from_value(raw).unwrap()
+    }
+}
+
+impl Surface for Branches {
+    fn start(&mut self, _: &Task) -> Result<Vec<Node>> {
+        Ok(Self::nodes("root"))
+    }
+    fn advance(&mut self, _: &Task, current: &[Node], action: Decision) -> Result<Visit> {
+        let Decision::Click { target } = action else {
+            anyhow::bail!("Unexpected non-click")
+        };
+        let destination = &current[target - 1].label;
+        self.clicks.push(destination.clone());
+        Ok(Visit {
+            nodes: Self::nodes(destination),
+            via: Some(action),
+        })
+    }
+}
+
+#[test]
+fn discover_branches_new_controls_untried_and_backtracking_without_inference() -> Result<()> {
+    let mut surface = Branches::default();
+    let run = explore::run(
+        discovery_task(),
+        discovery_settings(),
+        &mut model::Discover,
+        &mut surface,
+    )?;
+    assert_eq!(surface.clicks, ["A", "C", "Back", "B", "Back", "A", "Back"]);
+    assert_eq!(run.stop, "no-new-controls");
+    assert!(!run.selected.is_empty());
+    assert!(run.selected.len() <= 8);
+    assert!(run.story.as_ref().unwrap().starts_with("Observed "));
+    assert!(
+        run.answers
+            .iter()
+            .all(|a| a.prompt_tokens + a.completion_tokens + a.reasoning_tokens == 0)
+    );
+    explore::verify(run.clone(), None)?;
+    let mut altered = run.clone();
+    altered.answers[0].reply = Reply::Decision(Decision::Click { target: 2 });
+    assert!(explore::verify(altered, None).is_err());
+    let mut altered = run.clone();
+    altered.answers.last_mut().unwrap().reply = Reply::Review(explore::Review {
+        story: "Changed.".into(),
+        facts: vec![1],
+        reached: true,
+    });
+    assert!(explore::verify(altered, None).is_err());
+    let mut altered = run;
+    altered.settings.policy = explore::Policy::V3;
+    assert!(explore::verify(altered, None).is_err());
+    Ok(())
+}
+
+#[test]
+fn discover_ties_use_observed_order_and_caps_reserve_review() -> Result<()> {
+    let mut config = discovery_settings();
+    config.max_steps = 1;
+    let mut surface = Branches::default();
+    let run = explore::run(discovery_task(), config, &mut model::Discover, &mut surface)?;
+    assert_eq!(surface.clicks, ["A"]);
+    assert_eq!(run.stop, "step-limit");
+    assert_eq!(run.answers.len(), 2);
+    assert!(!run.selected.is_empty());
+    let mut config = discovery_settings();
+    config.max_requests = 2;
+    let mut surface = Branches::default();
+    let run = explore::run(discovery_task(), config, &mut model::Discover, &mut surface)?;
+    assert_eq!(surface.clicks, ["A"]);
+    assert_eq!(run.stop, "request-limit");
+    assert_eq!(run.answers.len(), 2);
+    let mut visits = VecDeque::from([
+        visit(
+            json!([{"role":"link","label":"B"},{"role":"link","label":"A"}]),
+            None,
+        ),
+        visit(json!([{"role":"heading","label":"B"}]), Some(1)),
+    ]);
+    let run = explore::run(
+        discovery_task(),
+        discovery_settings(),
+        &mut model::Discover,
+        &mut visits,
+    )?;
+    assert_eq!(run.visits[1].via, Some(Decision::Click { target: 1 }));
+    assert_eq!(run.visits[0].nodes[0].label, "B");
+    explore::verify(run, None)?;
+    Ok(())
+}
+
+#[test]
+fn discover_empty_disabled_duplicate_and_no_change_do_not_publish() -> Result<()> {
+    for nodes in [
+        json!([]),
+        json!([{"role":"link","label":"A","states":["disabled"]}]),
+        json!([{"role":"link","label":"A"},{"role":"link","label":"A"}]),
+    ] {
+        let run = explore::run(
+            discovery_task(),
+            discovery_settings(),
+            &mut model::Discover,
+            &mut VecDeque::from([visit(nodes, None)]),
+        )?;
+        assert!(run.selected.is_empty());
+        assert!(run.answers.is_empty());
+        assert_eq!(run.stop, "no-new-controls");
+    }
+    let nodes = json!([{"role":"link","label":"A"}]);
+    let run = explore::run(
+        discovery_task(),
+        discovery_settings(),
+        &mut model::Discover,
+        &mut VecDeque::from([visit(nodes.clone(), None), visit(nodes, Some(1))]),
+    )?;
+    assert!(run.selected.is_empty());
+    assert_eq!(run.answers.len(), 1);
+    let request = model::request(
+        &discovery_settings(),
+        "review",
+        json!({"eligible":[],"history":[]}),
+    );
+    let answer = model::Discover.complete(&request)?;
+    let Reply::Review(review) = answer.reply else {
+        panic!("Expected review")
+    };
+    assert!(!review.reached);
+    assert!(review.facts.is_empty());
+    Ok(())
+}
+
+#[test]
+fn discover_stale_view_does_not_record_a_click() -> Result<()> {
+    let mut visits = VecDeque::from([
+        visit(json!([{"role":"link","label":"A"}]), None),
+        visit(json!([{"role":"link","label":"B"}]), None),
+        visit(json!([{"role":"heading","label":"B"}]), Some(1)),
+    ]);
+    let run = explore::run(
+        discovery_task(),
+        discovery_settings(),
+        &mut model::Discover,
+        &mut visits,
+    )?;
+    assert_eq!(run.visits[1].via, None);
+    assert_eq!(run.visits[2].via, Some(Decision::Click { target: 1 }));
+    assert!(run.facts.iter().all(|fact| fact.visit == 3));
+    explore::verify(run, None)?;
+    Ok(())
+}
+
+#[test]
+fn discover_task_policy_and_budget_contracts_fail_closed() {
+    for variant in 0..10 {
+        let mut value = json!(discovery_task());
+        match variant {
+            0 => value["goal"] = json!("Navigate"),
+            1 => value["expect"] = json!({"role":"heading","label":"A"}),
+            2 => value["plan"] = json!([]),
+            3 => value["allow"] = json!({"button":["A"]}),
+            4 => value["allow"] = json!({"link":["*"]}),
+            5 => value["observe"] = json!({"heading":["*"]}),
+            6 => value["inputs"] = json!({"Query":""}),
+            7 => value["ios_occurrence"] = json!({"role":"link","label":"A","index":1}),
+            8 => value["ios_named"] = json!({"role":"link","label":"X","name":"A"}),
+            _ => value["allow"] = json!({"textbox":["Query"]}),
+        }
+        let task: Task = serde_json::from_value(value).unwrap();
+        assert!(
+            discovery_settings().check_task(&task).is_err(),
+            "variant {variant}"
+        );
+    }
+    for variant in 0..5 {
+        let mut config = discovery_settings();
+        match variant {
+            0 => config.max_steps = 9,
+            1 => config.max_requests = 11,
+            2 => config.effort = Effort::Xhigh,
+            3 => config.model = "other".into(),
+            _ => config.policy = explore::Policy::V3,
+        }
+        assert!(config.check_task(&discovery_task()).is_err());
+    }
+}
+
+#[test]
+fn discover_review_is_bounded_distinct_and_unicode_safe() -> Result<()> {
+    let mut eligible = vec![];
+    for number in 1..=12 {
+        eligible.push(json!({"number":number,"role":"heading","label":"界".repeat(70),"expect":format!("Effect {number}")}));
+        eligible.push(eligible.last().unwrap().clone());
+    }
+    let answer = model::Discover.complete(&model::request(
+        &discovery_settings(),
+        "review",
+        json!({"eligible":eligible}),
+    ))?;
+    let Reply::Review(review) = answer.reply else {
+        panic!("Expected review")
+    };
+    assert_eq!(review.facts, (1..=8).collect::<Vec<_>>());
+    assert!(review.reached);
+    assert!(task::short(&review.story));
+    Ok(())
+}
+
+#[test]
+fn discover_review_deduplicates_outcomes_and_keeps_complete_title() -> Result<()> {
+    let eligible = json!([
+        {"number":1,"role":"heading","label":"Transactions","expect":"visible"},
+        {"number":2,"role":"heading","label":"Budgets","expect":"visible"},
+        {"number":3,"role":"heading","label":"Transactions","expect":"visible"},
+        {"number":4,"role":"heading","label":"Accounts","expect":"visible"},
+        {"number":5,"role":"heading","label":"Budgets","expect":"visible"},
+        {"number":6,"role":"heading","label":"Accounts","expect":"selected"},
+        {"number":7,"role":"link","label":"Accounts","expect":"visible"}
+    ]);
+    let answer = model::Discover.complete(&model::request(
+        &discovery_settings(),
+        "review",
+        json!({"eligible":eligible}),
+    ))?;
+    let Reply::Review(review) = answer.reply else {
+        panic!("Expected review")
+    };
+    assert_eq!(review.facts, [1, 2, 4, 6, 7]);
+    assert_eq!(review.story, "Observed Transactions, Budgets, Accounts.");
+    Ok(())
+}
+
+#[test]
+fn discover_duplicate_outcomes_preserve_visits_and_first_fact_numbers_on_replay() -> Result<()> {
+    let run = explore::run(
+        discovery_task(),
+        discovery_settings(),
+        &mut model::Discover,
+        &mut Branches::default(),
+    )?;
+    assert!(run.selected.len() < run.facts.len());
+    let mut outcomes = std::collections::BTreeSet::new();
+    for number in &run.selected {
+        let fact = &run.facts[number - 1];
+        let node = &run.visits[fact.visit - 1].nodes[fact.node - 1];
+        assert!(outcomes.insert((&node.role, &node.label, &fact.expect)));
+        assert!(!run.facts.iter().take(number - 1).any(|prior| {
+            let before = &run.visits[prior.visit - 1].nodes[prior.node - 1];
+            before.role == node.role && before.label == node.label && prior.expect == fact.expect
+        }));
+    }
+    let replay = explore::verify(run.clone(), None)?;
+    assert_eq!(json!(replay.visits), json!(run.visits));
+    assert_eq!(replay.selected, run.selected);
+    let mut altered = run;
+    altered.selected.push(*altered.selected.first().unwrap());
+    assert!(explore::verify(altered, None).is_err());
+    Ok(())
+}
+
+fn portable_task_files() -> Result<(tempfile::TempDir, PathBuf)> {
+    let temp = tempfile::tempdir()?;
+    let path = temp.path().join("nested").join("journey.yaml");
+    fs::create_dir(path.parent().unwrap())?;
+    let mut portable = json!(ordered_task());
+    let plan = portable.as_object_mut().unwrap().remove("plan").unwrap();
+    fs::write(&path, serde_yaml_ng::to_string(&portable)?)?;
+    fs::write(path.with_extension("plan.json"), serde_json::to_vec(&plan)?)?;
+    Ok((temp, path))
+}
+
+fn portable_execute(path: &Path, planner: Planner, steps: u8, requests: u8) -> anyhow::Error {
+    Run {
+        task: path.into(),
+        seed: None,
+        out: path.parent().unwrap().join("out"),
+        screenshots: false,
+        base_url: None,
+        model: matches!(planner, Planner::Inference).then(String::new),
+        reasoning_effort: None,
+        max_steps: steps,
+        max_requests: requests,
+    }
+    .execute(Platform::Web, planner, true, false, |_| {
+        anyhow::bail!("driver-open sentinel")
+    })
+    .unwrap_err()
+}
+
+#[test]
+fn portable_live_hydration_keeps_effective_task_and_v4_hashes() -> Result<()> {
+    let (temp, path) = portable_task_files()?;
+    let mut hydrated = read_task(&path)?;
+    assert!(hydrated.plan.is_none());
+    hydrated.plan = Some(task_file::ordered_plan(&path)?);
+    assert_eq!(json!(hydrated), json!(ordered_task()));
+    let prior = explore::run(
+        ordered_task(),
+        ordered_settings(),
+        &mut model::SingleChoice,
+        &mut ordered_visits(),
+    )?;
+    let run = explore::run(
+        hydrated,
+        ordered_settings(),
+        &mut model::SingleChoice,
+        &mut ordered_visits(),
+    )?;
+    assert_eq!(json!(run), json!(prior));
+    fs::write(path.with_extension("plan.json"), "changed after capture")?;
+    explore::verify(run.clone(), None)?;
+    temp.close()?;
+    explore::verify(run, None)?;
+    Ok(())
+}
+
+#[test]
+fn portable_embedded_plan_is_always_rejected_even_null_or_with_sidecar() -> Result<()> {
+    for value in [json!(null), json!([]), json!(ordered_task().plan)] {
+        let (_temp, path) = portable_task_files()?;
+        let mut task = json!(ordered_task());
+        task["plan"] = value;
+        fs::write(&path, serde_yaml_ng::to_string(&task)?)?;
+        assert!(
+            read_task(&path)
+                .unwrap_err()
+                .to_string()
+                .contains("Embedded plan")
+        );
+        for planner in [
+            Planner::Inference,
+            Planner::SingleChoice,
+            Planner::Discover,
+            Planner::Ordered,
+        ] {
+            assert!(
+                portable_execute(&path, planner, 8, 10)
+                    .to_string()
+                    .contains("Embedded plan")
+            );
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn portable_ordered_read_and_json_failures_precede_driver() -> Result<()> {
+    let (_temp, path) = portable_task_files()?;
+    let sidecar = path.with_extension("plan.json");
+    let valid = fs::read(&sidecar)?;
+    for raw in [b"".to_vec(), b"{}".to_vec(),b"null".to_vec(), b"[] trailing".to_vec(), b"// comment\n[]".to_vec(),vec![0xff],
+        br#"[{"action":{"role":"link","label":1},"after":{"role":"heading","label":"List"}}]"#.to_vec(),
+        br#"[{"action":{"role":"link","label":"List","extra":1},"after":{"role":"heading","label":"List"}}]"#.to_vec(),
+        br#"[{"action":{"role":"link","label":"List"},"after":{"role":"heading","label":"List","extra":1}}]"#.to_vec(),
+        br#"[{"action":{"role":"link","label":"List"},"after":{"role":"heading","label":"List"},"extra":1}]"#.to_vec(),
+        br#"[{"action":{"role":"link","label":"List"},"after":{"role":"heading","label":"List","state":null,"state":null}}]"#.to_vec(),
+        [valid.clone(), b"[]".to_vec()].concat(), vec![b' ';256*1024+1],
+    ] {
+        fs::write(&sidecar, raw)?;
+        let error = portable_execute(&path, Planner::Ordered, 8, 10).to_string();
+        assert!(error.to_lowercase().contains("ordered plan") && !error.contains("driver-open"), "{error}");
+    }
+    let mut at_limit = valid;
+    at_limit.resize(256 * 1024, b' ');
+    fs::write(&sidecar, at_limit)?;
+    assert!(task_file::ordered_plan(&path).is_ok());
+    fs::remove_file(&sidecar)?;
+    assert!(task_file::ordered_plan(&path).is_err());
+    assert!(
+        !portable_execute(&path, Planner::Ordered, 8, 10)
+            .to_string()
+            .contains("driver-open")
+    );
+    fs::create_dir(&sidecar)?;
+    assert!(
+        task_file::ordered_plan(&path)
+            .unwrap_err()
+            .to_string()
+            .contains("regular file")
+    );
+    Ok(())
+}
+
+#[test]
+fn portable_ordered_scope_and_budget_failures_precede_driver() -> Result<()> {
+    for variant in 0..7 {
+        let (_temp, path) = portable_task_files()?;
+        let mut plan = json!(ordered_task().plan.unwrap());
+        match variant {
+            0 => plan = json!([]),
+            1 => plan[1]["action"] = plan[0]["action"].clone(),
+            2 => plan[0]["action"]["label"] = json!("Unallowed"),
+            3 => plan[0]["after"]["label"] = json!("Unobserved"),
+            4 => plan[1]["after"] = plan[0]["after"].clone(),
+            _ => {}
+        }
+        fs::write(path.with_extension("plan.json"), serde_json::to_vec(&plan)?)?;
+        let error = portable_execute(
+            &path,
+            Planner::Ordered,
+            if variant == 5 { 1 } else { 8 },
+            if variant == 6 { 1 } else { 10 },
+        );
+        assert!(
+            !error.to_string().contains("driver-open"),
+            "variant {variant}"
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn portable_nonordered_modes_ignore_every_sidecar_and_common_reader_is_portable() -> Result<()> {
+    for kind in 0..4 {
+        let (_temp, path) = portable_task_files()?;
+        let sidecar = path.with_extension("plan.json");
+        match kind {
+            1 => fs::write(&sidecar, "malformed")?,
+            2 => {
+                fs::remove_file(&sidecar)?;
+                fs::create_dir(&sidecar)?;
+            }
+            3 => fs::remove_file(&sidecar)?,
+            _ => {}
+        }
+        // inspect-ios uses this same reader without ordered hydration.
+        assert!(read_task(&path)?.plan.is_none());
+        assert!(
+            portable_execute(&path, Planner::SingleChoice, 8, 10)
+                .to_string()
+                .contains("driver-open sentinel")
+        );
+        assert!(
+            portable_execute(&path, Planner::Inference, 8, 10)
+                .to_string()
+                .contains("Choose a nonempty model name")
+        );
+        let mut exploratory = json!(discovery_task());
+        exploratory.as_object_mut().unwrap().remove("plan");
+        fs::write(&path, serde_yaml_ng::to_string(&exploratory)?)?;
+        assert!(
+            portable_execute(&path, Planner::Discover, 8, 10)
+                .to_string()
+                .contains("driver-open sentinel")
+        );
+    }
+    Ok(())
+}
+
+#[cfg(unix)]
+#[test]
+fn portable_fifo_is_rejected_before_open_and_ignored_by_other_modes() -> Result<()> {
+    let (_temp, path) = portable_task_files()?;
+    let sidecar = path.with_extension("plan.json");
+    fs::remove_file(&sidecar)?;
+    assert!(
+        std::process::Command::new("mkfifo")
+            .arg(&sidecar)
+            .status()?
+            .success()
+    );
+    assert!(
+        task_file::ordered_plan(&path)
+            .unwrap_err()
+            .to_string()
+            .contains("regular file")
+    );
+    assert!(
+        portable_execute(&path, Planner::SingleChoice, 8, 10)
+            .to_string()
+            .contains("driver-open sentinel")
+    );
+    Ok(())
+}
+
+#[test]
+fn portable_nested_relative_path_derives_only_exact_sibling() -> Result<()> {
+    let temp = tempfile::Builder::new()
+        .prefix("portable-relative-")
+        .tempdir_in(".")?;
+    let nested = temp.path().join("nested");
+    fs::create_dir(&nested)?;
+    let path = nested.join("journey.yaml");
+    let relative = if path.is_absolute() {
+        path.strip_prefix(std::env::current_dir()?)?.to_path_buf()
+    } else {
+        path
+    };
+    assert!(!relative.is_absolute());
+    let mut task = json!(ordered_task());
+    let plan = task.as_object_mut().unwrap().remove("plan").unwrap();
+    fs::write(&relative, serde_yaml_ng::to_string(&task)?)?;
+    fs::write(
+        relative.with_extension("plan.json"),
+        serde_json::to_vec(&plan)?,
+    )?;
+    assert_eq!(json!(task_file::ordered_plan(&relative)?), plan);
+    assert!(
+        portable_execute(&relative, Planner::Ordered, 8, 10)
+            .to_string()
+            .contains("driver-open sentinel")
+    );
+    fs::remove_file(relative.with_extension("plan.json"))?;
+    fs::write(nested.join("plan.json"), serde_json::to_vec(&plan)?)?;
+    assert!(task_file::ordered_plan(&relative).is_err());
+    Ok(())
+}
+
+#[cfg(unix)]
+#[test]
+fn portable_unreadable_sibling_cannot_affect_nonordered_modes() -> Result<()> {
+    use std::os::unix::fs::PermissionsExt;
+    let (_temp, path) = portable_task_files()?;
+    let sidecar = path.with_extension("plan.json");
+    fs::set_permissions(&sidecar, fs::Permissions::from_mode(0o0))?;
+    assert!(read_task(&path)?.plan.is_none());
+    assert!(
+        portable_execute(&path, Planner::SingleChoice, 8, 10)
+            .to_string()
+            .contains("driver-open sentinel")
+    );
+    assert!(
+        portable_execute(&path, Planner::Inference, 8, 10)
+            .to_string()
+            .contains("Choose a nonempty model name")
+    );
+    if fs::File::open(&sidecar).is_err() {
+        assert!(task_file::ordered_plan(&path).is_err());
+    }
+    let mut exploratory = json!(discovery_task());
+    exploratory.as_object_mut().unwrap().remove("plan");
+    fs::write(&path, serde_yaml_ng::to_string(&exploratory)?)?;
+    assert!(
+        portable_execute(&path, Planner::Discover, 8, 10)
+            .to_string()
+            .contains("driver-open sentinel")
+    );
+    fs::set_permissions(&sidecar, fs::Permissions::from_mode(0o600))?;
+    Ok(())
+}
+
+#[test]
+fn check_task_and_web_share_identical_prepared_inputs_and_settings() -> Result<()> {
+    let (_temp, path) = portable_task_files()?;
+    for planner in [
+        Planner::Inference,
+        Planner::SingleChoice,
+        Planner::Ordered,
+        Planner::Discover,
+    ] {
+        if matches!(planner, Planner::Discover) {
+            fs::write(&path, serde_yaml_ng::to_string(&discovery_task())?)?;
+        }
+        let check = CheckTask {
+            task: path.clone(),
+            seed: None,
+            planner,
+            max_steps: 64,
+            max_requests: 128,
+        };
+        let web = Run {
+            task: path.clone(),
+            seed: None,
+            out: PathBuf::from("unused-output"),
+            screenshots: true,
+            base_url: None,
+            model: None,
+            reasoning_effort: None,
+            max_steps: 64,
+            max_requests: 128,
+        };
+        let checked = check.preparation().prepare()?;
+        let live = web.preparation(Platform::Web, planner).prepare()?;
+        assert_eq!(json!(checked.task), json!(live.task));
+        assert_eq!(json!(checked.settings), json!(live.settings));
+        assert_eq!(checked.seed, live.seed);
+        if matches!(planner, Planner::Discover) {
+            assert_eq!(
+                (checked.settings.max_steps, checked.settings.max_requests),
+                (8, 10)
+            );
+        }
+        if matches!(planner, Planner::Inference) {
+            assert_eq!(checked.settings.model, "deepseek-v4-flash");
+            assert_eq!(checked.settings.policy, explore::Policy::V3);
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn check_task_and_web_budget_defaults_match_and_ios_preparation_stays_inference() -> Result<()> {
+    let (_temp, path) = portable_task_files()?;
+    let Cli::CheckTask(check) =
+        Cli::try_parse_from(["spec-explorer", "check-task", path.to_str().unwrap()])?
+    else {
+        panic!("Expected check-task")
+    };
+    let Cli::Web { run, planner, .. } = Cli::try_parse_from([
+        "spec-explorer",
+        "web",
+        path.to_str().unwrap(),
+        "--url",
+        "http://127.0.0.1/",
+        "--out",
+        "unused",
+    ])?
+    else {
+        panic!("Expected web")
+    };
+    let checked = check.preparation().prepare()?;
+    let live = run.preparation(Platform::Web, planner).prepare()?;
+    assert_eq!(json!(checked.settings), json!(live.settings));
+    assert_eq!(
+        (checked.settings.max_steps, checked.settings.max_requests),
+        (12, 16)
+    );
+    let ios = run
+        .preparation(Platform::Ios, Planner::Inference)
+        .prepare()?;
+    assert_eq!(ios.settings.platform.id(), "ios");
+    assert_eq!(ios.settings.model, live.settings.model);
+    assert_eq!(json!(ios.task), json!(live.task));
+    Ok(())
+}
+
+#[test]
+fn check_task_and_web_resolve_the_same_local_seed_without_consuming_inputs() -> Result<()> {
+    let (_temp, path) = portable_task_files()?;
+    let expected_inputs = std::collections::BTreeMap::from([(
+        "Query".to_owned(),
+        "Synthetic input retained through preparation".to_owned(),
+    )]);
+    let mut input_task: Value = serde_yaml_ng::from_str(&fs::read_to_string(&path)?)?;
+    input_task["allow"]["textbox"] = json!(["Query"]);
+    input_task["inputs"] = json!(expected_inputs);
+    fs::write(&path, serde_yaml_ng::to_string(&input_task)?)?;
+    let seed_folder = path.parent().unwrap().join("seed");
+    fs::create_dir(&seed_folder)?;
+    let entry = seed_folder.join("main.yaml");
+    fs::write(
+        &entry,
+        serde_yaml_ng::to_string(&json!({"format":spec::PRODUCT_FORMAT,
+        "product":{"name":"Taskboard","purpose":"Track work.","roles":{"member":"Member"}},
+        "features":{"tasks":{"goal":"Track tasks.","flows":{"existing":{"as":"member","story":"Inspect tasks.",
+            "checks":{"shown":"Tasks are visible."}}}}},"model":{"types":{}}}))?,
+    )?;
+    let check = CheckTask {
+        task: path.clone(),
+        seed: Some(seed_folder),
+        planner: Planner::Inference,
+        max_steps: 12,
+        max_requests: 16,
+    };
+    let web = Run {
+        task: path,
+        seed: Some(entry),
+        out: PathBuf::from("unused-output"),
+        screenshots: false,
+        base_url: None,
+        model: None,
+        reasoning_effort: None,
+        max_steps: 12,
+        max_requests: 16,
+    };
+    let checked = check.preparation().prepare()?;
+    let live = web
+        .preparation(Platform::Web, Planner::Inference)
+        .prepare()?;
+    assert_eq!(checked.task.inputs, expected_inputs);
+    assert_eq!(live.task.inputs, expected_inputs);
+    assert!(checked.seed.is_some());
+    assert_eq!(checked.seed, live.seed);
+    assert_eq!(json!(checked.task), json!(live.task));
+    assert_eq!(json!(checked.settings), json!(live.settings));
+    Ok(())
+}

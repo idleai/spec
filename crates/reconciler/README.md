@@ -229,9 +229,56 @@ Each case needs a unique ID and a group. A binding selects a flow and optionally
 - `kind: check` selects a named flow check. `expect` pins its exact text. If the check has its own condition, copy it into `target.when`. An absent condition matches only an unconditional check. `expected` specifies the independent observation, such as a boolean, structured JSON value or named test verdict.
 - `kind: result` selects a step with a literal expected result. The value in `expected` must match both the spec and the recorded observation.
 
-Give the test runner the product revision and the reported SHA-256 of the exact inventory bytes. Pass a JSON file to `--observations` with the same `revision`, the `inventory_sha256` digest and a `results` array. Each result carries a case ID, actual JSON value and a nonempty evidence reference. The runner is trusted to collect the correct evidence. References are recorded without fetching or authenticating them. Editing the inventory requires a new matching batch. Reviewers must still check that test inputs and assertions justify each mapping.
+Give the test runner the product revision and the reported SHA-256 of the exact inventory bytes. Pass a JSON file to `--observations` with the same `revision`, the `inventory_sha256` digest and a `results` array. By default each result carries a case ID, actual JSON value and a nonempty evidence reference. The runner is trusted to collect the correct evidence. References are recorded without fetching or authenticating them. Editing the inventory requires a new matching batch. Reviewers must still check that test inputs and assertions justify each mapping.
 
 The denominator includes every inventory case. `unmapped` means no binding. `missing` means the selected expectation is absent. `changed` means the condition or expected outcome drifted. A matching declaration is `unobserved` until evidence arrives, then `passed` or `failed`. Compare groups and individual gaps before looking at totals. Counts are scoped to the inventory and cannot establish whole-product equivalence. A successful command means the report was computed. CI can require `observations_passed == total` for a fully observed release gate. Invalid inputs and mismatched batches fail the command.
+
+### Require several observations for one case
+
+When the same expectation must hold in several settings, declare each required member in the inventory.
+For example, check the Redis write above through two independent clients.
+
+```yaml
+product: Redis
+revision: demo
+cases:
+  - id: write
+    group: command
+    rule:
+      kind: all_required
+      members: [primary-client, secondary-client]
+    binding:
+      flow: replace-value
+      target: {kind: result, step: replace, expected: OK}
+```
+
+Run the inventory assessment again to obtain its new digest.
+In the observation file, use the following entry in the `results` array.
+
+```json
+{
+  "id": "write",
+  "members": [
+    {"id": "primary-client", "actual": "OK", "evidence": "run/7/primary"},
+    {"id": "secondary-client", "unavailable": "client offline", "evidence": "run/7/secondary"}
+  ]
+}
+```
+
+This example leaves the write unobserved.
+Omit a member if no evidence exists, or supply `unavailable` with a nonblank reason and evidence reference when the runner recorded why a value is unavailable.
+An explicit `actual: null` is an observed JSON value.
+Supply exactly one of `actual` and `unavailable` per recorded member.
+Each required ID must be unique within its case.
+Unknown or repeated members, a case-level verdict for a rule, or a member list for a case without a rule invalidate the batch.
+
+For a matching declaration, all required values must equal the target’s typed `expected` value to pass.
+Any mismatch fails the case even when another member has no result.
+Otherwise a gap leaves the case unobserved.
+Declaration drift still takes precedence.
+The case contributes once to the totals, with separate member results in ID order and a diagnostic for each missing or unavailable member.
+The inventory digest covers the membership list.
+Adding or replacing a requirement requires a new observation batch.
 
 ### Find gaps and select reviews
 
